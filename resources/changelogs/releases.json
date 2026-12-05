@@ -1,5 +1,12 @@
 [
   {
+    "version": "v0.8.0",
+    "date": "2026-12-05",
+    "audience": "all",
+    "features": [],
+    "highlight": true
+  },
+  {
     "version": "v0.7.2",
     "date": "2026-11-29",
     "audience": "devops",
