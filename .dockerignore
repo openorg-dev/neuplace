@@ -1,0 +1,51 @@
+# ==================================
+# Version Control & IDE
+# ==================================
+.git
+.gitignore
+.gitattributes
+.editorconfig
+.DS_Store
+**/.DS_Store
+
+# ==================================
+# Dependencies (installed in build)
+# ==================================
+node_modules
+vendor
+
+# ==================================
+# Environment files (secrets via Docker)
+# ==================================
+.env
+.env.*
+
+# ==================================
+# Laravel runtime (volumes)
+# ==================================
+storage/*
+!storage/.gitignore
+bootstrap/cache/*
+
+# ==================================
+# Docker compose (not needed in image)
+# ==================================
+docker-compose*.yml
+Dockerfile
+
+# ==================================
+# Development & CI/CD
+# ==================================
+.github/
+.phpunit.*
+phpunit.xml
+.npmrc
+tests/
+
+# ==================================
+# Documentation
+# ==================================
+docs/
+
+# Local databases
+database/*.sqlite

@@ -1,0 +1,520 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter/opsz.css';
+@import '@fontsource-variable/inter/opsz-italic.css';
+@import '@fontsource-variable/inconsolata';
+@import '../../vendor/livewire/flux/dist/flux.css';
+
+@source '../views';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../vendor/livewire/flux-pro/stubs/**/*.blade.php';
+@source '../../vendor/livewire/flux/stubs/**/*.blade.php';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --breakpoint-lg: 1025px;
+    --font-sans: "Inter Variable", "Inter", sans-serif;
+    --font-mono: "Inconsolata Variable", "Inconsolata", monospace;
+
+    --color-zinc-50: var(--color-neutral-50);
+    --color-zinc-100: var(--color-neutral-100);
+    --color-zinc-200: var(--color-neutral-200);
+    --color-zinc-300: var(--color-neutral-300);
+    --color-zinc-400: var(--color-neutral-400);
+    --color-zinc-500: var(--color-neutral-500);
+    --color-zinc-600: var(--color-neutral-600);
+    --color-zinc-700: var(--color-neutral-700);
+    --color-zinc-800: var(--color-neutral-800);
+    --color-zinc-900: var(--color-neutral-900);
+    --color-zinc-950: var(--color-neutral-950);
+
+    --color-accent: var(--color-neutral-800);
+    --color-accent-content: var(--color-neutral-800);
+    --color-accent-foreground: var(--color-white);
+
+    /* Ghost button text color token. */
+    --color-ghost-foreground: var(--color-zinc-800);
+}
+
+@layer theme {
+    .dark {
+        --color-accent: var(--color-white);
+        --color-accent-content: var(--color-white);
+        --color-accent-foreground: var(--color-neutral-800);
+        --color-ghost-foreground: var(--color-zinc-200);
+    }
+}
+
+@media (min-width: 1025px) {
+    html {
+        scrollbar-gutter: stable;
+    }
+
+    body {
+        scrollbar-gutter: stable;
+    }
+}
+
+@layer base {
+
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentColor);
+    }
+
+    /* Restore pointer cursor on interactive elements (Tailwind 4 defaults to default). */
+    button:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]),
+    [wire\:click] {
+        cursor: pointer;
+    }
+}
+
+[data-flux-field]:not(ui-radio) {
+    @apply grid gap-2;
+}
+
+[data-flux-label] {
+    @apply  !mb-0 !leading-tight;
+}
+
+input:focus[data-flux-control],
+textarea:focus[data-flux-control],
+select:focus[data-flux-control] {
+    @apply outline-hidden ring-2 ring-accent ring-offset-2 ring-offset-accent-foreground;
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border-radius: 9999px;
+  }
+  .custom-scrollbar:hover::-webkit-scrollbar-thumb {
+    background-color: var(--color-zinc-700);
+  }
+  .custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .custom-scrollbar:hover {
+    scrollbar-color: var(--color-zinc-700) transparent;
+  }
+}
+
+:root {
+  --header-height: 75px;
+}
+
+
+
+/* .overflow-y-scroll{
+ overflow-y: scroll;
+}
+
+.anchor-none{
+  overflow-anchor: none;
+} */
+/* \[:where(&)\]:size-4 {
+    @apply size-4;
+} */
+
+
+/* .context-menu {
+    animation: fadeIn 0.1s ease-out;
+    transform-origin: top left;
+}
+
+@keyframes fadeIn {
+    from { 
+        opacity: 0; 
+        transform: scale(0.95) translateY(-5px); 
+    }
+    to { 
+        opacity: 1; 
+        transform: scale(1) translateY(0); 
+    }
+}
+
+/* .source-item:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+} */ 
+
+
+/* .source-item.editing {
+    background-color: rgba(63, 63, 70, 0.5) !important;
+}
+
+.edit-input:focus {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+} */
+
+[x-cloak] {
+    display: none !important;
+}
+
+.source-item {
+    transition: all 0.2s ease;
+}
+
+/* Flux input focus state override */
+[data-flux-input] input:focus {
+  
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
+    outline: none;
+}
+
+.dark [data-flux-input] input:focus {
+    box-shadow: 0;
+}
+
+
+@keyframes mastheadFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-masthead {
+  animation: mastheadFadeIn 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes idle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+}
+
+.animate-idle {
+  animation: idle 2.5s ease-in-out infinite;
+}
+
+.animate-blink {
+    animation: blink 2s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+.animate-shimmer {
+    animation: shimmer 2s infinite;
+}
+
+/* --- Layout Variables --- */
+:root {
+    /* Desktop sidebar is hidden for now (width 0); set to 250px and unhide to re-enable. */
+    --sidebar-width: 0px;
+    --topbar-height: 76px; /* Mobile: pt-4 (16px) + min-h-[60px] */
+}
+
+@media (min-width: 1024px) {
+    :root {
+        --topbar-height: 100px; /* Desktop: pt-4 (16px) + min-h-[60px] + extra gap */
+    }
+}
+/* TODO: Enable when sidebar collapse is added:
+   body.sidebar-collapsed {
+       --sidebar-width: 80px;
+   }
+*/
+
+/* ═══════════════════════════════════════════════════
+   MOBILE/TABLET SIDEBAR — Pure CSS Animation
+   No JS in the animation hot path. The browser's 
+   compositor thread handles everything at 60fps.
+   Toggle: data-show-stashed-sidebar attribute on <body>
+   ═══════════════════════════════════════════════════ */
+@media (max-width: 1024px) {
+    /* Lock body scroll when sidebar is open */
+    body[data-show-stashed-sidebar] {
+        overflow: hidden !important;
+    }
+
+    /* --- Sidebar Panel --- */
+    [data-flux-sidebar] {
+        display: none !important; /* hidden; see --sidebar-width */
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100vw !important;
+        z-index: 10002 !important; /* Extremely high to cover floating menu */
+        min-height: 100dvh !important;
+        max-height: 100dvh !important;
+        background-color: transparent !important;
+        border-right: none !important;
+
+        /* Force visibility so transitions can play out instead of snapping to hidden */
+        display: flex !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        
+        /* GPU-composited transform — runs on compositor thread */
+        transform: translateX(-100%);
+        will-change: transform;
+
+        /* Immediate slide out! (No delay) so swipe gestures feel instantly responsive */
+        transition: transform 300ms cubic-bezier(0.3, 0, 0, 1) !important;
+    }
+
+    /* Slide in when attribute is present (wait 150ms for topbar to fade out) */
+    [data-show-stashed-sidebar] [data-flux-sidebar] {
+        transform: translateX(0);
+        transition: transform 350ms cubic-bezier(0.16, 1, 0.3, 1) 150ms !important;
+    }
+
+    /* --- Backdrop Overlay --- */
+    [data-flux-sidebar] ~ [data-flux-backdrop],
+    ui-backdrop,
+    [data-flux-backdrop] {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 10001 !important; /* Just below the sidebar, above everything else */
+        background-color: rgba(0, 0, 0, 0.65) !important;
+        backdrop-filter: blur(12px) !important;
+        -webkit-backdrop-filter: blur(12px) !important;
+        opacity: 0;
+        pointer-events: none;
+        will-change: opacity, backdrop-filter;
+        transition: opacity 300ms ease-out;
+    }
+
+    /* Fix for Header to stay above backdrop */
+    .mobile-header-z-fix {
+        position: relative !important;
+        z-index: 10003 !important;
+    }
+
+    /* Show backdrop when sidebar is active */
+    [data-show-stashed-sidebar] [data-flux-backdrop] {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    /* Hide specific topbar elements (like back button and pills) when sidebar is open so they don't overlap the sidebar panel */
+    body[data-show-stashed-sidebar] .topbar-hide-on-sidebar {
+        opacity: 0.25 !important;
+        pointer-events: none !important;
+        will-change: opacity; /* Only apply during transition to prevent breaking backdrop-filter */
+        transition: opacity 150ms linear 0ms !important;
+    }
+
+    .topbar-hide-on-sidebar {
+        opacity: 1;
+        transition: opacity 350ms ease-in-out 150ms;
+    }
+
+    /* Hide the bottom floating menu by sliding it down completely off screen */
+    body[data-show-stashed-sidebar] .mobile-floating-menu-hide {
+        opacity: 0.25 !important;
+        pointer-events: none !important;
+        transform: translateY(150%) !important;
+        will-change: transform, opacity; /* Only apply during transition */
+        transition: opacity 350ms ease-out 0ms, transform 350ms cubic-bezier(0.16, 1, 0.3, 1) 0ms !important;
+    }
+
+    .mobile-floating-menu-hide {
+        opacity: 1;
+        transition: opacity 350ms ease-in-out 150ms, transform 350ms cubic-bezier(0.16, 1, 0.3, 1) 150ms;
+    }
+
+    /* --- Pure CSS Staggered Waterfall Effect --- */
+    [data-flux-sidebar] .animate-sidebar-item {
+        opacity: 0;
+        /* Slide slightly from the left to flow organically with the sidebar */
+        transform: translate3d(-12px, 0, 0);
+        will-change: transform, opacity;
+        /* When closing, create a REVERSE waterfall (bottom items disappear first) */
+        transition: opacity 250ms ease-in, transform 250ms ease-in;
+        transition-delay: calc((8 - var(--stagger-delay, 0)) * 20ms);
+    }
+
+    [data-show-stashed-sidebar] [data-flux-sidebar] .animate-sidebar-item {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+        /* When opening, wait 150ms for sidebar to appear, then stagger */
+        transition: opacity 400ms ease-out, transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
+        transition-delay: calc(150ms + (var(--stagger-delay, 0) * 35ms));
+    }
+}
+
+@media (min-width: 1025px) {
+    /* 
+       Forcing fixed positioning on the sidebar prevents it from jumping 
+       to the top when the body scroll context is changed (e.g., when 
+       a Flux modal opens while inside a Stack Viewer layer).
+    */
+    [data-flux-sidebar] {
+        position: fixed !important;
+        top: 0;
+        left: 0;
+        width: var(--sidebar-width) !important;
+        height: 100vh !important;
+        z-index: 10001 !important;
+        background-color: transparent !important;
+        transition: width 0.3s ease-in-out;
+    }
+
+    /* 
+       Compensate for the fixed sidebar to prevent layout collapse.
+       We target both the attribute and the component class for robustness.
+    */
+    [data-flux-main], .flux-main {
+        margin-left: var(--sidebar-width) !important;
+        width: calc(100% - var(--sidebar-width)) !important;
+        max-width: none !important;
+        transition: margin-left 0.3s ease-in-out, width 0.3s ease-in-out !important;
+    }
+
+    /* Option B: Center main content (viewer-lists) relative to the full viewport */
+    [data-flux-main] .max-w-4xl.mx-auto {
+        margin-left: max(40px, calc((100vw - 896px) / 2 - var(--sidebar-width))) !important;
+        margin-right: auto !important;
+        transition: margin-left 0.3s ease-in-out !important;
+    }
+
+    /* Option C: Optically align the single item viewer layer to the left */
+    .fixed.lg\:left-\[275px\] {
+        left: var(--sidebar-width) !important;
+        transition: left 0.3s ease-in-out !important;
+    }
+    .fixed.lg\:left-\[275px\] .max-w-4xl.mx-auto,
+    .fixed.lg\:left-\[275px\] .max-w-4xl.mx-auto.px-8 {
+        margin-left: max(40px, calc((100vw - 896px) / 2 - var(--sidebar-width))) !important;
+        margin-right: auto !important;
+        transition: margin-left 0.3s ease-in-out !important;
+    }
+
+    /* Override Option C for iframe layers to center them naturally in the blue box */
+    .fixed.lg\:left-\[275px\] .is-iframe .max-w-4xl.mx-auto,
+    .fixed.lg\:left-\[275px\] .is-iframe .max-w-4xl.mx-auto.px-8 {
+        margin-left: auto !important;
+    }
+
+    /* Top navigation bar padding to accommodate the sidebar */
+    .desktop-topbar-padding {
+        padding-left: calc(var(--sidebar-width) + 2rem) !important; /* Matches page content px-8 */
+        transition: padding-left 0.3s ease-in-out !important;
+    }
+
+
+
+    /* ═══════════════════════════════════════════════════
+       TODO: DESKTOP SIDEBAR COLLAPSE (disabled)
+       
+       Collapse support will be added later.
+       Approach: overflow:hidden + width transition.
+       Sidebar width 275px→80px; content clips naturally.
+       
+       Required CSS rules:
+       - body.sidebar-collapsed { --sidebar-width: 80px; }
+       - [data-flux-sidebar] { overflow: hidden !important; }
+       - .show-when-collapsed / .hide-when-collapsed badge toggle
+       ═══════════════════════════════════════════════════ */
+}
+
+/* ═══════════════════════════════════════════════════
+   RECENTLY READ — arrival of a new top row
+   recent-sources-sidebar.blade.php prepends a row when data-top changes.
+   Short slide from above: "moved here" feel, without drawing attention.
+   ═══════════════════════════════════════════════════ */
+@keyframes recent-arrive {
+    from {
+        opacity: 0;
+        transform: translate3d(0, -6px, 0) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.recent-arrive {
+    animation: recent-arrive 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .recent-arrive {
+        animation: none;
+    }
+}
+
+/* ═══════════════════════════════════════════════════
+   SOURCE ROW SWIPE (mobile) — resources/js/components/source-list-item.js
+   --swipe-progress (0 → 1) is set inline and transitioned with the row, so
+   the name mask and avatar settle together with the release animation.
+   Registered so it can be transitioned; without @property it just snaps.
+   ═══════════════════════════════════════════════════ */
+@property --swipe-progress {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+}
+
+@media (max-width: 767px) {
+    /* The row barely moves; instead the name fades out just before the
+       revealed buttons (180px at full open), so avatar and name stay legible. */
+    .source-swipe-row {
+        --swipe-reveal: calc(var(--swipe-progress) * 180px);
+        /* Fade the left edge as well so the sliding avatar does not clip abruptly. */
+        --swipe-edge: calc(var(--swipe-progress) * 32px);
+        -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--swipe-edge), #000 calc(100% - var(--swipe-reveal) - min(32px, var(--swipe-reveal))), transparent calc(100% - var(--swipe-reveal)));
+        mask-image: linear-gradient(to right, transparent 0, #000 var(--swipe-edge), #000 calc(100% - var(--swipe-reveal) - min(32px, var(--swipe-reveal))), transparent calc(100% - var(--swipe-reveal)));
+    }
+
+    .source-swipe-row [data-source-avatar] {
+        transform: scale(calc(1 - var(--swipe-progress) * 0.08));
+        transform-origin: left center;
+    }
+}
+
+/* ═══════════════════════════════════════════════════
+   INFINITE SCROLL ROW ENTRANCE
+   Applies only to rows freshly appended by loadMore.
+   Opacity + small translateY only so scroll and footer height never jump.
+   ═══════════════════════════════════════════════════ */
+@keyframes infiniteRowEnter {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.infinite-row-enter {
+    animation: infiniteRowEnter 450ms cubic-bezier(0.25, 0.1, 0.25, 1) var(--enter-delay, 0ms) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .infinite-row-enter {
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+    }
+}

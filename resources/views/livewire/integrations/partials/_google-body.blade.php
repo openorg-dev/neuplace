@@ -1,0 +1,180 @@
+  <div class="space-y-8 mt-6">
+
+    {{-- Gmail Section --}}
+    <section>
+      <div class="mb-3">
+        <flux:heading size="{{ $embedded ? 'lg' : 'xl' }}">Gmail</flux:heading>
+      </div>
+      <x-ui.settings.card>
+        @php
+          $gmailDesc = 'Connect your Google account to enable email synchronization.';
+          if ($gmailActive) $gmailDesc = 'Your Gmail account is actively syncing emails.';
+          elseif ($gmailPending) $gmailDesc = 'Your Gmail setup is incomplete. Please finish the process to start syncing.';
+        @endphp
+        <x-ui.settings.row title="Account connection" :description="$gmailDesc" :hideTitleOnMobile="true">
+        <x-slot:titleSuffix>
+          @if ($gmailActive)
+            <flux:badge size="sm" color="emerald" inset="top bottom">Connected</flux:badge>
+          @elseif ($gmailPending)
+            <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
+              <x-phosphor-warning-fill class="size-3" /> Setup Incomplete
+            </flux:badge>
+          @else
+            <flux:badge size="sm" color="orange" inset="top bottom">Not connected</flux:badge>
+          @endif
+        </x-slot:titleSuffix>
+        <x-slot:action>
+          <div class="flex items-center gap-3">
+            @if ($gmailActive || $gmailPending)
+              @if ($gmailPending)
+                <flux:button size="sm" href="{{ route('integrations.gmail') }}" variant="primary" target="_top">Complete Setup</flux:button>
+              @endif
+              <form action="{{ route('integration.pause', ['provider' => 'gmail']) }}" method="POST" target="_top">
+                @csrf
+                <flux:button type="submit" size="sm" variant="ghost" class="!text-red-400 hover:!bg-red-900/20">Disconnect</flux:button>
+              </form>
+            @else
+              <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'basic']) }}" variant="primary" target="_top">Connect</flux:button>
+            @endif
+          </div>
+        </x-slot:action>
+      </x-ui.settings.row>
+
+        {{-- Gmail Options --}}
+        @if ($gmailActive)
+          <livewire:integrations.gmail-category-selection wire:key="gmail-category-settings" :is-onboarding="false" :integration="$gmailIntegration" />
+        @endif
+      </x-ui.settings.card>
+    </section>
+
+    {{-- YouTube Section --}}
+    <section class="mt-10">
+      <div class="mb-3">
+        <flux:heading size="{{ $embedded ? 'lg' : 'xl' }}">YouTube</flux:heading>
+      </div>
+      <x-ui.settings.card>
+        @php
+          $ytDesc = 'Connect your YouTube account to import your subscriptions as RSS sources.';
+          if ($youtubeActive) $ytDesc = 'Your YouTube subscriptions are actively synced as RSS sources.';
+          elseif ($youtubePending) $ytDesc = 'Your YouTube setup is incomplete. Please finish the process to import subscriptions.';
+          elseif ($youtubePaused) $ytDesc = 'YouTube is paused. No new videos arrive until you resume.';
+        @endphp
+        <x-ui.settings.row title="Account connection" :description="$ytDesc" :hideTitleOnMobile="true">
+        <x-slot:titleSuffix>
+          @if ($youtubeActive)
+            <flux:badge size="sm" color="emerald" inset="top bottom">Connected</flux:badge>
+          @elseif ($youtubePending)
+            <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
+              <x-phosphor-warning-fill class="size-3" /> Setup Incomplete
+            </flux:badge>
+          @elseif ($youtubePaused)
+            <flux:badge size="sm" color="zinc" inset="top bottom">Paused</flux:badge>
+          @else
+            <flux:badge size="sm" color="orange" inset="top bottom">Not connected</flux:badge>
+          @endif
+        </x-slot:titleSuffix>
+        <x-slot:action>
+          <div class="flex items-center gap-3">
+            @if ($youtubePaused)
+              {{-- Pause preserves the token; Resume restarts the import without going through OAuth. --}}
+              <form action="{{ route('integration.resume', ['provider' => 'youtube']) }}" method="POST" target="_top">
+                @csrf
+                <flux:button type="submit" size="sm" variant="primary">Resume</flux:button>
+              </form>
+            @elseif ($youtubeActive || $youtubePending)
+              @if ($youtubePending)
+                <flux:button size="sm" href="{{ route('integrations.youtube') }}" variant="primary" target="_top">Complete Setup</flux:button>
+              @endif
+              <flux:modal.trigger name="youtube-disconnect">
+                <flux:button size="sm" variant="ghost">Pause</flux:button>
+              </flux:modal.trigger>
+            @else
+              <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'youtube']) }}" variant="primary" target="_top">Connect</flux:button>
+            @endif
+          </div>
+        </x-slot:action>
+      </x-ui.settings.row>
+      </x-ui.settings.card>
+    </section>
+
+    {{-- Danger Zone / Account Access --}}
+    @if ($gmailIntegration || $youtubeIntegration)
+      <section class="pt-10">
+        <div class="mb-3">
+          <flux:heading size="{{ $embedded ? 'lg' : 'xl' }}">Account Access</flux:heading>
+        </div>
+        <x-ui.settings.card type="danger">
+          <x-ui.settings.row type="danger" title="Revoke all Google permissions" description="Disabling both Gmail and YouTube sync simultaneously.">
+          <x-slot:action>
+            <flux:modal.trigger name="confirm-google-disconnection">
+              <flux:button size="sm" variant="danger">Revoke Access</flux:button>
+            </flux:modal.trigger>
+          </x-slot:action>
+        </x-ui.settings.row>
+        </x-ui.settings.card>
+      </section>
+    @endif
+
+  </div>
+
+  {{-- Disconnect Modal --}}
+  <flux:modal name="confirm-google-disconnection" class="max-w-lg">
+    <form action="{{ route('google.disconnect') }}" method="POST" target="_top" class="space-y-6">
+      @csrf
+      <div>
+        <flux:heading size="lg">{{ __('Disconnect Google Account?') }}</flux:heading>
+        <flux:subheading>
+          {{ __('Are you sure you want to disconnect your Google account? All synced data will remain, but no new emails will be processed until you reconnect.') }}
+        </flux:subheading>
+      </div>
+
+      <div class="flex justify-end space-x-2">
+        <flux:modal.close>
+          <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+        </flux:modal.close>
+
+        <flux:button variant="danger" type="submit">{{ __('Disconnect') }}</flux:button>
+      </div>
+    </form>
+  </flux:modal>
+
+  {{-- YouTube Disconnect Modal --}}
+  <flux:modal name="youtube-disconnect" class="max-w-md">
+    <form action="{{ route('integration.pause', ['provider' => 'youtube']) }}" method="POST" target="_top" class="space-y-6"
+      x-data="{ mode: 'pause' }">
+      @csrf
+      <div>
+        <flux:heading size="lg">{{ __('Pause YouTube?') }}</flux:heading>
+        <flux:subheading>
+          {{ __('Choose what happens to the channels you imported.') }}
+        </flux:subheading>
+      </div>
+
+      {{-- Pause is preselected.
+           ui-radio-group does not submit a native form field, so the choice is
+           mirrored into a hidden input. --}}
+      <input type="hidden" name="mode" x-bind:value="mode">
+      <flux:radio.group x-model="mode" class="flex-col">
+        <flux:radio value="pause" :label="__('Pause')"
+          :description="__('Keep your channels and past videos. No new videos arrive until you resume.')" />
+        <flux:radio value="remove" :label="__('Remove channels')"
+          :description="__('Your YouTube channels and their videos are removed from Neuplace. This can\'t be undone; resuming imports your subscriptions again.')" />
+      </flux:radio.group>
+
+      <div class="flex justify-end gap-2">
+        <flux:modal.close>
+          <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+        </flux:modal.close>
+
+        <flux:button type="submit" variant="primary">{{ __('Confirm') }}</flux:button>
+      </div>
+    </form>
+  </flux:modal>
+
+  <style @cspNonce>
+    dialog {
+      position: absolute !important;
+      top: 100px !important;
+      margin-top: 0 !important;
+    }
+  </style>

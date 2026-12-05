@@ -1,0 +1,387 @@
+name: Release CE
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'CE release tag (e.g. v0.7.0). Leave empty when dispatching from a Git tag.'
+        required: false
+        type: string
+
+concurrency:
+  group: release-ce
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate release tag, branch, changelog, cosign key, and compose
+        id: resolve
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TARGET_TAG="${INPUT_TAG}"
+          if [ -z "$TARGET_TAG" ] && [ "$REF_TYPE" = "tag" ]; then
+            TARGET_TAG="$REF_NAME"
+          fi
+
+          if ! printf '%s' "$TARGET_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "ERROR: Invalid or missing release tag '$TARGET_TAG'. Expected vX.Y.Z." >&2
+            exit 1
+          fi
+
+          git fetch origin +refs/heads/main:refs/remotes/origin/main
+          if ! git rev-parse --verify "refs/tags/${TARGET_TAG}^{commit}" >/dev/null 2>&1; then
+            echo "ERROR: Tag '${TARGET_TAG}' does not exist in repository." >&2
+            exit 1
+          fi
+
+          TAG_COMMIT="$(git rev-list -n 1 "${TARGET_TAG}")"
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" origin/main; then
+            echo "ERROR: Tag '${TARGET_TAG}' ($TAG_COMMIT) is not on origin/main." >&2
+            exit 1
+          fi
+
+          git checkout --detach "refs/tags/${TARGET_TAG}"
+
+          LATEST_VERSION="$(jq -er '.[0].version' resources/changelogs/releases.json)"
+          if [ "$LATEST_VERSION" != "$TARGET_TAG" ]; then
+            echo "ERROR: Top entry in resources/changelogs/releases.json is '$LATEST_VERSION', expected '$TARGET_TAG'." >&2
+            exit 1
+          fi
+
+          if [ ! -f "resources/changelogs/${TARGET_TAG}.md" ]; then
+            echo "ERROR: Missing changelog file resources/changelogs/${TARGET_TAG}.md." >&2
+            exit 1
+          fi
+
+          if [ ! -f "docker/updater/cosign.pub" ]; then
+            echo "ERROR: docker/updater/cosign.pub is missing." >&2
+            exit 1
+          fi
+          if grep -qi 'PLACEHOLDER' docker/updater/cosign.pub; then
+            echo "ERROR: docker/updater/cosign.pub still contains placeholder text." >&2
+            exit 1
+          fi
+
+          if grep -q ':latest' docker/ce/docker-compose.yml; then
+            echo "ERROR: docker/ce/docker-compose.yml must not reference :latest." >&2
+            exit 1
+          fi
+          if ! grep -q 'NEUPLACE_UPDATER_VERSION:?NEUPLACE_UPDATER_VERSION is required' docker/ce/docker-compose.yml; then
+            echo "ERROR: docker/ce/docker-compose.yml must require NEUPLACE_UPDATER_VERSION." >&2
+            exit 1
+          fi
+
+          echo "tag=${TARGET_TAG}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    outputs:
+      ce_image_id: ${{ steps.save.outputs.ce_image_id }}
+      updater_image_id: ${{ steps.save.outputs.updater_image_id }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Compute build metadata from tag checkout
+        id: meta
+        run: |
+          set -euo pipefail
+          echo "app_commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build CE app image (local candidate)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: docker/app/Dockerfile
+          target: ce
+          load: true
+          push: false
+          tags: neuplace-ce:candidate
+          build-args: |
+            APP_VERSION=${{ needs.validate.outputs.tag }}
+            APP_COMMIT=${{ steps.meta.outputs.app_commit }}
+            BUILD_DATE=${{ steps.meta.outputs.build_date }}
+
+      - name: Build CE updater image (local candidate)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: docker/updater
+          file: docker/updater/Dockerfile
+          load: true
+          push: false
+          tags: neuplace-ce-updater:candidate
+
+      - name: Save built images and record IDs
+        id: save
+        run: |
+          set -euo pipefail
+          CE_ID="$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)"
+          UPDATER_ID="$(docker image inspect --format '{{.Id}}' neuplace-ce-updater:candidate)"
+          docker save neuplace-ce:candidate -o /tmp/neuplace-ce.tar
+          docker save neuplace-ce-updater:candidate -o /tmp/neuplace-ce-updater.tar
+          echo "ce_image_id=${CE_ID}" >> "$GITHUB_OUTPUT"
+          echo "updater_image_id=${UPDATER_ID}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload CE app image artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: neuplace-ce-image
+          path: /tmp/neuplace-ce.tar
+          retention-days: 1
+
+      - name: Upload CE updater image artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: neuplace-ce-updater-image
+          path: /tmp/neuplace-ce-updater.tar
+          retention-days: 1
+
+  layer-content:
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Download CE app image artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: neuplace-ce-image
+          path: /tmp
+
+      - name: Load and verify tested image ID
+        run: |
+          set -euo pipefail
+          docker load -i /tmp/neuplace-ce.tar
+          ACTUAL_ID="$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)"
+          [ "$ACTUAL_ID" = "${{ needs.build.outputs.ce_image_id }}" ]
+
+      - name: Verify CE image layers (green check)
+        run: bash scripts/ce-verify-layers.sh neuplace-ce:candidate
+
+      - name: Verify layer check fails on poisoned CE image (red check)
+        run: |
+          set -euo pipefail
+          printf 'FROM neuplace-ce:candidate\nRUN mkdir -p /var/www/html/tests && echo canary > /var/www/html/tests/canary.php\n' \
+            | docker build -t neuplace-ce:redcheck -
+          set +e
+          out="$(bash scripts/ce-verify-layers.sh neuplace-ce:redcheck 2>&1)"
+          rc=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$rc" -eq 0 ]; then
+            echo "ERROR: ce-verify-layers.sh returned 0 on poisoned image!" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$out" | grep -q 'tests/canary\.php'; then
+            echo "ERROR: ce-verify-layers.sh failed without reporting tests/canary.php!" >&2
+            exit 1
+          fi
+          echo "PASS: ce-verify-layers.sh rejected poisoned image as expected."
+
+  secret-scan:
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Download CE app image artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: neuplace-ce-image
+          path: /tmp
+
+      - name: Load and verify tested image ID
+        run: |
+          set -euo pipefail
+          docker load -i /tmp/neuplace-ce.tar
+          ACTUAL_ID="$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)"
+          [ "$ACTUAL_ID" = "${{ needs.build.outputs.ce_image_id }}" ]
+
+      - name: Scan CE image for secrets and run canary red test
+        run: bash scripts/ce-scan-secrets.sh neuplace-ce:candidate
+
+  ce-smoke:
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Download CE app image artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: neuplace-ce-image
+          path: /tmp
+
+      - name: Load and verify tested image ID
+        run: |
+          set -euo pipefail
+          docker load -i /tmp/neuplace-ce.tar
+          ACTUAL_ID="$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)"
+          [ "$ACTUAL_ID" = "${{ needs.build.outputs.ce_image_id }}" ]
+
+      - name: Run CE 9-step smoke suite
+        run: bash tests/ce-smoke/run.sh neuplace-ce:candidate "${{ needs.validate.outputs.tag }}"
+
+  updater-e2e:
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@dc72c7d5c4d10cd6bcb8cf6e3fd625a9e5e537da # v3.7.0
+        with:
+          cosign-release: 'v2.4.1'
+
+      - name: Download tested image artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: neuplace-ce*-image
+          path: /tmp/artifacts
+
+      - name: Load and verify tested image IDs
+        run: |
+          set -euo pipefail
+          docker load -i /tmp/artifacts/neuplace-ce-image/neuplace-ce.tar
+          docker load -i /tmp/artifacts/neuplace-ce-updater-image/neuplace-ce-updater.tar
+          [ "$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)" = "${{ needs.build.outputs.ce_image_id }}" ]
+          [ "$(docker image inspect --format '{{.Id}}' neuplace-ce-updater:candidate)" = "${{ needs.build.outputs.updater_image_id }}" ]
+
+      - name: Run real-container updater E2E scenarios
+        run: bash tests/ce-updater/e2e.sh neuplace-ce:candidate neuplace-ce-updater:candidate
+
+  push-and-sign:
+    needs: [validate, build, layer-content, secret-scan, ce-smoke, updater-e2e]
+    runs-on: ubuntu-latest
+    environment: CE-Release
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@dc72c7d5c4d10cd6bcb8cf6e3fd625a9e5e537da # v3.7.0
+        with:
+          cosign-release: 'v2.4.1'
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.OPENORG_GHCR_TOKEN }}
+
+      - name: Download tested image artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: neuplace-ce*-image
+          path: /tmp/artifacts
+
+      - name: Load, verify IDs, push tags (no :latest), sign, and verify
+        id: release
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          TARGET_TAG: ${{ needs.validate.outputs.tag }}
+          EXPECTED_CE_ID: ${{ needs.build.outputs.ce_image_id }}
+          EXPECTED_UPDATER_ID: ${{ needs.build.outputs.updater_image_id }}
+        run: |
+          set -euo pipefail
+          docker load -i /tmp/artifacts/neuplace-ce-image/neuplace-ce.tar
+          docker load -i /tmp/artifacts/neuplace-ce-updater-image/neuplace-ce-updater.tar
+
+          [ "$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)" = "$EXPECTED_CE_ID" ]
+          [ "$(docker image inspect --format '{{.Id}}' neuplace-ce-updater:candidate)" = "$EXPECTED_UPDATER_ID" ]
+
+          CE_TAG_REF="ghcr.io/openorg-dev/neuplace-ce:${TARGET_TAG}"
+          UPDATER_TAG_REF="ghcr.io/openorg-dev/neuplace-ce-updater:${TARGET_TAG}"
+
+          docker tag neuplace-ce:candidate "$CE_TAG_REF"
+          docker tag neuplace-ce-updater:candidate "$UPDATER_TAG_REF"
+
+          CE_PUSH_OUT="$(docker push "$CE_TAG_REF" 2>&1)"
+          printf '%s\n' "$CE_PUSH_OUT"
+          CE_DIGEST="$(printf '%s\n' "$CE_PUSH_OUT" | sed -n 's/.*digest: \(sha256:[a-f0-9]\{64\}\).*/\1/p' | tail -n 1)"
+
+          UPDATER_PUSH_OUT="$(docker push "$UPDATER_TAG_REF" 2>&1)"
+          printf '%s\n' "$UPDATER_PUSH_OUT"
+          UPDATER_DIGEST="$(printf '%s\n' "$UPDATER_PUSH_OUT" | sed -n 's/.*digest: \(sha256:[a-f0-9]\{64\}\).*/\1/p' | tail -n 1)"
+
+          [ -n "$CE_DIGEST" ] && [ -n "$UPDATER_DIGEST" ]
+
+          cosign sign --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --yes "ghcr.io/openorg-dev/neuplace-ce@${CE_DIGEST}"
+          cosign sign --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --yes "ghcr.io/openorg-dev/neuplace-ce-updater@${UPDATER_DIGEST}"
+
+          cosign verify --key docker/updater/cosign.pub --insecure-ignore-tlog=true "ghcr.io/openorg-dev/neuplace-ce@${CE_DIGEST}"
+          cosign verify --key docker/updater/cosign.pub --insecure-ignore-tlog=true "ghcr.io/openorg-dev/neuplace-ce-updater@${UPDATER_DIGEST}"
+
+          jq -n \
+            --arg version "$TARGET_TAG" \
+            --arg digest "$CE_DIGEST" \
+            --arg updater_digest "$UPDATER_DIGEST" \
+            --arg notes_url "https://neuplace.app/changelog/${TARGET_TAG}" \
+            '{version: $version, digest: $digest, updater_digest: $updater_digest, notes_url: $notes_url}' \
+            > /tmp/latest.json
+
+          {
+            echo "### Neuplace CE ${TARGET_TAG} Published"
+            echo ""
+            echo "- **CE Image:** \`ghcr.io/openorg-dev/neuplace-ce@${CE_DIGEST}\`"
+            echo "- **Updater Image:** \`ghcr.io/openorg-dev/neuplace-ce-updater@${UPDATER_DIGEST}\`"
+            echo ""
+            echo "#### \`public/ce/latest.json\` (for the website release)"
+            echo '```json'
+            cat /tmp/latest.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload latest.json artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ce-latest-json
+          path: /tmp/latest.json
+          retention-days: 30

@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Jobs;
+
+use App\Events\Cache\SourcesChanged;
+use App\Models\ExtractedEmail;
+use App\Models\Source;
+use App\Models\User;
+use App\Models\UserSourceSetting;
+use App\Services\Tagging\Contracts\SourceClassifier;
+use App\Services\Tagging\DTO\ClassificationInput;
+use App\Services\Tagging\NewsletterPlatformPage;
+use App\Services\Tagging\TaggingVocabulary;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Assigns a topic and kind from the closed taxonomy to a source.
+ *
+ * Sources are shared across users while opt-in is per-user, so this job carries
+ * both IDs: the result is written to the shared source, while the triggering
+ * user's opt-in determines whether the AI call may run.
+ */
+class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 3;
+
+    /**
+     * Self-expiring uniqueness lock: a lock without a TTL would permanently silence
+     * a source if a job is lost. Set well above worst-case execution time.
+     */
+    public int $uniqueFor = 900;
+
+    public int $timeout = 60;
+
+    public function __construct(
+        public readonly int $sourceId,
+        public readonly int $triggeredByUserId,
+        public readonly bool $force = false,
+    ) {}
+
+    /**
+     * One job per source at a time, since multiple subscribers of a shared source may dispatch it.
+     */
+    public function uniqueId(): string
+    {
+        return 'classify-source-'.$this->sourceId;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function backoff(): array
+    {
+        return [30, 120];
+    }
+
+    /**
+     * @return array<int, object>
+     */
+    public function middleware(): array
+    {
+        return [new Middleware\AiRateLimitMiddleware];
+    }
+
+    public function handle(SourceClassifier $classifier, NewsletterPlatformPage $platformPage): void
+    {
+        $source = Source::find($this->sourceId);
+
+        if (! $source) {
+            return;
+        }
+
+        // Opt-in is checked at runtime so disabling the feature while queued prevents the AI call.
+        if (! $this->triggeringUserHasOptedIn()) {
+            Log::info('Classification skipped: opt-in withdrawn', [
+                'source_id' => $this->sourceId,
+                'user_id' => $this->triggeredByUserId,
+            ]);
+
+            return;
+        }
+
+        if (! $this->force && $this->alreadyClassified($source)) {
+            return;
+        }
+
+        // Newsletter platforms store the platform bio rather than the publication's;
+        // fetch the publication's own page here only when an opted-in user runs the job.
+        if ($platformPage->isPlatformDomain($source->primary_domain)) {
+            $description = $this->platformDescription($platformPage);
+            $source->update(['description' => $description]);
+
+            // If the page is unavailable, do not fall back or guess; leave unclassified.
+            // Never log the username.
+            if ($description === null) {
+                Log::info('Classification skipped: no description on platform page', [
+                    'source_id' => $source->id,
+                ]);
+
+                return;
+            }
+        }
+
+        $source->update(['status_tagging' => Source::STATUS_PROCESSING]);
+
+        $result = $classifier->classify(ClassificationInput::fromSource($source));
+
+        if ($result->isFailure()) {
+            $source->update([
+                'status_tagging' => Source::STATUS_FAILED,
+                'last_processed_tagging_at' => now(),
+            ]);
+
+            // Let failures bubble to the queue so they are recorded rather than silently swallowed.
+            throw new \RuntimeException("Source {$this->sourceId} could not be classified: {$result->error}");
+        }
+
+        $source->update([
+            'topic' => $result->topic,
+            'purpose' => app(TaggingVocabulary::class)->storedPurpose($result->purpose),
+            'status_tagging' => Source::STATUS_SUCCESS,
+            'last_processed_tagging_at' => now(),
+        ]);
+
+        $subscriberIds = UserSourceSetting::where('source_id', $source->id)
+            ->whereNull('deleted_at')
+            ->distinct()
+            ->pluck('user_id');
+
+        foreach ($subscriberIds as $subscriberId) {
+            SourcesChanged::dispatch((int) $subscriberId);
+        }
+
+        Log::info('Source classified', [
+            'source_id' => $source->id,
+            'topic' => $result->topic,
+            'purpose' => $result->purpose,
+            'classifier' => $classifier->identifier(),
+            'latency_ms' => $result->latencyMs,
+        ]);
+    }
+
+    /**
+     * Sender address is not stored on the source row; read from the opted-in user's
+     * emails solely to fetch the publication page, never persisted or sent to the AI provider.
+     */
+    private function platformDescription(NewsletterPlatformPage $platformPage): ?string
+    {
+        $senderEmail = ExtractedEmail::query()
+            ->where('source_id', $this->sourceId)
+            ->where('user_id', $this->triggeredByUserId)
+            ->whereNotNull('sender_email')
+            ->latest('sent_at')
+            ->value('sender_email');
+
+        return $senderEmail ? $platformPage->fetchDescription($senderEmail) : null;
+    }
+
+    private function triggeringUserHasOptedIn(): bool
+    {
+        $user = User::find($this->triggeredByUserId);
+
+        return (bool) ($user?->preferences['auto_tagging'] ?? false);
+    }
+
+    /**
+     * Skip already-classified sources to avoid label churn and redundant AI calls.
+     * Check status rather than tag fields, since publications with no topic leave both null.
+     */
+    private function alreadyClassified(Source $source): bool
+    {
+        return $source->status_tagging === Source::STATUS_SUCCESS;
+    }
+}
