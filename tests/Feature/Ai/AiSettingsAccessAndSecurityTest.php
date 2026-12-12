@@ -88,6 +88,12 @@ it('denies non-owners with 403 on mount and on every AiSettings action', functio
         $component->call($action)->assertStatus(403);
     }
 
+    // Changing the provider loads another provider's stored address and model, so it is guarded too
+    allowCeUser($owner, $member);
+    $component = Livewire::test(AiSettingsComponent::class)->assertOk();
+    allowCeUser($member, $owner);
+    $component->set('provider', 'ollama')->assertStatus(403);
+
     expect(AiSetting::count())->toBe(0);
     Http::assertNothingSent();
 });

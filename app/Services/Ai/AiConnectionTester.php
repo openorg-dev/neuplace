@@ -123,7 +123,11 @@ class AiConnectionTester
             $status = $previous->response->getStatusCode();
 
             if ($status === 400) {
-                return $provider === AiProvider::Gemini
+                // Gemini answers an invalid key with 400 instead of 401.
+                $invalidKey = $provider === AiProvider::Gemini
+                    && in_array('API_KEY_INVALID', (array) $previous->response->json('error.details.*.reason'), true);
+
+                return $invalidKey
                     ? 'API key was rejected.'
                     : 'The provider rejected the request.';
             }

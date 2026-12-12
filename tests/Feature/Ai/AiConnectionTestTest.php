@@ -312,6 +312,13 @@ it('maps HTTP 400 to provider rejection and 401 or Gemini invalid-key 400 to API
         ['error' => ['type' => 'authentication_error', 'message' => 'RAW_UPSTREAM_DETAIL']],
         'API key was rejected.',
     ],
+    'gemini 400 for another reason' => [
+        'gemini',
+        'https://generativelanguage.googleapis.com/*',
+        400,
+        ['error' => ['code' => 400, 'message' => 'RAW_UPSTREAM_DETAIL', 'status' => 'FAILED_PRECONDITION']],
+        'The provider rejected the request.',
+    ],
     'gemini 400 invalid api key' => [
         'gemini',
         'https://generativelanguage.googleapis.com/*',
