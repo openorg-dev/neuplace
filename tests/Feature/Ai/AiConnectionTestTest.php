@@ -245,7 +245,30 @@ it('rate limits testConnection to 5 attempts per minute and sends no further HTT
         ->call('testConnection')
         ->assertOk()
         ->assertDontSee('Connection succeeded.')
+        ->assertSee('Too many attempts')
         ->assertSet('apiKey', 'fake-key-ratelimit-0006');
 
     Http::assertSentCount(5);
+});
+
+it('tests the default model when the owner clears a saved custom model', function () {
+    $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    app(\App\Services\Ai\AiSettings::class)->saveGemini('fake-key-model-0001', 'custom-model-1');
+
+    Http::fake([
+        'https://generativelanguage.googleapis.com/*' => Http::response(fakeGeminiTestOkResponse(), 200),
+    ]);
+
+    Livewire::test(AiSettingsComponent::class)
+        ->assertSet('model', 'custom-model-1')
+        ->set('model', '')
+        ->call('testConnection')
+        ->assertSee('Connection succeeded.');
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($request) => str_contains($request->url(), config('tagging.model'))
+        && ! str_contains($request->url(), 'custom-model-1'));
 });

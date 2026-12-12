@@ -197,17 +197,20 @@ it('directs the owner to Settings > AI and shows a non-owner message when AI is 
     $this->actingAs($owner);
     $ownerHtml = Livewire::test(SourceSettings::class)
         ->assertDontSee('GEMINI_API_KEY')
-        ->assertSee('Settings')
+        ->assertSee('Add an AI key in')
+        ->assertDontSee('The instance owner has not set up AI yet.')
         ->html();
 
     expect($ownerHtml)->toContain('settings-select')
-        ->and($ownerHtml)->toContain('ai');
+        ->and($ownerHtml)->toContain(route('settings.index', ['page' => 'ai']));
 
     $this->actingAs($member);
     $memberHtml = Livewire::test(SourceSettings::class)
         ->assertDontSee('GEMINI_API_KEY')
-        ->assertDontSee('Add an AI key in Settings')
+        ->assertSee('The instance owner has not set up AI yet.')
+        ->assertDontSee('Add an AI key in')
         ->html();
 
-    expect($memberHtml)->not->toContain("settings-select', { section: 'ai'");
+    expect($memberHtml)->not->toContain('settings-select')
+        ->and($memberHtml)->not->toContain(route('settings.index', ['page' => 'ai']));
 });

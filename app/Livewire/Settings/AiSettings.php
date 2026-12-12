@@ -120,7 +120,7 @@ class AiSettings extends Component
         )->validate();
 
         $keyToTest = $typedKey !== '' ? $typedKey : ($aiSettings->apiKey() ?? '');
-        $modelToTest = $typedModel !== '' ? $typedModel : $state['model'];
+        $modelToTest = $typedModel !== '' ? $typedModel : $aiSettings->defaultModel();
 
         $result = $tester->test($keyToTest, $modelToTest);
 
