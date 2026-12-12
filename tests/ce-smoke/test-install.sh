@@ -32,7 +32,7 @@ run_case() {
   mkdir -p "$dir"
   (
     cd "$dir"
-    printf '%s\n%s\ncid\ncsec\nowner@example.com\n\n' "$url_in" "$port_in" \
+    printf '%s\n%s\ncid\ncsec\nowner@example.com\n' "$url_in" "$port_in" \
       | "$INSTALL_SH" --version-ref "$REF" --updater-ref "$REF" >/dev/null 2>&1
   )
 }
@@ -46,6 +46,9 @@ assert_eq "http://localhost:8080/auth/google/callback" "$(env_val "$f" GOOGLE_LO
 assert_eq "localhost" "$(env_val "$f" REVERB_HOST)" "(a) REVERB_HOST"
 assert_eq "8080" "$(env_val "$f" REVERB_PORT)" "(a) REVERB_PORT"
 assert_eq "http" "$(env_val "$f" REVERB_SCHEME)" "(a) REVERB_SCHEME"
+if grep -q '^GEMINI_API_KEY=' "$f"; then
+  fail "(a) .env must not contain a GEMINI_API_KEY line"
+fi
 
 # (b) http://localhost + 8282 -> :8282 everywhere
 run_case "localhost-8282" "http://localhost" "8282"
@@ -74,5 +77,8 @@ assert_eq "https://neuplace.example.com/auth/google/callback" "$(env_val "$f" GO
 assert_eq "neuplace.example.com" "$(env_val "$f" REVERB_HOST)" "(d) REVERB_HOST"
 assert_eq "443" "$(env_val "$f" REVERB_PORT)" "(d) REVERB_PORT"
 assert_eq "https" "$(env_val "$f" REVERB_SCHEME)" "(d) REVERB_SCHEME"
+if grep -q '^GEMINI_API_KEY=' "$f"; then
+  fail "(d) .env must not contain a GEMINI_API_KEY line"
+fi
 
 echo "ALL_INSTALL_SH_TESTS_PASSED"

@@ -264,18 +264,21 @@ if [ -f "$ci/state/calls.log" ] && grep -q "migrate" "$ci/state/calls.log"; then
 # install.sh check (--version-ref + failing manifest abort)
 inst_dir="$WORK_DIR/install_test"
 mkdir -p "$inst_dir"
-if (cd "$inst_dir" && printf 'http://localhost:8080\n8080\ncid\ncsec\nowner@example.com\n\n' | CE_VERSION_URL="http://127.0.0.1:9/bad" "$INSTALL_SCRIPT" >/dev/null 2>&1); then
+if (cd "$inst_dir" && printf 'http://localhost:8080\n8080\ncid\ncsec\nowner@example.com\n' | CE_VERSION_URL="http://127.0.0.1:9/bad" "$INSTALL_SCRIPT" >/dev/null 2>&1); then
   fail "install.sh must abort when manifest cannot be fetched"
 fi
 [ ! -e "$inst_dir/.env" ] || fail "install.sh must not write .env on manifest failure"
 
 ref="v0.7.0@sha256:3333333333333333333333333333333333333333333333333333333333333333"
 updater_ref="v0.7.0@sha256:4444444444444444444444444444444444444444444444444444444444444444"
-if (cd "$inst_dir" && printf 'http://localhost:8080\n8080\ncid\ncsec\nowner@example.com\n\n' | "$INSTALL_SCRIPT" --version-ref "$ref" >/dev/null 2>&1); then
+if (cd "$inst_dir" && printf 'http://localhost:8080\n8080\ncid\ncsec\nowner@example.com\n' | "$INSTALL_SCRIPT" --version-ref "$ref" >/dev/null 2>&1); then
   fail "install.sh must reject --version-ref without --updater-ref"
 fi
-(cd "$inst_dir" && printf 'http://localhost:8080\n8080\ncid\ncsec\nowner@example.com\n\n' | "$INSTALL_SCRIPT" --version-ref "$ref" --updater-ref "$updater_ref" >/dev/null)
+(cd "$inst_dir" && printf 'http://localhost:8080\n8080\ncid\ncsec\nowner@example.com\n' | "$INSTALL_SCRIPT" --version-ref "$ref" --updater-ref "$updater_ref" >/dev/null)
 assert_eq "$ref" "$(grep '^NEUPLACE_VERSION=' "$inst_dir/.env" | cut -d= -f2-)" "install.sh --version-ref"
 assert_eq "$updater_ref" "$(grep '^NEUPLACE_UPDATER_VERSION=' "$inst_dir/.env" | cut -d= -f2-)" "install.sh --updater-ref"
+if grep -q '^GEMINI_API_KEY=' "$inst_dir/.env"; then
+  fail "install.sh must not write a GEMINI_API_KEY line to .env"
+fi
 
 echo "ALL_UPDATER_SCENARIOS_PASSED"
