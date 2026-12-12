@@ -12,7 +12,9 @@ return new class extends Migration
             $table->id();
             $table->string('provider')->unique();
             $table->text('api_key')->nullable();
+            $table->string('url')->nullable();
             $table->string('model')->nullable();
+            $table->boolean('is_active')->default(false);
             $table->timestamps();
         });
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Jobs\ClassifySourceJob;
 use App\Models\Source;
 use App\Models\User;
+use App\Services\Ai\AiProviderConfig;
 use App\Services\Tagging\Contracts\SourceClassifier;
 use App\Services\Tagging\DTO\ClassificationInput;
 use App\Services\Tagging\DTO\ClassificationResult;
@@ -19,19 +20,22 @@ class RecordingClassifier implements SourceClassifier
 
     public ?ClassificationInput $lastInput = null;
 
+    public ?AiProviderConfig $lastConfig = null;
+
     public function __construct(private readonly ?ClassificationResult $result = null) {}
 
-    public function classify(ClassificationInput $input): ClassificationResult
+    public function classify(ClassificationInput $input, AiProviderConfig $config): ClassificationResult
     {
         $this->calls++;
         $this->lastInput = $input;
+        $this->lastConfig = $config;
 
         return $this->result ?? new ClassificationResult(topic: 'design', purpose: 'publication');
     }
 
-    public function identifier(): string
+    public function identifier(AiProviderConfig $config): string
     {
-        return 'recording';
+        return 'recording:'.$config->provider->value;
     }
 }
 
@@ -60,7 +64,7 @@ class FakePlatformPage extends NewsletterPlatformPage
 
 function runJob(Source $source, User $user, RecordingClassifier $classifier, bool $force = false, ?NewsletterPlatformPage $platformPage = null): void
 {
-    (new ClassifySourceJob($source->id, $user->id, $force))->handle($classifier, $platformPage ?? new FakePlatformPage);
+    (new ClassifySourceJob($source->id, $user->id, $force))->handle($classifier, $platformPage ?? new FakePlatformPage, app(\App\Services\Ai\AiSettings::class));
 }
 
 it('writes the topic and purpose onto the shared source', function () {
@@ -93,7 +97,7 @@ it('sends nothing to the provider when the triggering user no longer exists', fu
     $userId = $user->id;
     $user->delete();
 
-    (new ClassifySourceJob($source->id, $userId))->handle($classifier = new RecordingClassifier, new FakePlatformPage);
+    (new ClassifySourceJob($source->id, $userId))->handle($classifier = new RecordingClassifier, new FakePlatformPage, app(\App\Services\Ai\AiSettings::class));
 
     expect($classifier->calls)->toBe(0);
 });

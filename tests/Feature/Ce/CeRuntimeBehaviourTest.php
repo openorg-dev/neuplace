@@ -46,7 +46,7 @@ it('dispatches zero classification jobs and guards SourceSettings when GEMINI_AP
         ->and(SourceClassificationDispatcher::dispatchFor($source, $user->id))->toBeFalse()
         ->and(SourceClassificationDispatcher::dispatchForNewDescription($source, $user->id))->toBeFalse();
 
-    (new BackfillSourceClassificationJob($user->id))->handle();
+    (new BackfillSourceClassificationJob($user->id))->handle(app(\App\Services\Ai\AiSettings::class));
     $this->artisan('tagging:reclassify', ['--user' => $user->id])->assertSuccessful();
 
     Bus::assertNotDispatched(ClassifySourceJob::class);

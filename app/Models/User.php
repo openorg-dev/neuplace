@@ -187,6 +187,17 @@ class User extends Authenticatable
         return (bool) ($this->preferences['auto_tagging'] ?? false);
     }
 
+    public function acceptsAiProvider(\App\Enums\AiProvider $provider): bool
+    {
+        if (! $this->usesAutoTagging()) {
+            return false;
+        }
+
+        $accepted = $this->preferences['auto_tagging_provider'] ?? \App\Enums\AiProvider::Gemini->value;
+
+        return $accepted === $provider->value;
+    }
+
     public function showsPulse(): bool
     {
         return (bool) ($this->preferences['home_feed']['pulse'] ?? true);

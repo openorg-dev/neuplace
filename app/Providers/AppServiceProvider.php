@@ -44,7 +44,7 @@ class AppServiceProvider extends ServiceProvider
                     return $app->make(\App\Services\Tagging\RandomSourceClassifier::class);
                 }
 
-                return $app->make(\App\Services\Tagging\GeminiSourceClassifier::class);
+                return $app->make(\App\Services\Tagging\PrismSourceClassifier::class);
             },
         );
 

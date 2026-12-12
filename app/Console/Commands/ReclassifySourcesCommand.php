@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Jobs\ClassifySourceJob;
 use App\Models\Source;
 use App\Models\User;
+use App\Services\Ai\AiSettings;
 use App\Services\Tagging\NewsletterPlatformPage;
 use App\Services\Tagging\SourceClassificationDispatcher;
 use Illuminate\Console\Command;
@@ -26,10 +27,10 @@ class ReclassifySourcesCommand extends Command
 
     protected $description = 'Queue already-classified sources for forced reclassification';
 
-    public function handle(): int
+    public function handle(AiSettings $aiSettings): int
     {
         if (! SourceClassificationDispatcher::isConfigured()) {
-            $this->warn('Gemini API key is not configured; nothing queued.');
+            $this->warn('AI is not configured; nothing queued.');
 
             return self::SUCCESS;
         }
@@ -42,8 +43,10 @@ class ReclassifySourcesCommand extends Command
             return self::FAILURE;
         }
 
-        if (! ($user->preferences['auto_tagging'] ?? false)) {
-            $this->error("User {$user->id} has not opted in to auto-tagging; nothing queued.");
+        $provider = $aiSettings->activeProvider();
+
+        if (! $user->acceptsAiProvider($provider)) {
+            $this->error("User {$user->id} has not accepted auto-tagging for {$provider->label()}; nothing queued.");
 
             return self::FAILURE;
         }

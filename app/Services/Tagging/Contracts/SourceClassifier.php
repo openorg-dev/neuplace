@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Tagging\Contracts;
 
+use App\Services\Ai\AiProviderConfig;
 use App\Services\Tagging\DTO\ClassificationInput;
 use App\Services\Tagging\DTO\ClassificationResult;
 
@@ -12,10 +13,10 @@ use App\Services\Tagging\DTO\ClassificationResult;
  */
 interface SourceClassifier
 {
-    public function classify(ClassificationInput $input): ClassificationResult;
+    public function classify(ClassificationInput $input, AiProviderConfig $config): ClassificationResult;
 
     /**
-     * Identifier for the classifier implementation.
+     * Identifier for the classifier implementation and provider configuration.
      */
-    public function identifier(): string;
+    public function identifier(AiProviderConfig $config): string;
 }

@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Livewire\Settings;
 
+use App\Enums\AiProvider;
 use App\Jobs\BackfillSourceClassificationJob;
+use App\Services\Ai\AiSettings;
+use App\Services\Tagging\SourceClassificationDispatcher;
 use App\Traits\DispatchableNotifications;
 use App\Traits\WithAuthorizationChecks;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
  * Source settings (currently only Auto Tagging consent).
- * Opt-in only: enabling records a consent timestamp for auditability.
+ * Opt-in only: enabling records a consent timestamp and accepted provider for auditability.
  */
 class SourceSettings extends Component
 {
@@ -22,6 +27,9 @@ class SourceSettings extends Component
     public bool $auto_tagging = false;
 
     public bool $showAutoTaggingModal = false;
+
+    #[Locked]
+    public ?string $modalProvider = null;
 
     public bool $bare = false;
 
@@ -37,8 +45,10 @@ class SourceSettings extends Component
     #[On('ai-settings-updated')]
     public function refreshAiStatus(): void
     {
-        $this->auto_tagging = \App\Services\Tagging\SourceClassificationDispatcher::isConfigured()
+        $this->auto_tagging = SourceClassificationDispatcher::isConfigured()
             && (bool) (Auth::user()->preferences['auto_tagging'] ?? false);
+
+        unset($this->activeProvider, $this->needsProviderConsent, $this->modalAiProvider);
     }
 
     public function updated(string $property): void
@@ -49,14 +59,8 @@ class SourceSettings extends Component
 
         // Enabling shares source data, so require explicit modal confirmation; disabling needs none.
         if ($property === 'auto_tagging' && $this->auto_tagging) {
-            if (! \App\Services\Tagging\SourceClassificationDispatcher::isConfigured()) {
-                $this->auto_tagging = false;
-
-                return;
-            }
-
             $this->auto_tagging = false;
-            $this->showAutoTaggingModal = true;
+            $this->openAutoTaggingModal(app(AiSettings::class));
 
             return;
         }
@@ -64,18 +68,43 @@ class SourceSettings extends Component
         $this->persist();
     }
 
-    public function confirmAutoTagging(): void
+    public function openAutoTaggingModal(AiSettings $aiSettings): void
     {
-        $this->showAutoTaggingModal = false;
-
-        if (! \App\Services\Tagging\SourceClassificationDispatcher::isConfigured()) {
+        if (! SourceClassificationDispatcher::isConfigured()) {
             $this->auto_tagging = false;
 
             return;
         }
 
+        $this->modalProvider = $aiSettings->activeProvider()->value;
+        $this->showAutoTaggingModal = true;
+    }
+
+    public function confirmAutoTagging(AiSettings $aiSettings): void
+    {
+        if (! SourceClassificationDispatcher::isConfigured()) {
+            $this->showAutoTaggingModal = false;
+            $this->auto_tagging = false;
+
+            return;
+        }
+
+        $active = $aiSettings->activeProvider();
+
+        // If the owner switched providers while the modal was open, show the new provider and ask again.
+        if ($this->modalProvider !== $active->value) {
+            $this->modalProvider = $active->value;
+            $this->showAutoTaggingModal = true;
+
+            return;
+        }
+
+        $this->showAutoTaggingModal = false;
         $this->auto_tagging = true;
-        $this->persist(consentedAt: now()->toIso8601String());
+        $this->persist(
+            consentedAt: now()->toIso8601String(),
+            consentedProvider: $active->value,
+        );
 
         BackfillSourceClassificationJob::dispatch(Auth::id())->onQueue('low');
 
@@ -89,9 +118,33 @@ class SourceSettings extends Component
     public function cancelAutoTagging(): void
     {
         $this->showAutoTaggingModal = false;
+        $this->modalProvider = null;
     }
 
-    private function persist(?string $consentedAt = null): void
+    #[Computed]
+    public function activeProvider(): AiProvider
+    {
+        return app(AiSettings::class)->activeProvider();
+    }
+
+    #[Computed]
+    public function needsProviderConsent(): bool
+    {
+        $user = Auth::user();
+
+        return $user !== null
+            && SourceClassificationDispatcher::isConfigured()
+            && $user->usesAutoTagging()
+            && ! $user->acceptsAiProvider($this->activeProvider);
+    }
+
+    #[Computed]
+    public function modalAiProvider(): AiProvider
+    {
+        return AiProvider::tryFrom((string) $this->modalProvider) ?? $this->activeProvider;
+    }
+
+    private function persist(?string $consentedAt = null, ?string $consentedProvider = null): void
     {
         $user = Auth::user();
         $preferences = $user->preferences ?? [];
@@ -102,7 +155,13 @@ class SourceSettings extends Component
             $preferences['auto_tagging_consented_at'] = $consentedAt;
         }
 
+        if ($consentedProvider !== null) {
+            $preferences['auto_tagging_provider'] = $consentedProvider;
+        }
+
         $user->update(['preferences' => $preferences]);
+
+        unset($this->needsProviderConsent);
 
         $this->dispatch('settings-updated');
         // Refresh the aside without a page reload because topic widgets depend on auto-tagging.

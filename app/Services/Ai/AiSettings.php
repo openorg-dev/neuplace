@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Ai;
 
+use App\Enums\AiProvider;
 use App\Models\AiSetting;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
@@ -11,207 +12,230 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Resolves the active Gemini API key and model from Settings with .env fallback.
+ * Resolves and persists per-provider AI configuration from Settings with .env fallback.
  *
  * Reads from the database on every call without request or cache memoization so
  * changes take effect immediately for both web requests and running workers.
  */
 class AiSettings
 {
-    public const PROVIDER_GEMINI = 'gemini';
-
-    public function apiKey(): ?string
+    public function activeProvider(): AiProvider
     {
-        return $this->resolve()['apiKey'];
-    }
+        $active = AiSetting::query()
+            ->where('is_active', true)
+            ->value('provider');
 
-    /**
-     * @return 'settings'|'env'|null
-     */
-    public function origin(): ?string
-    {
-        return $this->resolve()['origin'];
-    }
-
-    public function model(): string
-    {
-        return $this->resolve()['model'];
-    }
-
-    public function isConfigured(): bool
-    {
-        return $this->apiKey() !== null;
-    }
-
-    public function hasUndecryptableKey(): bool
-    {
-        return $this->resolve()['undecryptable'];
-    }
-
-    public function lastFour(): ?string
-    {
-        $key = $this->apiKey();
-
-        if ($key === null || $key === '') {
-            return null;
+        if (is_string($active)) {
+            return AiProvider::tryFrom($active) ?? AiProvider::Gemini;
         }
 
-        return mb_substr($key, -4);
+        return AiProvider::Gemini;
     }
 
-    public function envApiKey(): ?string
+    public function resolve(?AiProvider $provider = null): AiProviderConfig
     {
-        $key = config('prism.providers.gemini.api_key');
+        $target = $provider ?? $this->activeProvider();
 
-        if (! is_string($key)) {
-            return null;
-        }
-
-        $trimmed = trim($key);
-
-        return $trimmed !== '' ? $trimmed : null;
-    }
-
-    public function storedModel(): ?string
-    {
         $setting = AiSetting::query()
-            ->where('provider', self::PROVIDER_GEMINI)
+            ->where('provider', $target->value)
             ->first();
 
-        if (! $setting || ! is_string($setting->model)) {
-            return null;
+        $storedModel = $this->normalize($setting?->model);
+        $model = $storedModel ?? $target->defaultModel();
+        $url = $target->requiresUrl() ? $this->normalize($setting?->url) : null;
+
+        if (! $target->requiresKey()) {
+            $origin = ($url !== null || $storedModel !== null) ? 'settings' : null;
+
+            return new AiProviderConfig(
+                provider: $target,
+                apiKey: null,
+                url: $url,
+                model: $model,
+                origin: $origin,
+                undecryptable: false,
+            );
         }
-
-        $trimmed = trim($setting->model);
-
-        return $trimmed !== '' ? $trimmed : null;
-    }
-
-    public function defaultModel(): string
-    {
-        return (string) config('tagging.model', 'gemini-4-hydrogen');
-    }
-
-    public function saveGemini(?string $apiKey, ?string $model): void
-    {
-        $normalizedModel = is_string($model) && trim($model) !== '' ? trim($model) : null;
-        $normalizedKey = is_string($apiKey) && trim($apiKey) !== '' ? trim($apiKey) : null;
-
-        DB::transaction(function () use ($normalizedKey, $normalizedModel): void {
-            $existing = AiSetting::query()
-                ->where('provider', self::PROVIDER_GEMINI)
-                ->first();
-
-            $encryptedKey = $normalizedKey !== null
-                ? Crypt::encryptString($normalizedKey)
-                : $existing?->getRawOriginal('api_key');
-
-            if ($encryptedKey === null && $normalizedModel === null) {
-                AiSetting::query()
-                    ->where('provider', self::PROVIDER_GEMINI)
-                    ->delete();
-
-                return;
-            }
-
-            // Replace via query builder so Eloquent never decrypts the old value when comparing attributes.
-            AiSetting::query()
-                ->where('provider', self::PROVIDER_GEMINI)
-                ->delete();
-
-            $now = now();
-            DB::table('ai_settings')->insert([
-                'provider' => self::PROVIDER_GEMINI,
-                'api_key' => $encryptedKey,
-                'model' => $normalizedModel,
-                'created_at' => $existing?->created_at ?? $now,
-                'updated_at' => $now,
-            ]);
-        });
-    }
-
-    public function removeGemini(): void
-    {
-        AiSetting::query()
-            ->where('provider', self::PROVIDER_GEMINI)
-            ->delete();
-    }
-
-    /**
-     * Display state for the settings screen. Never contains the key itself.
-     *
-     * @return array{configured: bool, origin: 'settings'|'env'|null, model: string, undecryptable: bool, lastFour: ?string, hasEnvFallback: bool}
-     */
-    public function state(): array
-    {
-        $resolved = $this->resolve();
-        $apiKey = $resolved['apiKey'];
-
-        return [
-            'configured' => $apiKey !== null,
-            'origin' => $resolved['origin'],
-            'model' => $resolved['model'],
-            'undecryptable' => $resolved['undecryptable'],
-            'lastFour' => ($apiKey !== null && $apiKey !== '') ? mb_substr($apiKey, -4) : null,
-            'hasEnvFallback' => $this->envApiKey() !== null,
-        ];
-    }
-
-    /**
-     * @return array{apiKey: ?string, origin: 'settings'|'env'|null, model: string, undecryptable: bool}
-     */
-    private function resolve(): array
-    {
-        $setting = AiSetting::query()
-            ->where('provider', self::PROVIDER_GEMINI)
-            ->first();
-
-        $model = ($setting && is_string($setting->model) && trim($setting->model) !== '')
-            ? trim($setting->model)
-            : $this->defaultModel();
 
         if ($setting !== null && filled($setting->getRawOriginal('api_key'))) {
             try {
                 $decrypted = $setting->api_key;
             } catch (DecryptException) {
                 Log::warning('Stored AI API key could not be decrypted', [
-                    'provider' => self::PROVIDER_GEMINI,
+                    'provider' => $target->value,
                 ]);
 
-                return [
-                    'apiKey' => null,
-                    'origin' => null,
-                    'model' => $model,
-                    'undecryptable' => true,
-                ];
+                return new AiProviderConfig(
+                    provider: $target,
+                    apiKey: null,
+                    url: $url,
+                    model: $model,
+                    origin: null,
+                    undecryptable: true,
+                );
             }
 
-            if (is_string($decrypted) && trim($decrypted) !== '') {
-                return [
-                    'apiKey' => trim($decrypted),
-                    'origin' => 'settings',
-                    'model' => $model,
-                    'undecryptable' => false,
-                ];
+            $normalizedKey = $this->normalize($decrypted);
+            if ($normalizedKey !== null) {
+                return new AiProviderConfig(
+                    provider: $target,
+                    apiKey: $normalizedKey,
+                    url: $url,
+                    model: $model,
+                    origin: 'settings',
+                    undecryptable: false,
+                );
             }
         }
 
-        $envKey = $this->envApiKey();
-
-        if ($envKey !== null) {
-            return [
-                'apiKey' => $envKey,
-                'origin' => 'env',
-                'model' => $model,
-                'undecryptable' => false,
-            ];
+        if ($target === AiProvider::Gemini) {
+            $envKey = $this->envApiKey();
+            if ($envKey !== null) {
+                return new AiProviderConfig(
+                    provider: $target,
+                    apiKey: $envKey,
+                    url: $url,
+                    model: $model,
+                    origin: 'env',
+                    undecryptable: false,
+                );
+            }
         }
+
+        return new AiProviderConfig(
+            provider: $target,
+            apiKey: null,
+            url: $url,
+            model: $model,
+            origin: null,
+            undecryptable: false,
+        );
+    }
+
+    public function isConfigured(): bool
+    {
+        return $this->resolve()->isConfigured();
+    }
+
+    public function envApiKey(): ?string
+    {
+        return $this->normalize(config('prism.providers.gemini.api_key'));
+    }
+
+    public function storedModel(AiProvider $provider): ?string
+    {
+        $model = AiSetting::query()
+            ->where('provider', $provider->value)
+            ->value('model');
+
+        return $this->normalize($model);
+    }
+
+    public function storedUrl(AiProvider $provider): ?string
+    {
+        if (! $provider->requiresUrl()) {
+            return null;
+        }
+
+        $url = AiSetting::query()
+            ->where('provider', $provider->value)
+            ->value('url');
+
+        return $this->normalize($url);
+    }
+
+    public function save(AiProvider $provider, ?string $apiKey, ?string $url, ?string $model): void
+    {
+        $normalizedKey = $provider->requiresKey() ? $this->normalize($apiKey) : null;
+        $normalizedUrl = $provider->requiresUrl() ? $this->normalize($url) : null;
+        $normalizedModel = $this->normalize($model);
+
+        DB::transaction(function () use ($provider, $normalizedKey, $normalizedUrl, $normalizedModel): void {
+            $existing = AiSetting::query()
+                ->where('provider', $provider->value)
+                ->first();
+
+            $encryptedKey = null;
+            if ($provider->requiresKey()) {
+                $encryptedKey = $normalizedKey !== null
+                    ? Crypt::encryptString($normalizedKey)
+                    : $existing?->getRawOriginal('api_key');
+            }
+
+            DB::table('ai_settings')->update(['is_active' => false]);
+
+            // Replace via query builder so Eloquent never decrypts the old value when comparing attributes.
+            AiSetting::query()
+                ->where('provider', $provider->value)
+                ->delete();
+
+            $now = now();
+            DB::table('ai_settings')->insert([
+                'provider' => $provider->value,
+                'api_key' => $encryptedKey,
+                'url' => $normalizedUrl,
+                'model' => $normalizedModel,
+                'is_active' => true,
+                'created_at' => $existing?->created_at ?? $now,
+                'updated_at' => $now,
+            ]);
+        });
+    }
+
+    public function remove(AiProvider $provider): void
+    {
+        AiSetting::query()
+            ->where('provider', $provider->value)
+            ->update([
+                'api_key' => null,
+                'url' => null,
+                'model' => null,
+                'updated_at' => now(),
+            ]);
+    }
+
+    /**
+     * Display state for the settings screen. Never contains the key itself.
+     *
+     * @return array{
+     *     provider: string,
+     *     active: bool,
+     *     configured: bool,
+     *     origin: 'settings'|'env'|null,
+     *     model: ?string,
+     *     url: ?string,
+     *     undecryptable: bool,
+     *     lastFour: ?string,
+     *     hasEnvFallback: bool,
+     * }
+     */
+    public function state(?AiProvider $provider = null): array
+    {
+        $active = $this->activeProvider();
+        $target = $provider ?? $active;
+        $config = $this->resolve($target);
 
         return [
-            'apiKey' => null,
-            'origin' => null,
-            'model' => $model,
-            'undecryptable' => false,
+            'provider' => $target->value,
+            'active' => $target === $active,
+            'configured' => $config->isConfigured(),
+            'origin' => $config->origin,
+            'model' => $config->model,
+            'url' => $config->url,
+            'undecryptable' => $config->undecryptable,
+            'lastFour' => ($config->apiKey !== null && $config->apiKey !== '') ? mb_substr($config->apiKey, -4) : null,
+            'hasEnvFallback' => $target === AiProvider::Gemini && $this->envApiKey() !== null,
         ];
+    }
+
+    private function normalize(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed !== '' ? $trimmed : null;
     }
 }

@@ -16,7 +16,7 @@
               if ($wire.auto_tagging) return;
               event.preventDefault();
               event.stopPropagation();
-              $wire.$set('showAutoTaggingModal', true, false);
+              $wire.$call('openAutoTaggingModal');
             }
           }"
           x-on:click.capture="askBeforeEnabling($event)"
@@ -30,7 +30,7 @@
     @if (! \App\Services\Tagging\SourceClassificationDispatcher::isConfigured())
       <p class="px-4 pb-3 text-xs text-zinc-500">
         @can('ce-admin')
-          Add an AI key in
+          Set up AI in
           <flux:link
             href="{{ route('settings.index', ['page' => 'ai']) }}"
             x-on:click.prevent="window.dispatchEvent(new CustomEvent('settings-select', { detail: 'ai' }))"
@@ -39,6 +39,13 @@
           The instance owner has not set up AI yet.
         @endcan
       </p>
+    @elseif ($this->needsProviderConsent)
+      <div class="px-4 pb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+        <span>Your AI provider is now {{ $this->activeProvider->label() }}.</span>
+        <flux:button size="sm" variant="ghost" type="button" wire:click="openAutoTaggingModal">
+          Review &amp; accept
+        </flux:button>
+      </div>
     @endif
 
   </x-ui.settings.card>
@@ -49,7 +56,7 @@
       <div>
         <flux:heading size="lg">Describe my sources</flux:heading>
         <flux:description>
-          This sends information about the sources you follow to Google's Gemini, which works out how to describe them.
+          This sends information about the sources you follow to {{ $this->modalAiProvider->recipient() }}, which works out how to describe them.
         </flux:description>
       </div>
 
@@ -62,7 +69,7 @@
           </div>
         </div>
         <div class="flex gap-3">
-          <x-phosphor-google-logo class="size-6 text-zinc-500 flex-shrink-0" />
+          <x-phosphor-paper-plane-tilt class="size-6 text-zinc-500 flex-shrink-0" />
           <div>
             <p class="font-medium text-sm text-zinc-100">What is sent</p>
             {{-- Keep the field list complete and explicit for compliance so readers know where each description is sourced from. --}}

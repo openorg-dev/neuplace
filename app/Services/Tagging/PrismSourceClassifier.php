@@ -4,67 +4,88 @@ declare(strict_types=1);
 
 namespace App\Services\Tagging;
 
-use App\Services\Ai\AiSettings;
+use App\Enums\AiProvider;
+use App\Services\Ai\AiProviderConfig;
 use App\Services\Tagging\Contracts\SourceClassifier;
 use App\Services\Tagging\DTO\ClassificationInput;
 use App\Services\Tagging\DTO\ClassificationResult;
-use Prism\Prism\Enums\Provider;
 use Prism\Prism\Prism;
 use Prism\Prism\Schema\EnumSchema;
 use Prism\Prism\Schema\ObjectSchema;
 use Prism\Prism\Structured\PendingRequest;
 
 /**
- * Classifies sources using Gemini structured output against closed
+ * Classifies sources using Prism structured output against closed
  * config/tagging.php enums.
  */
-class GeminiSourceClassifier implements SourceClassifier
+class PrismSourceClassifier implements SourceClassifier
 {
-    private readonly ?string $explicitModel;
-
     public function __construct(
         private readonly TaggingVocabulary $vocabulary,
-        ?string $model = null,
-        private readonly ?AiSettings $aiSettings = null,
-    ) {
-        $this->explicitModel = $model;
-    }
+    ) {}
 
-    public function identifier(): string
+    public function identifier(AiProviderConfig $config): string
     {
-        return 'gemini:'.$this->resolvedModel();
+        return $config->provider->value.':'.($config->model ?? '');
     }
 
-    public function classify(ClassificationInput $input): ClassificationResult
+    public function classify(ClassificationInput $input, AiProviderConfig $config): ClassificationResult
     {
         if ($input->isEmpty()) {
             return new ClassificationResult(topic: null, purpose: null);
         }
 
         $startedAt = hrtime(true);
-        $apiKey = $this->resolveAiSettings()->apiKey();
 
-        if ($apiKey === null || $apiKey === '') {
+        if (! $config->isConfigured()) {
             return ClassificationResult::failed('AI is not configured', $this->elapsedMs($startedAt));
         }
 
-        $model = $this->resolvedModel();
-
         try {
-            $response = $this->requestFor($input, $apiKey, $model)->asStructured();
+            $response = $this->requestFor($input, $config)->asStructured();
         } catch (\Throwable $e) {
             return ClassificationResult::failed($e->getMessage(), $this->elapsedMs($startedAt));
         }
 
         $structured = $response->structured ?? [];
 
+        if (! is_array($structured) || (! array_key_exists('topic', $structured) && ! array_key_exists('purpose', $structured))) {
+            return ClassificationResult::failed('Invalid structured response', $this->elapsedMs($startedAt));
+        }
+
         return new ClassificationResult(
-            topic: $this->vocabulary->normalizeTopic($structured['topic'] ?? null),
-            purpose: $this->vocabulary->normalizePurpose($structured['purpose'] ?? null),
+            topic: $this->vocabulary->normalizeTopic($this->stringOrNull($structured['topic'] ?? null)),
+            purpose: $this->vocabulary->normalizePurpose($this->stringOrNull($structured['purpose'] ?? null)),
             latencyMs: $this->elapsedMs($startedAt),
             promptTokens: $response->usage->promptTokens ?? null,
             completionTokens: $response->usage->completionTokens ?? null,
         );
+    }
+
+    public function requestFor(ClassificationInput $input, AiProviderConfig $config): PendingRequest
+    {
+        $providerConfig = $config->provider->requiresUrl()
+            ? ['url' => $config->url ?? '']
+            : ['api_key' => $config->apiKey ?? ''];
+
+        $request = Prism::structured()
+            ->using($config->provider->prismProvider(), $config->model ?? '', $providerConfig);
+
+        if ($config->provider->sendsTemperature()) {
+            // Use temperature 0 for deterministic classification where supported.
+            $request = $request->usingTemperature(0);
+        }
+
+        if ($config->provider === AiProvider::Anthropic) {
+            $request = $request->withProviderOptions(['use_tool_calling' => true]);
+        }
+
+        return $request
+            // A redirect could carry the API key header to another host.
+            ->withClientOptions(['allow_redirects' => false])
+            ->withSchema($this->schema())
+            ->withSystemPrompt($this->systemPrompt())
+            ->withPrompt($this->userPrompt($input));
     }
 
     private function schema(): ObjectSchema
@@ -143,25 +164,12 @@ class GeminiSourceClassifier implements SourceClassifier
         return implode("\n", $lines);
     }
 
-    public function requestFor(ClassificationInput $input, string $apiKey, string $model): PendingRequest
+    /**
+     * Providers without strict schema support can return any JSON type.
+     */
+    private function stringOrNull(mixed $value): ?string
     {
-        return Prism::structured()
-            ->using(Provider::Gemini, $model, ['api_key' => $apiKey])
-            // Use temperature 0 for deterministic classification.
-            ->usingTemperature(0)
-            ->withSchema($this->schema())
-            ->withSystemPrompt($this->systemPrompt())
-            ->withPrompt($this->userPrompt($input));
-    }
-
-    private function resolvedModel(): string
-    {
-        return $this->explicitModel ?? $this->resolveAiSettings()->model();
-    }
-
-    private function resolveAiSettings(): AiSettings
-    {
-        return $this->aiSettings ?? app(AiSettings::class);
+        return is_string($value) ? $value : null;
     }
 
     private function elapsedMs(int|float $startedAt): int

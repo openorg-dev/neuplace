@@ -18,6 +18,7 @@ use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\Ai\AiProviderConfig;
 use App\Services\NotificationService;
 use App\Services\RssExtractionService;
 use App\Services\SourceService;
@@ -303,14 +304,14 @@ it('dispatches SourcesChanged once per active subscriber from ClassifySourceJob'
 
     $classifier = new class implements SourceClassifier
     {
-        public function classify(ClassificationInput $input): ClassificationResult
+        public function classify(ClassificationInput $input, AiProviderConfig $config): ClassificationResult
         {
             return new ClassificationResult(topic: 'design', purpose: 'company_updates');
         }
 
-        public function identifier(): string
+        public function identifier(AiProviderConfig $config): string
         {
-            return 'fake';
+            return 'fake:'.$config->provider->value;
         }
     };
 
@@ -324,7 +325,7 @@ it('dispatches SourcesChanged once per active subscriber from ClassifySourceJob'
 
     Event::fake([SourcesChanged::class, SourceSettingsChanged::class]);
 
-    (new ClassifySourceJob($source->id, $userA->id))->handle($classifier, $platformPage);
+    (new ClassifySourceJob($source->id, $userA->id))->handle($classifier, $platformPage, app(\App\Services\Ai\AiSettings::class));
 
     Event::assertDispatchedTimes(SourcesChanged::class, 2);
     Event::assertDispatched(SourcesChanged::class, fn (SourcesChanged $e) => $e->userId === $userA->id);

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\AiProvider;
 use App\Jobs\BackfillSourceClassificationJob;
 use App\Livewire\Settings\AiSettings as AiSettingsComponent;
 use App\Livewire\Settings\SourceSettings;
@@ -9,7 +10,7 @@ use App\Models\AiSetting;
 use App\Models\User;
 use App\Services\Ai\AiSettings;
 use App\Services\Tagging\DTO\ClassificationInput;
-use App\Services\Tagging\GeminiSourceClassifier;
+use App\Services\Tagging\PrismSourceClassifier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Bus;
@@ -34,8 +35,8 @@ it('walks the owner through no key, save, enable auto tagging, change key, remov
 
     // 1. No key configured: Content section cannot enable Auto Tagging
     expect($resolver->isConfigured())->toBeFalse()
-        ->and($resolver->origin())->toBeNull()
-        ->and($resolver->apiKey())->toBeNull();
+        ->and($resolver->resolve()->origin)->toBeNull()
+        ->and($resolver->resolve()->apiKey)->toBeNull();
 
     $content = Livewire::test(SourceSettings::class)
         ->assertSet('auto_tagging', false)
@@ -54,14 +55,16 @@ it('walks the owner through no key, save, enable auto tagging, change key, remov
         ->assertSee('1111')
         ->assertDontSee('fake-key-settings-1111');
 
+    expect(json_encode($ai->snapshot))->not->toContain('fake-key-settings-1111');
+
     expect($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->origin())->toBe('settings')
-        ->and($resolver->apiKey())->toBe('fake-key-settings-1111');
+        ->and($resolver->resolve()->origin)->toBe('settings')
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-settings-1111');
 
     // 3. Content section reacts to ai-settings-updated without a page reload and allows enabling Auto Tagging
     $content
         ->dispatch('ai-settings-updated')
-        ->set('auto_tagging', true)
+        ->call('openAutoTaggingModal')
         ->assertSet('showAutoTaggingModal', true)
         ->call('confirmAutoTagging')
         ->assertSet('auto_tagging', true);
@@ -78,9 +81,11 @@ it('walks the owner through no key, save, enable auto tagging, change key, remov
         ->assertSee('2222')
         ->assertDontSee('fake-key-settings-2222');
 
+    expect(json_encode($ai->snapshot))->not->toContain('fake-key-settings-2222');
+
     expect($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->origin())->toBe('settings')
-        ->and($resolver->apiKey())->toBe('fake-key-settings-2222');
+        ->and($resolver->resolve()->origin)->toBe('settings')
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-settings-2222');
 
     $content
         ->dispatch('ai-settings-updated')
@@ -93,9 +98,11 @@ it('walks the owner through no key, save, enable auto tagging, change key, remov
         ->assertDispatched('ai-settings-updated')
         ->assertSet('apiKey', '');
 
+    expect(json_encode($ai->snapshot))->not->toContain('fake-key-settings-2222');
+
     expect($resolver->isConfigured())->toBeFalse()
-        ->and($resolver->origin())->toBeNull()
-        ->and($resolver->apiKey())->toBeNull()
+        ->and($resolver->resolve()->origin)->toBeNull()
+        ->and($resolver->resolve()->apiKey)->toBeNull()
         ->and(AiSetting::where('provider', 'gemini')->value('api_key'))->toBeNull();
 
     $content
@@ -119,12 +126,12 @@ it('keeps Auto Tagging available on the .env key before save, during override, a
 
     // 1. Starts configured from .env; Auto Tagging can be turned on immediately
     expect($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->origin())->toBe('env')
-        ->and($resolver->apiKey())->toBe('fake-key-env-9999');
+        ->and($resolver->resolve()->origin)->toBe('env')
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-env-9999');
 
     $content = Livewire::test(SourceSettings::class)
         ->assertSet('auto_tagging', false)
-        ->set('auto_tagging', true)
+        ->call('openAutoTaggingModal')
         ->assertSet('showAutoTaggingModal', true)
         ->call('confirmAutoTagging')
         ->assertSet('auto_tagging', true);
@@ -139,8 +146,8 @@ it('keeps Auto Tagging available on the .env key before save, during override, a
         ->assertSee('3333')
         ->assertDontSee('fake-key-settings-3333');
 
-    expect($resolver->origin())->toBe('settings')
-        ->and($resolver->apiKey())->toBe('fake-key-settings-3333');
+    expect($resolver->resolve()->origin)->toBe('settings')
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-settings-3333');
 
     $content
         ->dispatch('ai-settings-updated')
@@ -153,8 +160,8 @@ it('keeps Auto Tagging available on the .env key before save, during override, a
         ->assertDispatched('ai-settings-updated');
 
     expect($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->origin())->toBe('env')
-        ->and($resolver->apiKey())->toBe('fake-key-env-9999');
+        ->and($resolver->resolve()->origin)->toBe('env')
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-env-9999');
 
     $content
         ->dispatch('ai-settings-updated')
@@ -164,7 +171,7 @@ it('keeps Auto Tagging available on the .env key before save, during override, a
     $content
         ->set('auto_tagging', false)
         ->assertSet('auto_tagging', false)
-        ->set('auto_tagging', true)
+        ->call('openAutoTaggingModal')
         ->assertSet('showAutoTaggingModal', true)
         ->call('confirmAutoTagging')
         ->assertSet('auto_tagging', true);
@@ -195,9 +202,9 @@ it('handles save, remove, and save again cleanly while preserving the stored key
         ->assertSet('apiKey', '');
 
     expect($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->origin())->toBe('settings')
-        ->and($resolver->apiKey())->toBe('fake-key-settings-4444')
-        ->and($resolver->model())->toBe('gemini-2.5-flash');
+        ->and($resolver->resolve()->origin)->toBe('settings')
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-settings-4444')
+        ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash');
 
     // Save with empty apiKey keeps the stored key and updates the model (clearing model falls back to default)
     $ai
@@ -209,8 +216,8 @@ it('handles save, remove, and save again cleanly while preserving the stored key
         ->assertSet('apiKey', '');
 
     expect($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->apiKey())->toBe('fake-key-settings-4444')
-        ->and($resolver->model())->toBe('gemini-2.5-flash-lite');
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-settings-4444')
+        ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash-lite');
 
     // Remove the key
     $ai
@@ -219,8 +226,8 @@ it('handles save, remove, and save again cleanly while preserving the stored key
         ->assertDispatched('ai-settings-updated');
 
     expect($resolver->isConfigured())->toBeFalse()
-        ->and($resolver->origin())->toBeNull()
-        ->and($resolver->apiKey())->toBeNull();
+        ->and($resolver->resolve()->origin)->toBeNull()
+        ->and($resolver->resolve()->apiKey)->toBeNull();
 
     // Save again after removal
     $ai
@@ -234,9 +241,9 @@ it('handles save, remove, and save again cleanly while preserving the stored key
         ->assertDontSee('fake-key-settings-5555');
 
     expect($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->origin())->toBe('settings')
-        ->and($resolver->apiKey())->toBe('fake-key-settings-5555')
-        ->and($resolver->model())->toBe('gemini-2.5-pro');
+        ->and($resolver->resolve()->origin)->toBe('settings')
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-settings-5555')
+        ->and($resolver->resolve()->model)->toBe('gemini-2.5-pro');
 
     Http::assertNothingSent();
 });
@@ -281,9 +288,9 @@ it('saves only a model when the key lives in .env, uses the .env key with that m
         ->assertSet('apiKey', '');
 
     expect($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->origin())->toBe('env')
-        ->and($resolver->apiKey())->toBe('fake-key-env-only-1234')
-        ->and($resolver->model())->toBe('gemini-2.5-flash');
+        ->and($resolver->resolve()->origin)->toBe('env')
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-env-only-1234')
+        ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash');
 
     $input = new ClassificationInput(
         name: 'Design Weekly',
@@ -292,7 +299,7 @@ it('saves only a model when the key lives in .env, uses the .env key with that m
         description: 'Weekly design commentary.',
     );
 
-    $firstResult = app(GeminiSourceClassifier::class)->classify($input);
+    $firstResult = app(PrismSourceClassifier::class)->classify($input, $resolver->resolve());
     expect($firstResult->isFailure())->toBeFalse();
 
     Http::assertSent(function (Request $request): bool {
@@ -309,11 +316,11 @@ it('saves only a model when the key lives in .env, uses the .env key with that m
         ->assertDispatched('ai-settings-updated')
         ->assertSet('apiKey', '');
 
-    expect($resolver->origin())->toBe('env')
-        ->and($resolver->apiKey())->toBe('fake-key-env-only-1234')
-        ->and($resolver->model())->toBe('gemini-2.5-flash-lite');
+    expect($resolver->resolve()->origin)->toBe('env')
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-env-only-1234')
+        ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash-lite');
 
-    $secondResult = app(GeminiSourceClassifier::class)->classify($input);
+    $secondResult = app(PrismSourceClassifier::class)->classify($input, $resolver->resolve());
     expect($secondResult->isFailure())->toBeFalse();
 
     Http::assertSent(function (Request $request): bool {
@@ -338,7 +345,7 @@ it('lets the owner paste a key, test it, save without pasting again, and classif
                 [
                     'content' => [
                         'parts' => [
-                            ['text' => json_encode(['topic' => 'technology', 'purpose' => 'publication'], JSON_THROW_ON_ERROR)],
+                            ['text' => json_encode(['topic' => 'software_development', 'purpose' => 'publication'], JSON_THROW_ON_ERROR)],
                         ],
                     ],
                     'finishReason' => 'STOP',
@@ -371,22 +378,199 @@ it('lets the owner paste a key, test it, save without pasting again, and classif
         ->assertSee('8888')
         ->assertDontSee($pastedKey);
 
+    expect(json_encode($ai->snapshot))->not->toContain($pastedKey);
+
     $resolver = app(AiSettings::class);
     expect($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->origin())->toBe('settings')
-        ->and($resolver->apiKey())->toBe($pastedKey);
+        ->and($resolver->resolve()->origin)->toBe('settings')
+        ->and($resolver->resolve()->apiKey)->toBe($pastedKey);
 
     // 3. Classify uses the newly saved key
-    $result = app(GeminiSourceClassifier::class)->classify(new ClassificationInput(
+    $result = app(PrismSourceClassifier::class)->classify(new ClassificationInput(
         name: 'Tech Digest',
         domain: 'techdigest.example.com',
         kind: 'newsletter',
         description: 'Weekly engineering news.',
-    ));
+    ), $resolver->resolve());
 
     expect($result->isFailure())->toBeFalse();
     Http::assertSentCount(2);
     Http::assertSent(function (Request $request) use ($pastedKey): bool {
         return $request->header('x-goog-api-key') === [$pastedKey];
     });
+});
+
+it('walks the owner through picking, testing, saving, switching, switching back, and removing providers', function () {
+    config([
+        'prism.providers.gemini.api_key' => '',
+        'tagging.model' => 'gemini-2.5-flash-lite',
+    ]);
+
+    $owner = User::factory()->create(['email' => 'owner@example.com', 'preferences' => []]);
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    Http::fake([
+        'https://api.openai.com/*' => Http::response([
+            'id' => 'resp_journey_1',
+            'model' => 'gpt-6-luna',
+            'status' => 'completed',
+            'output' => [[
+                'type' => 'message',
+                'status' => 'completed',
+                'role' => 'assistant',
+                'content' => [[
+                    'type' => 'output_text',
+                    'text' => json_encode(['topic' => 'software_development', 'purpose' => 'publication'], JSON_THROW_ON_ERROR),
+                ]],
+            ]],
+            'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
+        ], 200),
+        'http://ollama.local:11434/*' => Http::response([
+            'model' => 'llama3.2:3b',
+            'message' => [
+                'role' => 'assistant',
+                'content' => json_encode(['topic' => 'software_development', 'purpose' => 'publication'], JSON_THROW_ON_ERROR),
+            ],
+            'done' => true,
+            'done_reason' => 'stop',
+            'prompt_eval_count' => 10,
+            'eval_count' => 5,
+        ], 200),
+    ]);
+
+    $resolver = app(AiSettings::class);
+    $geminiKey = 'fake-journey-gemini-1111';
+    $openAiKey = 'fake-journey-openai-2222';
+    $anthropicKey = 'fake-journey-anthropic-3333';
+
+    // 1. Save Gemini first
+    $ai = Livewire::test(AiSettingsComponent::class)
+        ->assertSet('provider', 'gemini')
+        ->set('apiKey', $geminiKey)
+        ->set('model', 'gemini-2.5-flash')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertDispatched('ai-settings-updated')
+        ->assertSet('apiKey', '')
+        ->assertDontSee($geminiKey);
+
+    expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
+        ->and($resolver->activeProvider())->toBe(AiProvider::Gemini);
+
+    // 2. Pick OpenAI in the dropdown: loads form, clears key and messages, does NOT activate OpenAI yet
+    $ai
+        ->set('provider', 'openai')
+        ->assertHasNoErrors()
+        ->assertSet('apiKey', '')
+        ->assertSet('model', '')
+        ->assertSet('errorMessage', null)
+        ->assertSet('flashMessage', null)
+        ->assertDontSee($geminiKey);
+
+    expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
+        ->and($resolver->activeProvider())->toBe(AiProvider::Gemini);
+
+    // 3. Test OpenAI before saving: sends request, keeps active provider as Gemini
+    $ai
+        ->set('apiKey', $openAiKey)
+        ->call('testConnection')
+        ->assertHasNoErrors()
+        ->assertSee('Connection succeeded.')
+        ->assertSet('apiKey', $openAiKey);
+
+    expect($resolver->activeProvider())->toBe(AiProvider::Gemini);
+
+    // 4. Save OpenAI: activates OpenAI and clears key from state, HTML, and snapshot
+    $ai
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertDispatched('ai-settings-updated')
+        ->assertSet('apiKey', '')
+        ->assertSee('2222')
+        ->assertDontSee($openAiKey);
+
+    expect(json_encode($ai->snapshot))->not->toContain($openAiKey)
+        ->and($resolver->activeProvider())->toBe(AiProvider::OpenAI)
+        ->and($resolver->resolve()->apiKey)->toBe($openAiKey);
+
+    // 5. Switch to Anthropic, save it
+    $ai
+        ->set('provider', 'anthropic')
+        ->assertSet('apiKey', '')
+        ->set('apiKey', $anthropicKey)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertDispatched('ai-settings-updated')
+        ->assertSet('apiKey', '')
+        ->assertSee('3333')
+        ->assertDontSee($anthropicKey);
+
+    expect(json_encode($ai->snapshot))->not->toContain($anthropicKey)
+        ->and($resolver->activeProvider())->toBe(AiProvider::Anthropic);
+
+    // 6. Switch to Ollama, test and save with url and llama3.2:3b (no key)
+    $ai
+        ->set('provider', 'ollama')
+        ->assertSet('apiKey', '')
+        ->set('url', 'http://ollama.local:11434')
+        ->set('model', 'llama3.2:3b')
+        ->call('testConnection')
+        ->assertHasNoErrors()
+        ->assertSee('Connection succeeded.')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertDispatched('ai-settings-updated');
+
+    expect($resolver->activeProvider())->toBe(AiProvider::Ollama)
+        ->and($resolver->resolve()->url)->toBe('http://ollama.local:11434')
+        ->and($resolver->resolve()->model)->toBe('llama3.2:3b');
+
+    // 7. Switch back to Gemini: restores stored model, never exposes key, saving activates Gemini again
+    $ai
+        ->set('provider', 'gemini')
+        ->assertSet('apiKey', '')
+        ->assertSet('model', 'gemini-2.5-flash')
+        ->assertSee('1111')
+        ->assertDontSee($geminiKey);
+
+    expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
+        ->and($resolver->activeProvider())->toBe(AiProvider::Ollama);
+
+    $ai
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertDispatched('ai-settings-updated')
+        ->assertSet('apiKey', '')
+        ->assertDontSee($geminiKey);
+
+    expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
+        ->and($resolver->activeProvider())->toBe(AiProvider::Gemini)
+        ->and($resolver->resolve()->apiKey)->toBe($geminiKey)
+        ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash');
+
+    // 8. Remove an inactive provider (OpenAI): Gemini stays active and working
+    $ai
+        ->set('provider', 'openai')
+        ->call('remove')
+        ->assertHasNoErrors()
+        ->assertDispatched('ai-settings-updated')
+        ->assertDontSee($openAiKey);
+
+    expect(json_encode($ai->snapshot))->not->toContain($openAiKey)
+        ->and($resolver->activeProvider())->toBe(AiProvider::Gemini)
+        ->and($resolver->isConfigured())->toBeTrue()
+        ->and($resolver->resolve(AiProvider::OpenAI)->isConfigured())->toBeFalse();
+
+    // 9. Remove the active provider (Gemini): clears it and does NOT switch to Anthropic or Ollama
+    $ai
+        ->set('provider', 'gemini')
+        ->call('remove')
+        ->assertHasNoErrors()
+        ->assertDispatched('ai-settings-updated')
+        ->assertDontSee($geminiKey);
+
+    expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
+        ->and($resolver->activeProvider())->toBe(AiProvider::Gemini)
+        ->and($resolver->isConfigured())->toBeFalse();
 });

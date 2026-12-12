@@ -4,30 +4,34 @@ declare(strict_types=1);
 
 namespace App\Services\Ai;
 
+use App\Enums\AiProvider;
 use App\Services\Tagging\DTO\ClassificationInput;
-use App\Services\Tagging\GeminiSourceClassifier;
+use App\Services\Tagging\PrismSourceClassifier;
+use App\Services\Tagging\TaggingVocabulary;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Prism\Prism\Exceptions\PrismException;
 use Prism\Prism\Exceptions\PrismProviderOverloadedException;
 use Prism\Prism\Exceptions\PrismRateLimitedException;
 use Throwable;
+use TypeError;
 
 /**
- * Verifies a Gemini API key and model against a fixed synthetic source.
+ * Verifies an AI provider configuration against a fixed synthetic source.
  *
  * Returns short fixed error messages instead of raw provider payloads.
  */
 class AiConnectionTester
 {
     public function __construct(
-        private readonly GeminiSourceClassifier $classifier,
+        private readonly PrismSourceClassifier $classifier,
+        private readonly TaggingVocabulary $vocabulary,
     ) {}
 
     /**
      * @return array{ok: bool, message: string}
      */
-    public function test(string $apiKey, string $model): array
+    public function test(AiProviderConfig $config): array
     {
         $input = new ClassificationInput(
             kind: 'rss',
@@ -36,10 +40,24 @@ class AiConnectionTester
             description: 'Articles on software engineering and distributed systems.',
         );
 
+        $label = $config->provider->label();
+
         try {
-            $this->classifier
-                ->requestFor($input, $apiKey, $model)
+            $response = $this->classifier
+                ->requestFor($input, $config)
                 ->asStructured();
+
+            $structured = $response->structured ?? [];
+            $topic = $structured['topic'] ?? null;
+            $purpose = $structured['purpose'] ?? null;
+
+            if (! is_string($topic) || $this->vocabulary->normalizeTopic($topic) === null
+                || ! is_string($purpose) || $this->vocabulary->normalizePurpose($purpose) === null) {
+                return [
+                    'ok' => false,
+                    'message' => "{$label} returned an unexpected response.",
+                ];
+            }
 
             return [
                 'ok' => true,
@@ -53,50 +71,71 @@ class AiConnectionTester
         } catch (PrismProviderOverloadedException) {
             return [
                 'ok' => false,
-                'message' => 'Provider is temporarily unavailable.',
+                'message' => "{$label} is temporarily unavailable.",
             ];
         } catch (ConnectionException) {
             return [
                 'ok' => false,
-                'message' => 'Could not reach Google Gemini.',
+                'message' => "Could not reach {$label}.",
             ];
         } catch (PrismException $e) {
             return [
                 'ok' => false,
-                'message' => $this->mapPrismException($e),
+                'message' => $this->mapPrismException($e, $config->provider),
             ];
-        } catch (Throwable $e) {
-            if ($e->getPrevious() instanceof ConnectionException) {
+        } catch (TypeError) {
+            if ($config->provider === AiProvider::Ollama) {
                 return [
                     'ok' => false,
-                    'message' => 'Could not reach Google Gemini.',
+                    'message' => 'Wrong Ollama address.',
                 ];
             }
 
             return [
                 'ok' => false,
-                'message' => 'Connection test failed.',
+                'message' => "Connection test with {$label} failed.",
+            ];
+        } catch (Throwable $e) {
+            if ($e->getPrevious() instanceof ConnectionException) {
+                return [
+                    'ok' => false,
+                    'message' => "Could not reach {$label}.",
+                ];
+            }
+
+            return [
+                'ok' => false,
+                'message' => "Connection test with {$label} failed.",
             ];
         }
     }
 
-    private function mapPrismException(PrismException $e): string
+    private function mapPrismException(PrismException $e, AiProvider $provider): string
     {
+        $label = $provider->label();
         $previous = $e->getPrevious();
 
         if ($previous instanceof ConnectionException) {
-            return 'Could not reach Google Gemini.';
+            return "Could not reach {$label}.";
         }
 
         if ($previous instanceof RequestException && $previous->response !== null) {
-            return match ($previous->response->getStatusCode()) {
-                400, 401, 403 => 'API key was rejected.',
+            $status = $previous->response->getStatusCode();
+
+            if ($status === 400) {
+                return $provider === AiProvider::Gemini
+                    ? 'API key was rejected.'
+                    : 'The provider rejected the request.';
+            }
+
+            return match ($status) {
+                401, 403 => 'API key was rejected.',
                 404 => 'Model was not found.',
                 429 => 'Quota or rate limit exceeded.',
-                default => 'Provider returned an error.',
+                default => "{$label} returned an error.",
             };
         }
 
-        return 'Connection test failed.';
+        return "Connection test with {$label} failed.";
     }
 }

@@ -36,7 +36,7 @@ it('queues one classification per followed source that has no labels yet', funct
     $first = followedSource($user);
     $second = followedSource($user);
 
-    (new BackfillSourceClassificationJob($user->id))->handle();
+    (new BackfillSourceClassificationJob($user->id))->handle(app(\App\Services\Ai\AiSettings::class));
 
     Bus::assertDispatchedTimes(ClassifySourceJob::class, 2);
     Bus::assertDispatched(ClassifySourceJob::class, fn ($job) => $job->sourceId === $first->id);
@@ -49,7 +49,7 @@ it('skips sources that were already classified, labelled or not', function () {
     followedSource($user, ['status_tagging' => Source::STATUS_SUCCESS]);
     $unlabelled = followedSource($user);
 
-    (new BackfillSourceClassificationJob($user->id))->handle();
+    (new BackfillSourceClassificationJob($user->id))->handle(app(\App\Services\Ai\AiSettings::class));
 
     Bus::assertDispatchedTimes(ClassifySourceJob::class, 1);
     Bus::assertDispatched(ClassifySourceJob::class, fn ($job) => $job->sourceId === $unlabelled->id);
@@ -60,7 +60,7 @@ it('ignores sources the user does not follow', function () {
     followedSource($user);
     Source::factory()->create();
 
-    (new BackfillSourceClassificationJob($user->id))->handle();
+    (new BackfillSourceClassificationJob($user->id))->handle(app(\App\Services\Ai\AiSettings::class));
 
     Bus::assertDispatchedTimes(ClassifySourceJob::class, 1);
 });
@@ -69,7 +69,7 @@ it('queues nothing when consent was withdrawn while it waited', function () {
     $user = follower(optedIn: false);
     followedSource($user);
 
-    (new BackfillSourceClassificationJob($user->id))->handle();
+    (new BackfillSourceClassificationJob($user->id))->handle(app(\App\Services\Ai\AiSettings::class));
 
     Bus::assertNotDispatched(ClassifySourceJob::class);
 });
@@ -78,7 +78,7 @@ it('passes the triggering user along, so the job can recheck consent', function 
     $user = follower();
     followedSource($user);
 
-    (new BackfillSourceClassificationJob($user->id))->handle();
+    (new BackfillSourceClassificationJob($user->id))->handle(app(\App\Services\Ai\AiSettings::class));
 
     Bus::assertDispatched(ClassifySourceJob::class, fn ($job) => $job->triggeredByUserId === $user->id);
 });

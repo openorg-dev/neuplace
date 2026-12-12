@@ -108,7 +108,11 @@ final class SourceClassificationDispatcher
     {
         $user = User::find($userId);
 
-        return (bool) ($user?->preferences['auto_tagging'] ?? false);
+        if (! $user) {
+            return false;
+        }
+
+        return $user->acceptsAiProvider(app(AiSettings::class)->activeProvider());
     }
 
     /**
@@ -128,8 +132,10 @@ final class SourceClassificationDispatcher
             return null;
         }
 
+        $provider = app(AiSettings::class)->activeProvider();
+
         foreach (User::whereIn('id', $subscriberIds)->get() as $user) {
-            if ($user->preferences['auto_tagging'] ?? false) {
+            if ($user->acceptsAiProvider($provider)) {
                 return (int) $user->id;
             }
         }

@@ -14,7 +14,9 @@ class AiSetting extends Model
     protected $fillable = [
         'provider',
         'api_key',
+        'url',
         'model',
+        'is_active',
     ];
 
     protected $hidden = [
@@ -28,6 +30,7 @@ class AiSetting extends Model
     {
         return [
             'api_key' => 'encrypted',
+            'is_active' => 'boolean',
         ];
     }
 }
