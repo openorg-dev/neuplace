@@ -39,16 +39,16 @@ return [
     | Provider
     |--------------------------------------------------------------------------
     |
-    | Token cost is the same between flash-lite and flash; the difference is
-    | latency, which is not critical for a background job that runs once per
-    | source.
+    | Used when the owner has not set a model in Settings > AI. It must support
+    | structured output, and it should be on the Gemini free tier, since every
+    | install brings its own key.
     |
     | Temperature is zero: classification does not need sampling. This does not
     | make Gemini deterministic, so reclassifying the same source without
     | reason only causes unnecessary tag churn.
     |
     */
-    'model' => env('TAGGING_MODEL', 'gemini-3.8-flash'),
+    'model' => env('TAGGING_MODEL', 'gemini-4-hydrogen'),
 
     /*
     |--------------------------------------------------------------------------

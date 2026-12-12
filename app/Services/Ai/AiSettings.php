@@ -89,7 +89,7 @@ class AiSettings
 
     public function defaultModel(): string
     {
-        return (string) config('tagging.model', 'gemini-3.8-flash');
+        return (string) config('tagging.model', 'gemini-4-hydrogen');
     }
 
     public function saveGemini(?string $apiKey, ?string $model): void

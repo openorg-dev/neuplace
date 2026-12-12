@@ -26,11 +26,11 @@
             </flux:text>
           @elseif ($origin === 'settings' && $lastFour)
             <flux:text variant="subtle">
-              Saved in Settings (ending in <span class="font-mono">{{ $lastFour }}</span>). Leave blank to keep it.
+              <span class="font-mono">****{{ $lastFour }}</span>
             </flux:text>
           @elseif ($origin === 'env' && $lastFour)
             <flux:text variant="subtle">
-              Using <code>GEMINI_API_KEY</code> from environment (ending in <span class="font-mono">{{ $lastFour }}</span>).
+              <span class="font-mono">****{{ $lastFour }}</span> from .env
             </flux:text>
           @else
             <flux:text variant="subtle">Not configured.</flux:text>
@@ -53,7 +53,7 @@
 
       <x-ui.settings.row
         title="Model"
-        description="Optional. Leave blank to use the default ({{ $this->defaultModel }})."
+        description="Default: {{ $this->defaultModel }}"
       >
         <x-slot:action>
           <div class="w-full lg:w-80 space-y-1">
