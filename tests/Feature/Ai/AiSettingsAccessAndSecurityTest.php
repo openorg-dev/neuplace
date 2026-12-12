@@ -183,7 +183,7 @@ it('refuses typed API keys containing spaces or non-ASCII characters on save and
     Http::assertNothingSent();
 })->with([
     'space' => ['fake key with spaces'],
-    'non-ascii' => ['fake-key-üçğ-1234'],
+    'non-ascii' => ['fake-key-éñø-1234'],
     'newline' => ["fake-key\n1234"],
 ]);
 
