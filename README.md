@@ -7,11 +7,13 @@ This repository contains **Neuplace Community Edition (CE)**, licensed under the
 ## Quick Start (Docker Compose)
 
 1. Download `docker/ce/docker-compose.yml` and `ce/install.sh` into an empty directory on your server.
-2. Run the installer to generate `.env` (it fetches the latest digest-pinned release references from `https://neuplace.app/ce/latest.json`, asks for your URL and port, Google OAuth credentials, owner email and an optional Gemini API key, generates the database and Redis passwords, and sets `CE_ALLOWED_EMAILS`):
+2. Run the installer to generate `.env` (it fetches the latest digest-pinned release references from `https://neuplace.app/ce/latest.json`, asks for your URL and port, Google OAuth credentials and owner email, generates the database and Redis passwords, and sets `CE_ALLOWED_EMAILS`):
 
    ```bash
    bash install.sh
    ```
+
+   AI is optional and is not part of the install: the owner adds a Gemini API key later in **Settings > AI**.
 
    You can also pass explicit digest-pinned references with `--version-ref` and `--updater-ref`.
 3. Add both Authorized Redirect URIs printed by `install.sh` in Google Cloud Console:

@@ -16,4 +16,4 @@ Neuplace is a Laravel 12 application (PHP 8.2+, running PHP 8.4 in Docker and CI
 - **Shared Sources & Per-User State:** Publisher metadata lives in the shared `sources` table. User subscriptions, preferences, and feed items are isolated per user (`user_source_settings`, `extracted_emails`).
 - **Recon Engine:** Modular signal engine (`config/recon.php`) providing `spotlight`, `pulse`, `related-sources`, and `source-spotlight` insights without mutating feed content.
 - **Auto-Tagging:** Optional background classification (`App\Jobs\ClassifySourceJob`) that assigns a closed-list `topic` and `purpose` to shared sources (`config/tagging.php`). See [Auto-Tagging](auto-tagging.md).
-- **Access Control & Updates (CE):** Sign-in is restricted to addresses listed in `CE_ALLOWED_EMAILS` (`EnsureAllowedCeEmail`). The first address holds the `ce-admin` gate for Horizon and one-click updates via the `updater` sidecar.
+- **Access Control & Updates (CE):** Sign-in is restricted to addresses listed in `CE_ALLOWED_EMAILS` (`EnsureAllowedCeEmail`). The first address holds the `ce-admin` gate for Horizon, **Settings > AI** and one-click updates via the `updater` sidecar.
