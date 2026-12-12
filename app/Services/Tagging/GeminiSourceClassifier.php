@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Tagging;
 
+use App\Services\Ai\AiSettings;
 use App\Services\Tagging\Contracts\SourceClassifier;
 use App\Services\Tagging\DTO\ClassificationInput;
 use App\Services\Tagging\DTO\ClassificationResult;
@@ -11,6 +12,7 @@ use Prism\Prism\Enums\Provider;
 use Prism\Prism\Prism;
 use Prism\Prism\Schema\EnumSchema;
 use Prism\Prism\Schema\ObjectSchema;
+use Prism\Prism\Structured\PendingRequest;
 
 /**
  * Classifies sources using Gemini structured output against closed
@@ -18,18 +20,19 @@ use Prism\Prism\Schema\ObjectSchema;
  */
 class GeminiSourceClassifier implements SourceClassifier
 {
-    private readonly string $model;
+    private readonly ?string $explicitModel;
 
     public function __construct(
         private readonly TaggingVocabulary $vocabulary,
         ?string $model = null,
+        private readonly ?AiSettings $aiSettings = null,
     ) {
-        $this->model = $model ?? (string) config('tagging.model');
+        $this->explicitModel = $model;
     }
 
     public function identifier(): string
     {
-        return 'gemini:'.$this->model;
+        return 'gemini:'.$this->resolvedModel();
     }
 
     public function classify(ClassificationInput $input): ClassificationResult
@@ -39,16 +42,16 @@ class GeminiSourceClassifier implements SourceClassifier
         }
 
         $startedAt = hrtime(true);
+        $apiKey = $this->resolveAiSettings()->apiKey();
+
+        if ($apiKey === null || $apiKey === '') {
+            return ClassificationResult::failed('AI is not configured', $this->elapsedMs($startedAt));
+        }
+
+        $model = $this->resolvedModel();
 
         try {
-            $response = Prism::structured()
-                ->using(Provider::Gemini, $this->model)
-                // Use temperature 0 for deterministic classification.
-                ->usingTemperature(0)
-                ->withSchema($this->schema())
-                ->withSystemPrompt($this->systemPrompt())
-                ->withPrompt($this->userPrompt($input))
-                ->asStructured();
+            $response = $this->requestFor($input, $apiKey, $model)->asStructured();
         } catch (\Throwable $e) {
             return ClassificationResult::failed($e->getMessage(), $this->elapsedMs($startedAt));
         }
@@ -138,6 +141,27 @@ class GeminiSourceClassifier implements SourceClassifier
         }
 
         return implode("\n", $lines);
+    }
+
+    public function requestFor(ClassificationInput $input, string $apiKey, string $model): PendingRequest
+    {
+        return Prism::structured()
+            ->using(Provider::Gemini, $model, ['api_key' => $apiKey])
+            // Use temperature 0 for deterministic classification.
+            ->usingTemperature(0)
+            ->withSchema($this->schema())
+            ->withSystemPrompt($this->systemPrompt())
+            ->withPrompt($this->userPrompt($input));
+    }
+
+    private function resolvedModel(): string
+    {
+        return $this->explicitModel ?? $this->resolveAiSettings()->model();
+    }
+
+    private function resolveAiSettings(): AiSettings
+    {
+        return $this->aiSettings ?? app(AiSettings::class);
     }
 
     private function elapsedMs(int|float $startedAt): int

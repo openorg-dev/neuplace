@@ -8,6 +8,7 @@ use App\Jobs\BackfillSourceClassificationJob;
 use App\Traits\DispatchableNotifications;
 use App\Traits\WithAuthorizationChecks;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -29,6 +30,12 @@ class SourceSettings extends Component
     ];
 
     public function mount(): void
+    {
+        $this->refreshAiStatus();
+    }
+
+    #[On('ai-settings-updated')]
+    public function refreshAiStatus(): void
     {
         $this->auto_tagging = \App\Services\Tagging\SourceClassificationDispatcher::isConfigured()
             && (bool) (Auth::user()->preferences['auto_tagging'] ?? false);

@@ -12,6 +12,7 @@ use App\Models\UserSourceSetting;
 use App\Services\Tagging\Contracts\SourceClassifier;
 use App\Services\Tagging\DTO\ClassificationInput;
 use App\Services\Tagging\NewsletterPlatformPage;
+use App\Services\Tagging\SourceClassificationDispatcher;
 use App\Services\Tagging\TaggingVocabulary;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -91,6 +92,14 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
         }
 
         if (! $this->force && $this->alreadyClassified($source)) {
+            return;
+        }
+
+        if (! SourceClassificationDispatcher::isConfigured()) {
+            Log::info('Classification skipped: AI is not configured', [
+                'source_id' => $this->sourceId,
+            ]);
+
             return;
         }
 

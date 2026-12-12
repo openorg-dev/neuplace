@@ -414,7 +414,7 @@ document.addEventListener("livewire:initialized", () => {
     }
 });
 
-const VALID_SETTINGS_SECTIONS = ['profile', 'integrations', 'retention', 'appearance', 'content', 'aside', 'media-screen', 'shortcuts', 'system'];
+const VALID_SETTINGS_SECTIONS = ['profile', 'integrations', 'retention', 'appearance', 'content', 'aside', 'media-screen', 'shortcuts', 'ai', 'system'];
 
 document.addEventListener("alpine:init", () => {
     const userId = document.querySelector('meta[name="user-id"]')?.content;

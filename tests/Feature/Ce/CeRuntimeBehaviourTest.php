@@ -53,7 +53,8 @@ it('dispatches zero classification jobs and guards SourceSettings when GEMINI_AP
 
     $this->actingAs($user);
     Livewire::test(SourceSettings::class)
-        ->assertSee('GEMINI_API_KEY')
+        ->assertDontSee('GEMINI_API_KEY')
+        ->assertSee('Settings')
         ->assertSet('auto_tagging', false)
         ->set('auto_tagging', true)
         ->assertSet('showAutoTaggingModal', false)

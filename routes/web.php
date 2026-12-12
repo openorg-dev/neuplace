@@ -338,7 +338,7 @@ Route::middleware(['auth', 'throttle:60,1'])->prefix('settings')->group(function
     Route::get('/viewer', [SettingsController::class, 'viewer'])->name('settings.viewer');
 
     Route::get('/{page?}', [SettingsController::class, 'index'])
-        ->where('page', 'profile|integrations|retention|appearance|content|aside|media-screen|shortcuts|system')
+        ->where('page', 'profile|integrations|retention|appearance|content|aside|media-screen|shortcuts|ai|system')
         ->defaults('mode', 'settings')
         ->name('settings.index');
 });

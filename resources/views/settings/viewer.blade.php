@@ -155,6 +155,11 @@
       </section>
 
       @if (auth()->user()?->can('ce-admin'))
+      <!-- Section: AI (CE Admin) -->
+      <section id="ai" x-show="active === 'ai'" @if ($initialSection !== 'ai') style="display: none" @endif>
+        <livewire:settings.ai-settings />
+      </section>
+
       <!-- Section: System Updates (CE Admin) -->
       <section id="system" x-show="active === 'system'" @if ($initialSection !== 'system') style="display: none" @endif>
         <livewire:settings.system-update />

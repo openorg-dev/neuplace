@@ -29,7 +29,15 @@
     </x-ui.settings.row>
     @if (! \App\Services\Tagging\SourceClassificationDispatcher::isConfigured())
       <p class="px-4 pb-3 text-xs text-zinc-500">
-        Source classification is disabled because <code>GEMINI_API_KEY</code> is not configured.
+        @can('ce-admin')
+          Add an AI key in
+          <flux:link
+            href="{{ route('settings.index', ['page' => 'ai']) }}"
+            x-on:click.prevent="window.dispatchEvent(new CustomEvent('settings-select', { detail: 'ai' }))"
+          >Settings &gt; AI</flux:link>.
+        @else
+          The instance owner has not set up AI yet.
+        @endcan
       </p>
     @endif
 

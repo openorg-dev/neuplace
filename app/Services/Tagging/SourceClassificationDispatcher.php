@@ -8,6 +8,7 @@ use App\Jobs\ClassifySourceJob;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\Ai\AiSettings;
 
 /**
  * Single entry point for triggering source classification.
@@ -21,7 +22,7 @@ final class SourceClassificationDispatcher
     public static function isConfigured(): bool
     {
         return config('services.source_classifier', 'gemini') !== 'gemini'
-            || filled(config('prism.providers.gemini.api_key'));
+            || app(AiSettings::class)->isConfigured();
     }
 
     public static function dispatchFor(Source $source, int $userId): bool

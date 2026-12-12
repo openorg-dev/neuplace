@@ -32,6 +32,6 @@ Neuplace Community Edition runs on your own server.
 
 ## Optional Auto-Tagging
 
-- Auto-tagging is opt-in per user (`preferences['auto_tagging']`) and only runs when `GEMINI_API_KEY` is configured.
+- Auto-tagging is opt-in per user (`preferences['auto_tagging']`) and only runs when a Gemini API key is configured in Settings > AI (or via `GEMINI_API_KEY`).
 - Only public source metadata (source kind, display name, primary domain, and public description) is sent to Gemini—never email bodies or user data.
 - For supported newsletter platforms (`substack.com`, `mail.beehiiv.com`), `App\Services\Tagging\NewsletterPlatformPage` fetches only the public publication page description; the sender's local-part is never sent for other domains and is never stored or logged.

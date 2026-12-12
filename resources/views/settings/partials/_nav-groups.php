@@ -27,6 +27,7 @@ return array_values(array_filter([
     auth()->user()?->can('ce-admin') ? [
         'label' => 'System',
         'items' => [
+            ['id' => 'ai', 'label' => 'AI'],
             ['id' => 'system', 'label' => 'Updates'],
         ],
     ] : null,
