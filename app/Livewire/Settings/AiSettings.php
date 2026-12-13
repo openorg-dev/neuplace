@@ -93,6 +93,8 @@ class AiSettings extends Component
             throw $e;
         }
 
+        $becameActive = $aiSettings->activeProvider() !== $selected;
+
         $aiSettings->save(
             $selected,
             $trimmedKey !== '' ? $trimmedKey : null,
@@ -116,7 +118,7 @@ class AiSettings extends Component
 
         $config = $aiSettings->resolve($selected);
         $result = $tester->test($config);
-        $health->record($config, $result['problem']);
+        $health->record($config, $result['problem'], $becameActive);
 
         if ($result['ok']) {
             $this->flashMessage = 'AI settings saved. Connection succeeded.';

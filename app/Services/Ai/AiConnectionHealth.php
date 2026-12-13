@@ -78,7 +78,11 @@ class AiConnectionHealth
         return $problem !== null && $problem->isRejection();
     }
 
-    public function record(AiProviderConfig $tested, ?AiConnectionProblem $problem): void
+    /**
+     * @param  bool  $becameActive  The owner just switched to this provider, so sources that
+     *                              arrived under the previous one may still be waiting.
+     */
+    public function record(AiProviderConfig $tested, ?AiConnectionProblem $problem, bool $becameActive = false): void
     {
         if ($problem !== null && $problem->isTemporary()) {
             return;
@@ -116,7 +120,7 @@ class AiConnectionHealth
             ],
         );
 
-        if ($ok && ! $wasHealthy && $tested->provider === $this->aiSettings->activeProvider()) {
+        if ($ok && (! $wasHealthy || $becameActive) && $tested->provider === $this->aiSettings->activeProvider()) {
             $this->dispatchBackfillForAcceptedUsers($tested->provider);
         }
     }

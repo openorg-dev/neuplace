@@ -702,3 +702,52 @@ it('leaves stored health unchanged and queues no backfill when a job gets an unu
     'timeout' => ['timeout'],
     'HTTP 500' => ['server_error'],
 ]);
+
+it('queues the waiting sources when the owner switches back to a provider that was already healthy', function () {
+    Bus::fake([BackfillSourceClassificationJob::class]);
+
+    $owner = User::factory()->create([
+        'email' => 'owner@example.com',
+        'preferences' => [
+            'auto_tagging' => true,
+            'auto_tagging_provider' => 'gemini',
+        ],
+    ]);
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    Http::fake([
+        'https://generativelanguage.googleapis.com/*' => Http::response(healthTestGeminiOkResponse(), 200),
+        'http://ollama.local:11434/*' => Http::response(healthTestOllamaOkResponse(), 200),
+    ]);
+
+    $aiSettings = app(AiSettings::class);
+    $aiSettings->save(AiProvider::Gemini, 'fake-switch-back-1111', null, null);
+    app(AiConnectionHealth::class)->record($aiSettings->resolve(), null);
+
+    // Forget the setup backfill, including its uniqueness lock
+    $resetBackfill = function () use ($owner): void {
+        (new \Illuminate\Bus\UniqueLock(app('cache')->driver()))->release(new BackfillSourceClassificationJob($owner->id));
+        Bus::fake([BackfillSourceClassificationJob::class]);
+    };
+    $resetBackfill();
+
+    // Switching away queues nothing: the owner has not accepted Ollama
+    $ai = Livewire::test(AiSettingsComponent::class)
+        ->set('provider', 'ollama')
+        ->set('url', 'http://ollama.local:11434')
+        ->set('model', 'llama3.2:3b')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSee('Connection succeeded.');
+    Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
+
+    // Switching back with the same key queues the sources that arrived in between
+    $ai->set('provider', 'gemini')->call('save')->assertHasNoErrors();
+    Bus::assertDispatchedTimes(BackfillSourceClassificationJob::class, 1);
+
+    // Saving the same healthy provider again queues nothing
+    $resetBackfill();
+    $ai->call('save')->assertHasNoErrors();
+    Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
+});
