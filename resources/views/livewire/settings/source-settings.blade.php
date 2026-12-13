@@ -86,8 +86,8 @@
         <div class="flex gap-3">
           <x-phosphor-stack-fill class="size-6 text-zinc-500 flex-shrink-0" />
           <div>
-            <p class="font-medium text-sm text-zinc-100">Descriptions are shared</p>
-            <p class="text-sm text-zinc-500">Sources are common to everyone using Neuplace, so a description worked out once is used by everyone who follows that source.</p>
+            <p class="font-medium text-sm text-zinc-100">Descriptions are shared on this install</p>
+            <p class="text-sm text-zinc-500">Sources are common to everyone on this Neuplace install, so a description worked out once is used by everyone here who follows that source.</p>
           </div>
         </div>
       </div>
