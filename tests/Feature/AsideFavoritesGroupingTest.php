@@ -166,3 +166,32 @@ it('lists pinned favorites with the others and offers no Pin while pinning is sw
         ->assertSee("wire:key=\"favorites-active-{$pinned->id}\"", escape: false)
         ->assertDontSee('togglePin', escape: false);
 });
+
+it('always shows the five latest favorites, even when nothing arrived in the last 24 hours', function () {
+    createFavoriteGroupingSource($this->user, 'Never Sent', ['is_pinned' => false], null);
+
+    $stale = [];
+    foreach (range(1, 8) as $days) {
+        $stale[$days] = createFavoriteGroupingSource(
+            $this->user,
+            "Quiet {$days}",
+            ['is_pinned' => false],
+            now()->subDays($days + 1)->toDateTimeString(),
+        );
+    }
+
+    // Nothing is fresh: the five latest stay visible, the rest are folded
+    $component = Livewire::test(Favorites::class)
+        ->assertSeeInOrder(['Quiet 1', 'Quiet 2', 'Quiet 3', 'Quiet 4', 'Quiet 5', 'Show inactive', 'Quiet 6', 'Quiet 7', 'Quiet 8', 'Never Sent'])
+        ->assertSee("wire:key=\"favorites-active-{$stale[5]->id}\"", escape: false)
+        ->assertSee("wire:key=\"favorites-inactive-{$stale[6]->id}\"", escape: false);
+
+    // One fresh source takes the first place and pushes the fifth quiet one down
+    createFavoriteGroupingSource($this->user, 'Fresh One', ['is_pinned' => false], now()->subHour()->toDateTimeString());
+
+    $component
+        ->dispatch('favorite-toggled')
+        ->assertSeeInOrder(['Fresh One', 'Quiet 1', 'Quiet 4', 'Show inactive', 'Quiet 5', 'Never Sent'])
+        ->assertSee("wire:key=\"favorites-active-{$stale[4]->id}\"", escape: false)
+        ->assertSee("wire:key=\"favorites-inactive-{$stale[5]->id}\"", escape: false);
+});
