@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Pulse\DTO\GlobalMetrics;
 use App\Services\Pulse\DTO\PulseDataset;
 use App\Services\Pulse\DTO\SourceMetrics;
+use App\Services\Pulse\Presenters\IntelligencePresenter;
 use App\Services\Pulse\Providers\UnreadOverloadInsight;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -81,5 +82,9 @@ class UnreadOverloadInsightTest extends TestCase
         $this->assertEquals(72, $insight->score);
         $this->assertEquals(40, $insight->description_meta['count']);
         $this->assertEquals($source->id, $insight->sourceId);
+
+        // The presenter already turns the count into "10+", so the text must not add its own plus.
+        $formatted = json_encode(app(IntelligencePresenter::class)->format($insight));
+        $this->assertStringContainsString('High unread volume (10+ items)', $formatted);
     }
 }

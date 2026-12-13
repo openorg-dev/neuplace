@@ -45,7 +45,7 @@ return [
                 'new_source' => 'Brand new source',
             ],
             'behavior' => [
-                'overload' => 'High unread volume (:count+ items)',
+                'overload' => 'High unread volume (:count items)',
             ],
         ],
     ],
