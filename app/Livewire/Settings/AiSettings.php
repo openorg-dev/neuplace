@@ -72,6 +72,7 @@ class AiSettings extends Component
         $this->authorizeCeAdmin();
         $this->errorMessage = null;
         $this->flashMessage = null;
+        $this->resetValidation();
 
         $trimmedKey = trim($this->apiKey);
         $trimmedUrl = trim($this->url);
@@ -108,6 +109,7 @@ class AiSettings extends Component
         $this->authorizeCeAdmin();
         $this->errorMessage = null;
         $this->flashMessage = null;
+        $this->resetValidation();
         $this->apiKey = '';
 
         $selected = $this->validateProvider();
@@ -129,6 +131,7 @@ class AiSettings extends Component
         $this->authorizeCeAdmin();
         $this->errorMessage = null;
         $this->flashMessage = null;
+        $this->resetValidation();
 
         try {
             $this->checkRateLimit('ai_connection_test', 5, 60);

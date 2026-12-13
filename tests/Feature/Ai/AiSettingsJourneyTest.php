@@ -527,3 +527,22 @@ it('walks the owner through picking, testing, saving, switching, switching back,
         ->and($resolver->resolve()->apiKey)->toBe($geminiKey)
         ->and($resolver->resolve(AiProvider::Ollama)->isConfigured())->toBeFalse();
 });
+
+it('clears an old field error once the field is corrected and the owner tests or saves again', function (string $action) {
+    Http::fake(['http://ollama.local:11434/*' => Http::response('', 500)]);
+
+    $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    Livewire::test(AiSettingsComponent::class)
+        ->set('provider', 'ollama')
+        ->set('url', 'http://user:pass@ollama.local:11434')
+        ->set('model', 'llama3.2:3b')
+        ->call('save')
+        ->assertHasErrors(['url'])
+        ->set('url', 'http://ollama.local:11434')
+        ->call($action)
+        ->assertHasNoErrors()
+        ->assertDontSee('without credentials');
+})->with(['testConnection', 'save']);
