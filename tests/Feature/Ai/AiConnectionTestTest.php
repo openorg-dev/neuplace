@@ -499,3 +499,28 @@ it('tests the default model when the owner clears a saved custom model', functio
     Http::assertSent(fn ($request) => str_contains($request->url(), config('tagging.model'))
         && ! str_contains($request->url(), 'custom-model-1'));
 });
+
+it('gives Ollama time to load a model and says so when it still does not answer', function () {
+    $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    $timeout = null;
+    Http::fake(function (Request $request, array $options) use (&$timeout): never {
+        $timeout = $options['timeout'] ?? null;
+
+        throw new ConnectionException('cURL error 28: Operation timed out after 55001 milliseconds with 0 bytes received');
+    });
+
+    Livewire::test(AiSettingsComponent::class)
+        ->set('provider', 'ollama')
+        ->set('url', 'http://ollama.local:11434')
+        ->set('model', 'qwen3:8b')
+        ->call('testConnection')
+        ->assertOk()
+        ->assertSee('Ollama did not answer in time. The model may still be loading; try again.')
+        ->assertDontSee('Could not reach Ollama.');
+
+    expect($timeout)->toBeGreaterThan(30)
+        ->and($timeout)->toBeLessThan((new \App\Jobs\ClassifySourceJob(1, 1))->timeout);
+});

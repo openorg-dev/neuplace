@@ -73,10 +73,10 @@ class AiConnectionTester
                 'ok' => false,
                 'message' => "{$label} is temporarily unavailable.",
             ];
-        } catch (ConnectionException) {
+        } catch (ConnectionException $e) {
             return [
                 'ok' => false,
-                'message' => "Could not reach {$label}.",
+                'message' => $this->mapConnectionException($e, $config->provider),
             ];
         } catch (PrismException $e) {
             return [
@@ -99,7 +99,7 @@ class AiConnectionTester
             if ($e->getPrevious() instanceof ConnectionException) {
                 return [
                     'ok' => false,
-                    'message' => "Could not reach {$label}.",
+                    'message' => $this->mapConnectionException($e->getPrevious(), $config->provider),
                 ];
             }
 
@@ -110,13 +110,25 @@ class AiConnectionTester
         }
     }
 
+    private function mapConnectionException(ConnectionException $e, AiProvider $provider): string
+    {
+        // cURL says "Operation timed out" once connected, "Connection timed out" when it never was.
+        if (! str_contains($e->getMessage(), 'Operation timed out')) {
+            return "Could not reach {$provider->label()}.";
+        }
+
+        return $provider === AiProvider::Ollama
+            ? 'Ollama did not answer in time. The model may still be loading; try again.'
+            : "{$provider->label()} did not answer in time.";
+    }
+
     private function mapPrismException(PrismException $e, AiProvider $provider): string
     {
         $label = $provider->label();
         $previous = $e->getPrevious();
 
         if ($previous instanceof ConnectionException) {
-            return "Could not reach {$label}.";
+            return $this->mapConnectionException($previous, $provider);
         }
 
         if ($previous instanceof RequestException && $previous->response !== null) {

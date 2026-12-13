@@ -20,6 +20,12 @@ use Prism\Prism\Structured\PendingRequest;
  */
 class PrismSourceClassifier implements SourceClassifier
 {
+    /**
+     * Ollama loads the model into memory on the first request, which can take
+     * longer than the 30-second default. Must stay below ClassifySourceJob::$timeout.
+     */
+    private const OLLAMA_TIMEOUT_SECONDS = 55;
+
     public function __construct(
         private readonly TaggingVocabulary $vocabulary,
     ) {}
@@ -80,9 +86,15 @@ class PrismSourceClassifier implements SourceClassifier
             $request = $request->withProviderOptions(['use_tool_calling' => true]);
         }
 
+        // A redirect could carry the API key header to another host.
+        $clientOptions = ['allow_redirects' => false];
+
+        if ($config->provider === AiProvider::Ollama) {
+            $clientOptions['timeout'] = self::OLLAMA_TIMEOUT_SECONDS;
+        }
+
         return $request
-            // A redirect could carry the API key header to another host.
-            ->withClientOptions(['allow_redirects' => false])
+            ->withClientOptions($clientOptions)
             ->withSchema($this->schema())
             ->withSystemPrompt($this->systemPrompt())
             ->withPrompt($this->userPrompt($input));
