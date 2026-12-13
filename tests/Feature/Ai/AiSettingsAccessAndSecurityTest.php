@@ -81,7 +81,7 @@ it('denies non-owners with 403 on mount and on every AiSettings action', functio
         $component = Livewire::test(AiSettingsComponent::class)->assertOk();
 
         if ($action === 'save') {
-            $component->set('provider', 'openai')->set('apiKey', 'fake-key-settings-7777');
+            $component->set('provider', 'gemini')->set('apiKey', 'fake-key-settings-7777');
         }
 
         allowCeUser($member, $owner);
@@ -137,9 +137,8 @@ it('never exposes the stored key in HTML, Livewire snapshot, model serialization
     expect(json_encode($freshComponent->snapshot))->not->toContain($secretKey);
 
     // Switching to another provider and back never leaks the key
-    $otherProvider = $providerValue === 'gemini' ? 'openai' : 'gemini';
     $freshComponent
-        ->set('provider', $otherProvider)
+        ->set('provider', 'ollama')
         ->assertDontSee($secretKey);
     expect(json_encode($freshComponent->snapshot))->not->toContain($secretKey);
 
@@ -159,8 +158,6 @@ it('never exposes the stored key in HTML, Livewire snapshot, model serialization
     expect($viewerHtml)->not->toContain($secretKey);
 })->with([
     'gemini' => ['gemini', 'Google Gemini', 'fake-key-gemini-8492', '8492'],
-    'openai' => ['openai', 'OpenAI', 'fake-key-openai-3719', '3719'],
-    'anthropic' => ['anthropic', 'Anthropic', 'fake-key-anthropic-6045', '6045'],
 ]);
 
 it('rejects unknown provider values with a validation error instead of an exception', function (string $badProvider) {
@@ -187,6 +184,8 @@ it('rejects unknown provider values with a validation error instead of an except
     Http::assertNothingSent();
 })->with([
     'unknown name' => ['openrouter'],
+    'removed openai' => ['openai'],
+    'removed anthropic' => ['anthropic'],
     'empty' => [''],
     'traversal' => ['../gemini'],
 ]);
@@ -342,17 +341,17 @@ it('names the active provider while another one is viewed and keeps it active wh
 
     $aiSettings = app(\App\Services\Ai\AiSettings::class);
     $aiSettings->save(AiProvider::Gemini, 'fake-key-gemini-1111', null, null);
-    $aiSettings->save(AiProvider::OpenAI, 'fake-key-openai-2222', null, null);
+    $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
 
     Livewire::test(AiSettingsComponent::class)
-        ->assertSet('provider', 'openai')
+        ->assertSet('provider', 'ollama')
         ->assertDontSee('Save to switch.')
         ->set('provider', 'gemini')
-        ->assertSee('Active: OpenAI. Save to switch.')
+        ->assertSee('Active: Ollama. Save to switch.')
         ->call('remove')
         ->assertSee('Saved settings removed.')
         ->assertDontSee('The .env key is now active.');
 
-    expect($aiSettings->activeProvider())->toBe(AiProvider::OpenAI)
+    expect($aiSettings->activeProvider())->toBe(AiProvider::Ollama)
         ->and($aiSettings->isConfigured())->toBeTrue();
 });

@@ -411,21 +411,6 @@ it('walks the owner through picking, testing, saving, switching, switching back,
     $this->actingAs($owner);
 
     Http::fake([
-        'https://api.openai.com/*' => Http::response([
-            'id' => 'resp_journey_1',
-            'model' => 'gpt-6-luna',
-            'status' => 'completed',
-            'output' => [[
-                'type' => 'message',
-                'status' => 'completed',
-                'role' => 'assistant',
-                'content' => [[
-                    'type' => 'output_text',
-                    'text' => json_encode(['topic' => 'software_development', 'purpose' => 'publication'], JSON_THROW_ON_ERROR),
-                ]],
-            ]],
-            'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
-        ], 200),
         'http://ollama.local:11434/*' => Http::response([
             'model' => 'llama3.2:3b',
             'message' => [
@@ -441,8 +426,6 @@ it('walks the owner through picking, testing, saving, switching, switching back,
 
     $resolver = app(AiSettings::class);
     $geminiKey = 'fake-journey-gemini-1111';
-    $openAiKey = 'fake-journey-openai-2222';
-    $anthropicKey = 'fake-journey-anthropic-3333';
 
     // 1. Save Gemini first
     $ai = Livewire::test(AiSettingsComponent::class)
@@ -458,9 +441,9 @@ it('walks the owner through picking, testing, saving, switching, switching back,
     expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
         ->and($resolver->activeProvider())->toBe(AiProvider::Gemini);
 
-    // 2. Pick OpenAI in the dropdown: loads form, clears key and messages, does NOT activate OpenAI yet
+    // 2. Pick Ollama in the dropdown: loads form, clears key and messages, does NOT activate Ollama yet
     $ai
-        ->set('provider', 'openai')
+        ->set('provider', 'ollama')
         ->assertHasNoErrors()
         ->assertSet('apiKey', '')
         ->assertSet('model', '')
@@ -471,53 +454,18 @@ it('walks the owner through picking, testing, saving, switching, switching back,
     expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
         ->and($resolver->activeProvider())->toBe(AiProvider::Gemini);
 
-    // 3. Test OpenAI before saving: sends request, keeps active provider as Gemini
+    // 3. Test Ollama before saving: sends request, keeps active provider as Gemini
     $ai
-        ->set('apiKey', $openAiKey)
-        ->call('testConnection')
-        ->assertHasNoErrors()
-        ->assertSee('Connection succeeded.')
-        ->assertSet('apiKey', $openAiKey);
-
-    expect($resolver->activeProvider())->toBe(AiProvider::Gemini);
-
-    // 4. Save OpenAI: activates OpenAI and clears key from state, HTML, and snapshot
-    $ai
-        ->call('save')
-        ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '')
-        ->assertSee('2222')
-        ->assertDontSee($openAiKey);
-
-    expect(json_encode($ai->snapshot))->not->toContain($openAiKey)
-        ->and($resolver->activeProvider())->toBe(AiProvider::OpenAI)
-        ->and($resolver->resolve()->apiKey)->toBe($openAiKey);
-
-    // 5. Switch to Anthropic, save it
-    $ai
-        ->set('provider', 'anthropic')
-        ->assertSet('apiKey', '')
-        ->set('apiKey', $anthropicKey)
-        ->call('save')
-        ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '')
-        ->assertSee('3333')
-        ->assertDontSee($anthropicKey);
-
-    expect(json_encode($ai->snapshot))->not->toContain($anthropicKey)
-        ->and($resolver->activeProvider())->toBe(AiProvider::Anthropic);
-
-    // 6. Switch to Ollama, test and save with url and llama3.2:3b (no key)
-    $ai
-        ->set('provider', 'ollama')
-        ->assertSet('apiKey', '')
         ->set('url', 'http://ollama.local:11434')
         ->set('model', 'llama3.2:3b')
         ->call('testConnection')
         ->assertHasNoErrors()
-        ->assertSee('Connection succeeded.')
+        ->assertSee('Connection succeeded.');
+
+    expect($resolver->activeProvider())->toBe(AiProvider::Gemini);
+
+    // 4. Save Ollama: activates Ollama with url and llama3.2:3b (no key)
+    $ai
         ->call('save')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated');
@@ -526,7 +474,7 @@ it('walks the owner through picking, testing, saving, switching, switching back,
         ->and($resolver->resolve()->url)->toBe('http://ollama.local:11434')
         ->and($resolver->resolve()->model)->toBe('llama3.2:3b');
 
-    // 7. Switch back to Gemini: restores stored model, never exposes key, saving activates Gemini again
+    // 5. Switch back to Gemini: restores stored model, never exposes key, saving activates Gemini again
     $ai
         ->set('provider', 'gemini')
         ->assertSet('apiKey', '')
@@ -549,20 +497,7 @@ it('walks the owner through picking, testing, saving, switching, switching back,
         ->and($resolver->resolve()->apiKey)->toBe($geminiKey)
         ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash');
 
-    // 8. Remove an inactive provider (OpenAI): Gemini stays active and working
-    $ai
-        ->set('provider', 'openai')
-        ->call('remove')
-        ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertDontSee($openAiKey);
-
-    expect(json_encode($ai->snapshot))->not->toContain($openAiKey)
-        ->and($resolver->activeProvider())->toBe(AiProvider::Gemini)
-        ->and($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->resolve(AiProvider::OpenAI)->isConfigured())->toBeFalse();
-
-    // 9. Remove the active provider (Gemini): clears it and does NOT switch to Anthropic or Ollama
+    // 6. Remove the active provider (Gemini) while Ollama is configured: clears it and does NOT switch to Ollama
     $ai
         ->set('provider', 'gemini')
         ->call('remove')
@@ -572,5 +507,23 @@ it('walks the owner through picking, testing, saving, switching, switching back,
 
     expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
         ->and($resolver->activeProvider())->toBe(AiProvider::Gemini)
-        ->and($resolver->isConfigured())->toBeFalse();
+        ->and($resolver->isConfigured())->toBeFalse()
+        ->and($resolver->resolve(AiProvider::Ollama)->isConfigured())->toBeTrue();
+
+    // 7. Re-save Gemini, then remove the inactive provider (Ollama): Gemini stays active and working
+    $ai
+        ->set('provider', 'gemini')
+        ->set('apiKey', $geminiKey)
+        ->set('model', 'gemini-2.5-flash')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->set('provider', 'ollama')
+        ->call('remove')
+        ->assertHasNoErrors()
+        ->assertDispatched('ai-settings-updated');
+
+    expect($resolver->activeProvider())->toBe(AiProvider::Gemini)
+        ->and($resolver->isConfigured())->toBeTrue()
+        ->and($resolver->resolve()->apiKey)->toBe($geminiKey)
+        ->and($resolver->resolve(AiProvider::Ollama)->isConfigured())->toBeFalse();
 });

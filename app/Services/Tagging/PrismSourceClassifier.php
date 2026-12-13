@@ -75,16 +75,9 @@ class PrismSourceClassifier implements SourceClassifier
             : ['api_key' => $config->apiKey ?? ''];
 
         $request = Prism::structured()
-            ->using($config->provider->prismProvider(), $config->model ?? '', $providerConfig);
-
-        if ($config->provider->sendsTemperature()) {
-            // Use temperature 0 for deterministic classification where supported.
-            $request = $request->usingTemperature(0);
-        }
-
-        if ($config->provider === AiProvider::Anthropic) {
-            $request = $request->withProviderOptions(['use_tool_calling' => true]);
-        }
+            ->using($config->provider->prismProvider(), $config->model ?? '', $providerConfig)
+            // Temperature 0 keeps classification deterministic.
+            ->usingTemperature(0);
 
         // A redirect could carry the API key header to another host.
         $clientOptions = ['allow_redirects' => false];

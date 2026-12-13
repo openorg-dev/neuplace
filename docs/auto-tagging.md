@@ -5,7 +5,7 @@ Auto-tagging assigns at most one `topic` and one `purpose` from closed lists def
 ## How It Works
 
 1. **Dispatching:** `App\Services\Tagging\SourceClassificationDispatcher` queues `App\Jobs\ClassifySourceJob` on the `low` queue when:
-   - A classifier is configured (Google Gemini, OpenAI, Anthropic, or Ollama in **Settings > AI**, or `GEMINI_API_KEY` for Gemini).
+   - A classifier is configured (Google Gemini or Ollama in **Settings > AI**, or `GEMINI_API_KEY` for Gemini).
    - The source has not already been successfully classified (`status_tagging !== 'success'`).
    - A triggering or subscribing user has opted in (`preferences['auto_tagging'] === true`) and accepted the active provider (`preferences['auto_tagging_provider']`).
 2. **Classification:** `App\Services\Tagging\PrismSourceClassifier` uses Prism structured output (`EnumSchema` built from `TaggingVocabulary`) with the active provider and model configured in **Settings > AI** (or `config/tagging.php` `TAGGING_MODEL` for Gemini). If evidence is insufficient, the model returns `unknown` rather than guessing.

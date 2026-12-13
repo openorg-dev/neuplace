@@ -13,7 +13,7 @@ This repository contains **Neuplace Community Edition (CE)**, licensed under the
    bash install.sh
    ```
 
-   AI is optional and is not part of the install: the owner chooses Google Gemini, OpenAI, Anthropic or an Ollama server later in **Settings > AI**.
+   AI is optional and is not part of the install: the owner chooses Google Gemini or an Ollama server later in **Settings > AI**.
 
    You can also pass explicit digest-pinned references with `--version-ref` and `--updater-ref`.
 3. Add both Authorized Redirect URIs printed by `install.sh` in Google Cloud Console:

@@ -49,61 +49,6 @@ function fakeGeminiSuccessResponse(string $topic = 'design', string $purpose = '
     ];
 }
 
-function fakeOpenAiSuccessResponse(string $topic = 'design', string $purpose = 'publication', string $model = 'gpt-6-luna'): array
-{
-    return [
-        'id' => 'resp_test_1',
-        'model' => $model,
-        'status' => 'completed',
-        'output' => [
-            [
-                'type' => 'message',
-                'status' => 'completed',
-                'role' => 'assistant',
-                'content' => [
-                    [
-                        'type' => 'output_text',
-                        'text' => json_encode([
-                            'topic' => $topic,
-                            'purpose' => $purpose,
-                        ], JSON_THROW_ON_ERROR),
-                    ],
-                ],
-            ],
-        ],
-        'usage' => [
-            'input_tokens' => 12,
-            'output_tokens' => 6,
-        ],
-    ];
-}
-
-function fakeAnthropicSuccessResponse(string $topic = 'design', string $purpose = 'publication', string $model = 'claude-haiku-5-5'): array
-{
-    return [
-        'id' => 'msg_test_1',
-        'type' => 'message',
-        'role' => 'assistant',
-        'model' => $model,
-        'stop_reason' => 'tool_use',
-        'content' => [
-            [
-                'type' => 'tool_use',
-                'id' => 'toolu_test_1',
-                'name' => 'output_structured_data',
-                'input' => [
-                    'topic' => $topic,
-                    'purpose' => $purpose,
-                ],
-            ],
-        ],
-        'usage' => [
-            'input_tokens' => 12,
-            'output_tokens' => 6,
-        ],
-    ];
-}
-
 function fakeOllamaSuccessResponse(string $topic = 'design', string $purpose = 'publication', string $model = 'llama3.2:3b'): array
 {
     return [
@@ -173,12 +118,8 @@ it('resolves key and model with Settings precedence over .env and falls back cle
         ->and($envConfig->apiKey)->toBe('fake-key-env-1234')
         ->and($envConfig->origin)->toBe('env')
         ->and($envConfig->model)->toBe('gemini-2.5-flash-lite')
-        ->and($resolver->resolve(AiProvider::OpenAI)->isConfigured())->toBeFalse()
-        ->and($resolver->resolve(AiProvider::OpenAI)->origin)->toBeNull()
-        ->and($resolver->resolve(AiProvider::OpenAI)->model)->toBe('gpt-6-luna')
-        ->and($resolver->resolve(AiProvider::Anthropic)->isConfigured())->toBeFalse()
-        ->and($resolver->resolve(AiProvider::Anthropic)->model)->toBe('claude-haiku-5-5')
         ->and($resolver->resolve(AiProvider::Ollama)->isConfigured())->toBeFalse()
+        ->and($resolver->resolve(AiProvider::Ollama)->origin)->toBeNull()
         ->and($resolver->resolve(AiProvider::Ollama)->model)->toBeNull()
         ->and(SourceClassificationDispatcher::isConfigured())->toBeTrue();
 
@@ -206,20 +147,23 @@ it('resolves each active provider, preserves rows across switches, and keeps act
         ->and($resolver->resolve()->apiKey)->toBe('fake-key-gem-1111')
         ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash');
 
-    // 2. Save OpenAI: becomes active, Gemini row preserved
-    $resolver->save(AiProvider::OpenAI, 'fake-key-oai-2222', null, 'gpt-6-luna');
-    expect($resolver->activeProvider())->toBe(AiProvider::OpenAI)
+    // 2. Save Ollama: becomes active with url and model, no key; Gemini row preserved
+    $resolver->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
+    $ollamaConfig = $resolver->resolve();
+    expect($resolver->activeProvider())->toBe(AiProvider::Ollama)
         ->and($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->resolve()->provider)->toBe(AiProvider::OpenAI)
-        ->and($resolver->resolve()->apiKey)->toBe('fake-key-oai-2222')
-        ->and($resolver->resolve()->model)->toBe('gpt-6-luna')
-        ->and($resolver->state(AiProvider::OpenAI))->toMatchArray([
-            'provider' => 'openai',
+        ->and($ollamaConfig->provider)->toBe(AiProvider::Ollama)
+        ->and($ollamaConfig->isConfigured())->toBeTrue()
+        ->and($ollamaConfig->apiKey)->toBeNull()
+        ->and($ollamaConfig->url)->toBe('http://ollama.local:11434')
+        ->and($ollamaConfig->model)->toBe('llama3.2:3b')
+        ->and($resolver->state(AiProvider::Ollama))->toMatchArray([
+            'provider' => 'ollama',
             'active' => true,
             'configured' => true,
             'origin' => 'settings',
-            'model' => 'gpt-6-luna',
-            'lastFour' => '2222',
+            'url' => 'http://ollama.local:11434',
+            'model' => 'llama3.2:3b',
             'hasEnvFallback' => false,
         ])
         ->and($resolver->state(AiProvider::Gemini))->toMatchArray([
@@ -231,42 +175,28 @@ it('resolves each active provider, preserves rows across switches, and keeps act
             'hasEnvFallback' => true,
         ]);
 
-    // 3. Save Anthropic: becomes active
-    $resolver->save(AiProvider::Anthropic, 'fake-key-ant-3333', null, 'claude-haiku-5-5');
-    expect($resolver->activeProvider())->toBe(AiProvider::Anthropic)
-        ->and($resolver->resolve()->apiKey)->toBe('fake-key-ant-3333')
-        ->and($resolver->resolve()->model)->toBe('claude-haiku-5-5');
+    // 3. Switching back to Gemini with null key restores its stored key and model
+    $resolver->save(AiProvider::Gemini, null, null, 'gemini-2.5-flash');
+    expect($resolver->activeProvider())->toBe(AiProvider::Gemini)
+        ->and($resolver->resolve()->apiKey)->toBe('fake-key-gem-1111')
+        ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash');
 
-    // 4. Save Ollama: becomes active with url and model, no key
-    $resolver->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
-    $ollamaConfig = $resolver->resolve();
-    expect($resolver->activeProvider())->toBe(AiProvider::Ollama)
-        ->and($ollamaConfig->isConfigured())->toBeTrue()
-        ->and($ollamaConfig->apiKey)->toBeNull()
-        ->and($ollamaConfig->url)->toBe('http://ollama.local:11434')
-        ->and($ollamaConfig->model)->toBe('llama3.2:3b');
-
-    // 5. Removing an inactive provider (Anthropic) leaves Ollama active and working
-    $resolver->remove(AiProvider::Anthropic);
-    expect($resolver->activeProvider())->toBe(AiProvider::Ollama)
+    // 4. Removing an inactive provider (Ollama) leaves Gemini active and working
+    $resolver->remove(AiProvider::Ollama);
+    expect($resolver->activeProvider())->toBe(AiProvider::Gemini)
         ->and($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->resolve(AiProvider::Anthropic)->isConfigured())->toBeFalse()
-        ->and($resolver->resolve(AiProvider::Anthropic)->apiKey)->toBeNull();
+        ->and($resolver->resolve(AiProvider::Ollama)->isConfigured())->toBeFalse()
+        ->and($resolver->resolve(AiProvider::Ollama)->url)->toBeNull();
 
-    // 6. Switching back to OpenAI with null key restores its stored key and model
-    $resolver->save(AiProvider::OpenAI, null, null, 'gpt-6-luna');
-    expect($resolver->activeProvider())->toBe(AiProvider::OpenAI)
-        ->and($resolver->resolve()->apiKey)->toBe('fake-key-oai-2222')
-        ->and($resolver->resolve()->model)->toBe('gpt-6-luna');
-
-    // 7. Removing the active provider (OpenAI) clears it and does NOT activate another provider
-    $resolver->remove(AiProvider::OpenAI);
-    expect($resolver->activeProvider())->toBe(AiProvider::OpenAI)
+    // 5. Re-save Ollama as active, then remove the active provider (Ollama): clears it and does NOT activate Gemini
+    $resolver->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
+    $resolver->remove(AiProvider::Ollama);
+    expect($resolver->activeProvider())->toBe(AiProvider::Ollama)
         ->and($resolver->isConfigured())->toBeFalse()
-        ->and($resolver->resolve()->apiKey)->toBeNull()
-        ->and(AiSetting::where('is_active', true)->pluck('provider')->all())->toBe(['openai']);
+        ->and($resolver->resolve()->url)->toBeNull()
+        ->and(AiSetting::where('is_active', true)->pluck('provider')->all())->toBe(['ollama']);
 
-    // 8. Saving Gemini empty after removing Gemini's stored key keeps its row and activates .env fallback
+    // 6. Saving Gemini empty after removing Gemini's stored key keeps its row and activates .env fallback
     $resolver->remove(AiProvider::Gemini);
     $resolver->save(AiProvider::Gemini, null, null, null);
     expect($resolver->activeProvider())->toBe(AiProvider::Gemini)
@@ -432,80 +362,15 @@ it('sends the resolved Settings config to Gemini and respects an explicit config
     });
 });
 
-it('sends the expected URL, auth header, model, schema, and temperature rules for OpenAI, Anthropic, and Ollama', function () {
+it('sends the expected URL, auth header, model, schema, and temperature rules for Ollama', function () {
     $classifier = app(PrismSourceClassifier::class);
     $input = sampleClassificationInput();
 
     Http::fake([
-        'https://api.openai.com/*' => Http::response(fakeOpenAiSuccessResponse('software_development', 'publication'), 200),
-        'https://api.anthropic.com/*' => Http::response(fakeAnthropicSuccessResponse('design', 'company_updates'), 200),
         'http://ollama.local:11434/*' => Http::response(fakeOllamaSuccessResponse('science', 'institution'), 200),
     ]);
 
-    // 1. OpenAI: Bearer auth, /v1/responses, no temperature, schema present
-    $openAiConfig = new AiProviderConfig(
-        provider: AiProvider::OpenAI,
-        apiKey: 'fake-openai-key-1111',
-        url: null,
-        model: 'gpt-6-luna',
-        origin: 'settings',
-        undecryptable: false,
-    );
-
-    $openAiResult = $classifier->classify($input, $openAiConfig);
-    expect($openAiResult->isFailure())->toBeFalse()
-        ->and($openAiResult->topic)->toBe('software_development')
-        ->and($openAiResult->purpose)->toBe('publication')
-        ->and($classifier->identifier($openAiConfig))->toBe('openai:gpt-6-luna');
-
-    Http::assertSent(function (Request $request): bool {
-        if (! str_starts_with($request->url(), 'https://api.openai.com/v1/responses')) {
-            return false;
-        }
-
-        $body = $request->data();
-        // JSON mode carries the schema as text inside a message.
-        $encodedBody = stripslashes(json_encode($body, JSON_THROW_ON_ERROR));
-
-        return $request->header('Authorization') === ['Bearer fake-openai-key-1111']
-            && ($body['model'] ?? null) === 'gpt-6-luna'
-            && ! array_key_exists('temperature', $body)
-            && str_contains($encodedBody, '"topic"')
-            && str_contains($encodedBody, '"purpose"');
-    });
-
-    // 2. Anthropic: x-api-key, /v1/messages, no temperature, forced tool call with schema
-    $anthropicConfig = new AiProviderConfig(
-        provider: AiProvider::Anthropic,
-        apiKey: 'fake-anthropic-key-2222',
-        url: null,
-        model: 'claude-haiku-5-5',
-        origin: 'settings',
-        undecryptable: false,
-    );
-
-    $anthropicResult = $classifier->classify($input, $anthropicConfig);
-    expect($anthropicResult->isFailure())->toBeFalse()
-        ->and($anthropicResult->topic)->toBe('design')
-        ->and($anthropicResult->purpose)->toBe('company_updates')
-        ->and($classifier->identifier($anthropicConfig))->toBe('anthropic:claude-haiku-5-5');
-
-    Http::assertSent(function (Request $request): bool {
-        if (! str_starts_with($request->url(), 'https://api.anthropic.com/v1/messages')) {
-            return false;
-        }
-
-        $body = $request->data();
-
-        return $request->header('x-api-key') === ['fake-anthropic-key-2222']
-            && ($body['model'] ?? null) === 'claude-haiku-5-5'
-            && ! array_key_exists('temperature', $body)
-            && data_get($body, 'tool_choice') === ['type' => 'tool', 'name' => 'output_structured_data']
-            && is_array(data_get($body, 'tools.0.input_schema.properties.topic'))
-            && is_array(data_get($body, 'tools.0.input_schema.properties.purpose'));
-    });
-
-    // 3. Ollama: custom URL /api/chat, no auth header, temperature 0, schema in format
+    // Ollama: custom URL /api/chat, no auth header, temperature 0, schema in format
     $ollamaConfig = new AiProviderConfig(
         provider: AiProvider::Ollama,
         apiKey: null,
@@ -548,40 +413,34 @@ it('disables HTTP redirects on classifier requests for every provider', function
         ->and($clientOptions['allow_redirects'])->toBeFalse();
 })->with([
     'gemini' => [fn () => new AiProviderConfig(AiProvider::Gemini, 'fake-key-1', null, 'gemini-2.5-flash', 'settings', false)],
-    'openai' => [fn () => new AiProviderConfig(AiProvider::OpenAI, 'fake-key-2', null, 'gpt-6-luna', 'settings', false)],
-    'anthropic' => [fn () => new AiProviderConfig(AiProvider::Anthropic, 'fake-key-3', null, 'claude-haiku-5-5', 'settings', false)],
     'ollama' => [fn () => new AiProviderConfig(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b', 'settings', false)],
 ]);
 
 it('treats unknown and out-of-list values as a successful no-topic result, and fails only when both raw keys are missing', function () {
     $classifier = app(PrismSourceClassifier::class);
     $config = new AiProviderConfig(
-        provider: AiProvider::OpenAI,
-        apiKey: 'fake-openai-key-9999',
-        url: null,
-        model: 'gpt-6-luna',
+        provider: AiProvider::Ollama,
+        apiKey: null,
+        url: 'http://ollama.local:11434',
+        model: 'llama3.2:3b',
         origin: 'settings',
         undecryptable: false,
     );
 
     Http::fake([
-        'https://api.openai.com/*' => Http::sequence()
-            ->push(fakeOpenAiSuccessResponse('unknown', 'unknown'), 200)
-            ->push(fakeOpenAiSuccessResponse('invented_topic', 'invented_purpose'), 200)
+        'http://ollama.local:11434/*' => Http::sequence()
+            ->push(fakeOllamaSuccessResponse('unknown', 'unknown'), 200)
+            ->push(fakeOllamaSuccessResponse('invented_topic', 'invented_purpose'), 200)
             ->push([
-                'id' => 'resp_missing_keys',
-                'model' => 'gpt-6-luna',
-                'status' => 'completed',
-                'output' => [[
-                    'type' => 'message',
-                    'status' => 'completed',
+                'model' => 'llama3.2:3b',
+                'message' => [
                     'role' => 'assistant',
-                    'content' => [[
-                        'type' => 'output_text',
-                        'text' => json_encode(['unrelated' => 'value'], JSON_THROW_ON_ERROR),
-                    ]],
-                ]],
-                'usage' => ['input_tokens' => 10, 'output_tokens' => 4],
+                    'content' => json_encode(['unrelated' => 'value'], JSON_THROW_ON_ERROR),
+                ],
+                'done' => true,
+                'done_reason' => 'stop',
+                'prompt_eval_count' => 10,
+                'eval_count' => 4,
             ], 200),
     ]);
 
@@ -626,16 +485,6 @@ it('classifies a YouTube source with each provider', function (AiProviderConfig 
         fn () => new AiProviderConfig(AiProvider::Gemini, 'fake-gem-yt', null, 'gemini-2.5-flash', 'settings', false),
         'https://generativelanguage.googleapis.com/*',
         fakeGeminiSuccessResponse('software_development', 'publication'),
-    ],
-    'openai' => [
-        fn () => new AiProviderConfig(AiProvider::OpenAI, 'fake-oai-yt', null, 'gpt-6-luna', 'settings', false),
-        'https://api.openai.com/*',
-        fakeOpenAiSuccessResponse('software_development', 'publication'),
-    ],
-    'anthropic' => [
-        fn () => new AiProviderConfig(AiProvider::Anthropic, 'fake-ant-yt', null, 'claude-haiku-5-5', 'settings', false),
-        'https://api.anthropic.com/*',
-        fakeAnthropicSuccessResponse('software_development', 'publication'),
     ],
     'ollama' => [
         fn () => new AiProviderConfig(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b', 'settings', false),
@@ -735,25 +584,22 @@ it('stops a queued ClassifySourceJob cleanly without outbound requests or failur
 
 it('treats non-string values from a provider as no topic instead of crashing the job', function () {
     Http::fake([
-        'https://api.anthropic.com/*' => Http::response([
-            'id' => 'msg_list',
-            'type' => 'message',
-            'role' => 'assistant',
-            'model' => 'claude-haiku-5-5',
-            'stop_reason' => 'tool_use',
-            'content' => [[
-                'type' => 'tool_use',
-                'id' => 'toolu_list',
-                'name' => 'output_structured_data',
-                'input' => ['topic' => ['design', 'arts'], 'purpose' => 7],
-            ]],
-            'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
+        'http://ollama.local:11434/*' => Http::response([
+            'model' => 'llama3.2:3b',
+            'message' => [
+                'role' => 'assistant',
+                'content' => json_encode(['topic' => ['design', 'arts'], 'purpose' => 7], JSON_THROW_ON_ERROR),
+            ],
+            'done' => true,
+            'done_reason' => 'stop',
+            'prompt_eval_count' => 10,
+            'eval_count' => 5,
         ], 200),
     ]);
 
     $result = app(PrismSourceClassifier::class)->classify(
         sampleClassificationInput(),
-        new AiProviderConfig(AiProvider::Anthropic, 'fake-key-list-1', null, 'claude-haiku-5-5', 'settings', false),
+        new AiProviderConfig(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b', 'settings', false),
     );
 
     expect($result->isFailure())->toBeFalse()

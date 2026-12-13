@@ -9,16 +9,12 @@ use Prism\Prism\Enums\Provider;
 enum AiProvider: string
 {
     case Gemini = 'gemini';
-    case OpenAI = 'openai';
-    case Anthropic = 'anthropic';
     case Ollama = 'ollama';
 
     public function label(): string
     {
         return match ($this) {
             self::Gemini => 'Google Gemini',
-            self::OpenAI => 'OpenAI',
-            self::Anthropic => 'Anthropic',
             self::Ollama => 'Ollama',
         };
     }
@@ -27,8 +23,6 @@ enum AiProvider: string
     {
         return match ($this) {
             self::Gemini => Provider::Gemini,
-            self::OpenAI => Provider::OpenAI,
-            self::Anthropic => Provider::Anthropic,
             self::Ollama => Provider::Ollama,
         };
     }
@@ -37,8 +31,6 @@ enum AiProvider: string
     {
         return match ($this) {
             self::Gemini => (string) (config('tagging.model') ?: 'gemini-4-hydrogen'),
-            self::OpenAI => 'gpt-6-luna',
-            self::Anthropic => 'claude-haiku-5-5',
             self::Ollama => null,
         };
     }
@@ -58,20 +50,10 @@ enum AiProvider: string
         return $this === self::Ollama;
     }
 
-    public function sendsTemperature(): bool
-    {
-        return match ($this) {
-            self::Gemini, self::Ollama => true,
-            self::OpenAI, self::Anthropic => false,
-        };
-    }
-
     public function recipient(): string
     {
         return match ($this) {
             self::Gemini => "Google's Gemini",
-            self::OpenAI => 'OpenAI',
-            self::Anthropic => 'Anthropic',
             self::Ollama => 'the Ollama server your instance owner set up',
         };
     }

@@ -42,43 +42,6 @@ function fakeGeminiTestOkResponse(string $topic = 'software_development', string
     ];
 }
 
-function fakeOpenAiTestOkResponse(string $topic = 'software_development', string $purpose = 'publication', string $model = 'gpt-6-luna'): array
-{
-    return [
-        'id' => 'resp_conn_1',
-        'model' => $model,
-        'status' => 'completed',
-        'output' => [[
-            'type' => 'message',
-            'status' => 'completed',
-            'role' => 'assistant',
-            'content' => [[
-                'type' => 'output_text',
-                'text' => json_encode(['topic' => $topic, 'purpose' => $purpose], JSON_THROW_ON_ERROR),
-            ]],
-        ]],
-        'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
-    ];
-}
-
-function fakeAnthropicTestOkResponse(string $topic = 'software_development', string $purpose = 'publication', string $model = 'claude-haiku-5-5'): array
-{
-    return [
-        'id' => 'msg_conn_1',
-        'type' => 'message',
-        'role' => 'assistant',
-        'model' => $model,
-        'stop_reason' => 'tool_use',
-        'content' => [[
-            'type' => 'tool_use',
-            'id' => 'toolu_conn_1',
-            'name' => 'output_structured_data',
-            'input' => ['topic' => $topic, 'purpose' => $purpose],
-        ]],
-        'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
-    ];
-}
-
 function fakeOllamaTestOkResponse(string $topic = 'software_development', string $purpose = 'publication', string $model = 'llama3.2:3b'): array
 {
     return [
@@ -139,36 +102,15 @@ it('tests the connection with a typed key without saving it and keeps the typed 
     }
 });
 
-it('tests OpenAI, Anthropic, and Ollama connections with the real classification request shape without persisting', function () {
+it('tests Ollama connection with the real classification request shape without persisting', function () {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
 
     Http::fake([
-        'https://api.openai.com/*' => Http::response(fakeOpenAiTestOkResponse(), 200),
-        'https://api.anthropic.com/*' => Http::response(fakeAnthropicTestOkResponse(), 200),
         'http://ollama.local:11434/*' => Http::response(fakeOllamaTestOkResponse(), 200),
     ]);
 
-    // OpenAI
-    Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'openai')
-        ->set('apiKey', 'fake-openai-conn-1111')
-        ->call('testConnection')
-        ->assertHasNoErrors()
-        ->assertSee('Connection succeeded.')
-        ->assertSet('apiKey', 'fake-openai-conn-1111');
-
-    // Anthropic
-    Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'anthropic')
-        ->set('apiKey', 'fake-anthropic-conn-2222')
-        ->call('testConnection')
-        ->assertHasNoErrors()
-        ->assertSee('Connection succeeded.')
-        ->assertSet('apiKey', 'fake-anthropic-conn-2222');
-
-    // Ollama
     Livewire::test(AiSettingsComponent::class)
         ->set('provider', 'ollama')
         ->set('url', 'http://ollama.local:11434')
@@ -178,16 +120,7 @@ it('tests OpenAI, Anthropic, and Ollama connections with the real classification
         ->assertSee('Connection succeeded.');
 
     expect(AiSetting::count())->toBe(0);
-    Http::assertSentCount(3);
-
-    Http::assertSent(fn (Request $r): bool => str_starts_with($r->url(), 'https://api.openai.com/v1/responses')
-        && $r->header('Authorization') === ['Bearer fake-openai-conn-1111']
-        && ! array_key_exists('temperature', $r->data()));
-
-    Http::assertSent(fn (Request $r): bool => str_starts_with($r->url(), 'https://api.anthropic.com/v1/messages')
-        && $r->header('x-api-key') === ['fake-anthropic-conn-2222']
-        && ! array_key_exists('temperature', $r->data())
-        && data_get($r->data(), 'tool_choice.name') === 'output_structured_data');
+    Http::assertSentCount(1);
 
     Http::assertSent(fn (Request $r): bool => $r->url() === 'http://ollama.local:11434/api/chat'
         && ! $r->hasHeader('Authorization')
@@ -284,32 +217,18 @@ it('maps HTTP 400 to provider rejection and 401 or Gemini invalid-key 400 to API
         ->assertSee($expectedMessage)
         ->assertDontSee('RAW_UPSTREAM_DETAIL');
 })->with([
-    'openai 400' => [
-        'openai',
-        'https://api.openai.com/*',
+    'ollama 400' => [
+        'ollama',
+        'http://ollama.local:11434/*',
         400,
-        ['error' => ['message' => 'RAW_UPSTREAM_DETAIL bad parameter']],
+        ['error' => 'RAW_UPSTREAM_DETAIL bad request'],
         'The provider rejected the request.',
     ],
-    'anthropic 400' => [
-        'anthropic',
-        'https://api.anthropic.com/*',
-        400,
-        ['error' => ['type' => 'invalid_request_error', 'message' => 'RAW_UPSTREAM_DETAIL']],
-        'The provider rejected the request.',
-    ],
-    'openai 401' => [
-        'openai',
-        'https://api.openai.com/*',
+    'gemini 401' => [
+        'gemini',
+        'https://generativelanguage.googleapis.com/*',
         401,
-        ['error' => ['message' => 'RAW_UPSTREAM_DETAIL unauthorized']],
-        'API key was rejected.',
-    ],
-    'anthropic 401' => [
-        'anthropic',
-        'https://api.anthropic.com/*',
-        401,
-        ['error' => ['type' => 'authentication_error', 'message' => 'RAW_UPSTREAM_DETAIL']],
+        ['error' => ['code' => 401, 'message' => 'RAW_UPSTREAM_DETAIL unauthorized', 'status' => 'UNAUTHENTICATED']],
         'API key was rejected.',
     ],
     'gemini 400 for another reason' => [
@@ -371,8 +290,6 @@ it('handles an unreachable provider with a fixed message naming the selected pro
     }
 })->with([
     'gemini' => ['gemini', 'https://generativelanguage.googleapis.com/*', 'Could not reach Google Gemini.'],
-    'openai' => ['openai', 'https://api.openai.com/*', 'Could not reach OpenAI.'],
-    'anthropic' => ['anthropic', 'https://api.anthropic.com/*', 'Could not reach Anthropic.'],
     'ollama' => ['ollama', 'http://ollama.local:11434/*', 'Could not reach Ollama.'],
 ]);
 
@@ -402,12 +319,13 @@ it('fails the connection test when the model returns values outside the closed v
     $this->actingAs($owner);
 
     Http::fake([
-        'https://api.openai.com/*' => Http::response(fakeOpenAiTestOkResponse('unknown', 'unknown'), 200),
+        'http://ollama.local:11434/*' => Http::response(fakeOllamaTestOkResponse('unknown', 'unknown'), 200),
     ]);
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'openai')
-        ->set('apiKey', 'fake-openai-vocab-1234')
+        ->set('provider', 'ollama')
+        ->set('url', 'http://ollama.local:11434')
+        ->set('model', 'llama3.2:3b')
         ->call('testConnection')
         ->assertOk()
         ->assertDontSee('Connection succeeded.');
