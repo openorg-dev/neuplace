@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Tagging;
 
+use App\Enums\AiConnectionProblem;
 use App\Enums\AiProvider;
+use App\Services\Ai\AiErrorMapper;
 use App\Services\Ai\AiProviderConfig;
 use App\Services\Tagging\Contracts\SourceClassifier;
 use App\Services\Tagging\DTO\ClassificationInput;
@@ -28,6 +30,7 @@ class PrismSourceClassifier implements SourceClassifier
 
     public function __construct(
         private readonly TaggingVocabulary $vocabulary,
+        private readonly AiErrorMapper $errorMapper = new AiErrorMapper,
     ) {}
 
     public function identifier(AiProviderConfig $config): string
@@ -50,13 +53,21 @@ class PrismSourceClassifier implements SourceClassifier
         try {
             $response = $this->requestFor($input, $config)->asStructured();
         } catch (\Throwable $e) {
-            return ClassificationResult::failed($e->getMessage(), $this->elapsedMs($startedAt));
+            return ClassificationResult::failed(
+                $e->getMessage(),
+                $this->elapsedMs($startedAt),
+                $this->errorMapper->map($e, $config->provider),
+            );
         }
 
         $structured = $response->structured ?? [];
 
         if (! is_array($structured) || (! array_key_exists('topic', $structured) && ! array_key_exists('purpose', $structured))) {
-            return ClassificationResult::failed('Invalid structured response', $this->elapsedMs($startedAt));
+            return ClassificationResult::failed(
+                'Invalid structured response',
+                $this->elapsedMs($startedAt),
+                AiConnectionProblem::UnexpectedResponse,
+            );
         }
 
         return new ClassificationResult(
@@ -65,6 +76,7 @@ class PrismSourceClassifier implements SourceClassifier
             latencyMs: $this->elapsedMs($startedAt),
             promptTokens: $response->usage->promptTokens ?? null,
             completionTokens: $response->usage->completionTokens ?? null,
+            providerAnswered: true,
         );
     }
 

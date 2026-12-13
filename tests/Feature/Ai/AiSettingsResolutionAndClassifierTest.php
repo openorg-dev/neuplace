@@ -285,6 +285,10 @@ it('treats an undecryptable stored key as not configured, stops classifier and j
 
     expect($screen->html())->toMatch('/new.*key|key.*again|re-enter|cannot be (read|decrypted)|could not be (read|decrypted)/i');
 
+    Http::fake([
+        'https://generativelanguage.googleapis.com/*' => Http::response(fakeGeminiSuccessResponse(), 200),
+    ]);
+
     // Saving a new key recovers configuration and is used by the classifier
     $screen
         ->set('apiKey', 'fake-key-recovered-7777')
@@ -297,10 +301,6 @@ it('treats an undecryptable stored key as not configured, stops classifier and j
     expect($resolver->isConfigured())->toBeTrue()
         ->and($recoveredConfig->origin)->toBe('settings')
         ->and($recoveredConfig->apiKey)->toBe('fake-key-recovered-7777');
-
-    Http::fake([
-        'https://generativelanguage.googleapis.com/*' => Http::response(fakeGeminiSuccessResponse(), 200),
-    ]);
 
     $recoveredResult = app(PrismSourceClassifier::class)->classify(sampleClassificationInput(), $recoveredConfig);
     expect($recoveredResult->isFailure())->toBeFalse()

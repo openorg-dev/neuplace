@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Jobs\ClassifySourceJob;
 use App\Models\Source;
 use App\Models\User;
+use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiSettings;
 use App\Services\Tagging\NewsletterPlatformPage;
 use App\Services\Tagging\SourceClassificationDispatcher;
@@ -27,8 +28,10 @@ class ReclassifySourcesCommand extends Command
 
     protected $description = 'Queue already-classified sources for forced reclassification';
 
-    public function handle(AiSettings $aiSettings): int
+    public function handle(AiSettings $aiSettings, ?AiConnectionHealth $health = null): int
     {
+        $health ??= app(AiConnectionHealth::class);
+
         if (! SourceClassificationDispatcher::isConfigured()) {
             $this->warn('AI is not configured; nothing queued.');
 
@@ -49,6 +52,12 @@ class ReclassifySourcesCommand extends Command
             $this->error("User {$user->id} has not accepted auto-tagging for {$provider->label()}; nothing queued.");
 
             return self::FAILURE;
+        }
+
+        if ($health->blocksJobs()) {
+            $this->warn('AI connection is blocked; nothing queued.');
+
+            return self::SUCCESS;
         }
 
         $query = Source::query()

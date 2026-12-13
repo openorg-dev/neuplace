@@ -6,6 +6,7 @@ namespace App\Livewire\Settings;
 
 use App\Enums\AiProvider;
 use App\Exceptions\RateLimitException;
+use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiConnectionTester;
 use App\Services\Ai\AiProviderConfig;
 use App\Services\Ai\AiSettings as AiSettingsService;
@@ -67,8 +68,11 @@ class AiSettings extends Component
         $this->model = $aiSettings->storedModel($selected) ?? '';
     }
 
-    public function save(AiSettingsService $aiSettings): void
-    {
+    public function save(
+        AiSettingsService $aiSettings,
+        AiConnectionTester $tester,
+        AiConnectionHealth $health,
+    ): void {
         $this->authorizeCeAdmin();
         $this->errorMessage = null;
         $this->flashMessage = null;
@@ -100,7 +104,26 @@ class AiSettings extends Component
         $this->apiKey = '';
         $this->url = $aiSettings->storedUrl($selected) ?? '';
         $this->model = $aiSettings->storedModel($selected) ?? '';
-        $this->flashMessage = 'AI settings saved.';
+
+        try {
+            $this->checkRateLimit('ai_connection_test', 5, 60);
+        } catch (RateLimitException) {
+            $this->flashMessage = 'AI settings saved. Test the connection to finish.';
+            $this->dispatch('ai-settings-updated');
+
+            return;
+        }
+
+        $config = $aiSettings->resolve($selected);
+        $result = $tester->test($config);
+        $health->record($config, $result['problem']);
+
+        if ($result['ok']) {
+            $this->flashMessage = 'AI settings saved. Connection succeeded.';
+        } else {
+            $this->errorMessage = 'AI settings saved, but: '.$result['message'];
+        }
+
         $this->dispatch('ai-settings-updated');
     }
 
@@ -126,8 +149,11 @@ class AiSettings extends Component
         $this->dispatch('ai-settings-updated');
     }
 
-    public function testConnection(AiSettingsService $aiSettings, AiConnectionTester $tester): void
-    {
+    public function testConnection(
+        AiSettingsService $aiSettings,
+        AiConnectionTester $tester,
+        AiConnectionHealth $health,
+    ): void {
         $this->authorizeCeAdmin();
         $this->errorMessage = null;
         $this->flashMessage = null;
@@ -168,12 +194,15 @@ class AiSettings extends Component
         );
 
         $result = $tester->test($config);
+        $health->record($config, $result['problem']);
 
         if ($result['ok']) {
             $this->flashMessage = $result['message'];
         } else {
             $this->errorMessage = $result['message'];
         }
+
+        $this->dispatch('ai-settings-updated');
     }
 
     /**

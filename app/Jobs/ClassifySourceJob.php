@@ -9,6 +9,7 @@ use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiSettings;
 use App\Services\Tagging\Contracts\SourceClassifier;
 use App\Services\Tagging\DTO\ClassificationInput;
@@ -33,13 +34,17 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
+    public int $tries = 0;
+
+    public int $maxExceptions = 3;
+
+    public bool $failOnTimeout = true;
 
     /**
      * Self-expiring uniqueness lock: a lock without a TTL would permanently silence
      * a source if a job is lost. Set well above worst-case execution time.
      */
-    public int $uniqueFor = 900;
+    public int $uniqueFor = 21600;
 
     public int $timeout = 60;
 
@@ -73,8 +78,14 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
         return [new Middleware\AiRateLimitMiddleware];
     }
 
-    public function handle(SourceClassifier $classifier, NewsletterPlatformPage $platformPage, AiSettings $aiSettings): void
-    {
+    public function handle(
+        SourceClassifier $classifier,
+        NewsletterPlatformPage $platformPage,
+        AiSettings $aiSettings,
+        ?AiConnectionHealth $health = null,
+    ): void {
+        $health ??= app(AiConnectionHealth::class);
+
         $source = Source::find($this->sourceId);
 
         if (! $source) {
@@ -108,6 +119,15 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        if ($health->blocksJobs()) {
+            Log::info('Classification skipped: AI connection is blocked', [
+                'source_id' => $this->sourceId,
+                'provider' => $config->provider->value,
+            ]);
+
+            return;
+        }
+
         // Newsletter platforms store the platform bio rather than the publication's;
         // fetch the publication's own page here only when an opted-in user runs the job.
         if ($platformPage->isPlatformDomain($source->primary_domain)) {
@@ -130,13 +150,29 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
         $result = $classifier->classify(ClassificationInput::fromSource($source), $config);
 
         if ($result->isFailure()) {
+            if ($result->problem?->isConnectionWide()) {
+                $health->record($config, $result->problem);
+            }
+
             $source->update([
                 'status_tagging' => Source::STATUS_FAILED,
                 'last_processed_tagging_at' => now(),
             ]);
 
+            $exception = new \RuntimeException("Source {$this->sourceId} could not be classified: {$result->error}");
+
+            if ($result->problem?->isRejection()) {
+                $this->fail($exception);
+
+                return;
+            }
+
             // Let failures bubble to the queue so they are recorded rather than silently swallowed.
-            throw new \RuntimeException("Source {$this->sourceId} could not be classified: {$result->error}");
+            throw $exception;
+        }
+
+        if ($result->providerAnswered) {
+            $health->record($config, null);
         }
 
         $source->update([

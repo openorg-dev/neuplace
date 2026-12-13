@@ -22,25 +22,14 @@
           x-on:click.capture="askBeforeEnabling($event)"
           x-on:keydown.enter.capture="askBeforeEnabling($event)"
           x-on:keyup.space.capture="askBeforeEnabling($event)">
-          <flux:switch wire:model.live="auto_tagging" :disabled="! \App\Services\Tagging\SourceClassificationDispatcher::isConfigured()" />
+          <flux:switch wire:model.live="auto_tagging" :disabled="! $auto_tagging && ! $this->aiHealthy" />
           <flux:error name="auto_tagging" />
         </div>
       </x-slot:action>
     </x-ui.settings.row>
-    @if (! \App\Services\Tagging\SourceClassificationDispatcher::isConfigured())
-      <p class="px-4 pb-3 text-xs text-zinc-500">
-        @can('ce-admin')
-          Set up AI in
-          <flux:link
-            href="{{ route('settings.index', ['page' => 'ai']) }}"
-            x-on:click.prevent="window.dispatchEvent(new CustomEvent('settings-select', { detail: 'ai' }))"
-          >Settings &gt; AI</flux:link>.
-        @else
-          The instance owner has not set up AI yet.
-        @endcan
-      </p>
-    @elseif ($this->needsProviderConsent)
-      <div class="px-4 pb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+    <x-ui.settings.ai-notice />
+    @if ($this->needsProviderConsent)
+      <div class="px-4 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
         <span>Your AI provider is now {{ $this->activeProvider->label() }}.</span>
         <flux:button size="sm" variant="ghost" type="button" wire:click="openAutoTaggingModal">
           Review &amp; accept

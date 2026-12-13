@@ -9,6 +9,7 @@ use App\Livewire\Settings\SourceSettings;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiSettings;
 use App\Services\Tagging\NewsletterPlatformPage;
 use App\Services\Tagging\PrismSourceClassifier;
@@ -87,7 +88,9 @@ it('walks through consent across provider switch, paused classification, re-cons
     Bus::fake([BackfillSourceClassificationJob::class, ClassifySourceJob::class]);
 
     $aiSettings = app(AiSettings::class);
+    $health = app(AiConnectionHealth::class);
     $aiSettings->save(AiProvider::Gemini, 'fake-consent-gemini-1111', null, 'gemini-2.5-flash-lite');
+    $health->record($aiSettings->resolve(), null);
 
     $user = User::factory()->create(['email' => 'member@example.com', 'preferences' => []]);
     allowCeUser($user);
@@ -112,6 +115,7 @@ it('walks through consent across provider switch, paused classification, re-cons
 
     // 2. Owner switches active provider to Ollama
     $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
+    $health->record($aiSettings->resolve(), null);
 
     // Existing tags remain visible, but Ollama is not accepted yet
     expect($user->fresh()->usesAutoTagging())->toBeTrue()
@@ -247,7 +251,9 @@ it('records nothing and refreshes the modal when the owner switches provider whi
     Bus::fake([BackfillSourceClassificationJob::class]);
 
     $aiSettings = app(AiSettings::class);
+    $health = app(AiConnectionHealth::class);
     $aiSettings->save(AiProvider::Gemini, 'fake-race-gemini-1111', null, 'gemini-2.5-flash-lite');
+    $health->record($aiSettings->resolve(), null);
 
     $user = User::factory()->create(['email' => 'member@example.com', 'preferences' => []]);
     allowCeUser($user);
@@ -262,6 +268,7 @@ it('records nothing and refreshes the modal when the owner switches provider whi
 
     // Owner switches active provider to Ollama before user confirms
     $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
+    $health->record($aiSettings->resolve(), null);
 
     // Confirming records nothing, updates modalProvider to Ollama, and keeps the modal open
     $component
@@ -291,6 +298,7 @@ it('allows a user to turn auto tagging off after a provider change without accep
 
     $aiSettings = app(AiSettings::class);
     $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
+    app(AiConnectionHealth::class)->record($aiSettings->resolve(), null);
 
     $user = User::factory()->create([
         'email' => 'member@example.com',
@@ -317,7 +325,9 @@ it('allows a user to turn auto tagging off after a provider change without accep
 });
 
 it('explains that data goes to the owner server in the consent modal when Ollama is active', function () {
-    app(AiSettings::class)->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
+    $aiSettings = app(AiSettings::class);
+    $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
+    app(AiConnectionHealth::class)->record($aiSettings->resolve(), null);
 
     $user = User::factory()->create(['email' => 'member@example.com', 'preferences' => []]);
     allowCeUser($user);

@@ -19,6 +19,12 @@ class ProcessSourceMetaJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $tries = 0;
+
+    public int $maxExceptions = 3;
+
+    public bool $failOnTimeout = true;
+
     protected int $userId;
 
     protected int $sourceId;

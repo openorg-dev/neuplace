@@ -8,6 +8,7 @@ use App\Livewire\Settings\AiSettings as AiSettingsComponent;
 use App\Livewire\Settings\SourceSettings;
 use App\Models\AiSetting;
 use App\Models\User;
+use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiSettings;
 use App\Services\Tagging\DTO\ClassificationInput;
 use App\Services\Tagging\PrismSourceClassifier;
@@ -19,6 +20,24 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
+function fakeJourneyGeminiOkResponse(string $topic = 'design', string $purpose = 'publication'): array
+{
+    return [
+        'candidates' => [
+            [
+                'content' => [
+                    'parts' => [
+                        ['text' => json_encode(['topic' => $topic, 'purpose' => $purpose], JSON_THROW_ON_ERROR)],
+                    ],
+                ],
+                'finishReason' => 'STOP',
+            ],
+        ],
+        'modelVersion' => 'gemini-test',
+        'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 5],
+    ];
+}
+
 beforeEach(function () {
     Http::preventStrayRequests();
     Bus::fake([BackfillSourceClassificationJob::class]);
@@ -26,6 +45,10 @@ beforeEach(function () {
 
 it('walks the owner through no key, save, enable auto tagging, change key, remove, and auto tagging off without reloading', function () {
     config(['prism.providers.gemini.api_key' => '']);
+
+    Http::fake([
+        'https://generativelanguage.googleapis.com/*' => Http::response(fakeJourneyGeminiOkResponse(), 200),
+    ]);
 
     $owner = User::factory()->create(['email' => 'owner@example.com', 'preferences' => []]);
     allowCeUser($owner);
@@ -91,7 +114,7 @@ it('walks the owner through no key, save, enable auto tagging, change key, remov
         ->dispatch('ai-settings-updated')
         ->assertSet('auto_tagging', true);
 
-    // 5. Owner removes the key; Content section reacts without reload and turns Auto Tagging off
+    // 5. Owner removes the key; Content section keeps the stored preference, shows setup notice, and allows turning off
     $ai
         ->call('remove')
         ->assertHasNoErrors()
@@ -107,27 +130,37 @@ it('walks the owner through no key, save, enable auto tagging, change key, remov
 
     $content
         ->dispatch('ai-settings-updated')
+        ->assertSet('auto_tagging', true)
+        ->assertSee('Set up AI in')
+        ->set('auto_tagging', false)
         ->assertSet('auto_tagging', false)
         ->set('auto_tagging', true)
         ->assertSet('showAutoTaggingModal', false)
         ->assertSet('auto_tagging', false);
 
-    Http::assertNothingSent();
+    Http::assertSentCount(2);
 });
 
 it('keeps Auto Tagging available on the .env key before save, during override, and after Settings removal', function () {
     config(['prism.providers.gemini.api_key' => 'fake-key-env-9999']);
+
+    Http::fake([
+        'https://generativelanguage.googleapis.com/*' => Http::response(fakeJourneyGeminiOkResponse(), 200),
+    ]);
 
     $owner = User::factory()->create(['email' => 'owner@example.com', 'preferences' => []]);
     allowCeUser($owner);
     $this->actingAs($owner);
 
     $resolver = app(AiSettings::class);
+    $health = app(AiConnectionHealth::class);
 
-    // 1. Starts configured from .env; Auto Tagging can be turned on immediately
+    // 1. Starts configured from .env; once tested healthy, Auto Tagging can be turned on immediately
     expect($resolver->isConfigured())->toBeTrue()
         ->and($resolver->resolve()->origin)->toBe('env')
         ->and($resolver->resolve()->apiKey)->toBe('fake-key-env-9999');
+
+    $health->record($resolver->resolve(), null);
 
     $content = Livewire::test(SourceSettings::class)
         ->assertSet('auto_tagging', false)
@@ -167,22 +200,31 @@ it('keeps Auto Tagging available on the .env key before save, during override, a
         ->dispatch('ai-settings-updated')
         ->assertSet('auto_tagging', true);
 
-    // Turning Auto Tagging off and back on still works on the .env key
+    // Turning Auto Tagging off works, and once the .env key is tested again it can be turned back on
     $content
         ->set('auto_tagging', false)
-        ->assertSet('auto_tagging', false)
+        ->assertSet('auto_tagging', false);
+
+    $ai->call('testConnection')->assertHasNoErrors();
+
+    $content
+        ->dispatch('ai-settings-updated')
         ->call('openAutoTaggingModal')
         ->assertSet('showAutoTaggingModal', true)
         ->call('confirmAutoTagging')
         ->assertSet('auto_tagging', true);
 
-    Http::assertNothingSent();
+    Http::assertSentCount(2);
 });
 
 it('handles save, remove, and save again cleanly while preserving the stored key when saving only the model', function () {
     config([
         'prism.providers.gemini.api_key' => '',
         'tagging.model' => 'gemini-2.5-flash-lite',
+    ]);
+
+    Http::fake([
+        'https://generativelanguage.googleapis.com/*' => Http::response(fakeJourneyGeminiOkResponse(), 200),
     ]);
 
     $owner = User::factory()->create(['email' => 'owner@example.com', 'preferences' => []]);
@@ -245,7 +287,7 @@ it('handles save, remove, and save again cleanly while preserving the stored key
         ->and($resolver->resolve()->apiKey)->toBe('fake-key-settings-5555')
         ->and($resolver->resolve()->model)->toBe('gemini-2.5-pro');
 
-    Http::assertNothingSent();
+    Http::assertSentCount(3);
 });
 
 it('saves only a model when the key lives in .env, uses the .env key with that model, and returns to default when cleared', function () {
@@ -394,7 +436,7 @@ it('lets the owner paste a key, test it, save without pasting again, and classif
     ), $resolver->resolve());
 
     expect($result->isFailure())->toBeFalse();
-    Http::assertSentCount(2);
+    Http::assertSentCount(3);
     Http::assertSent(function (Request $request) use ($pastedKey): bool {
         return $request->header('x-goog-api-key') === [$pastedKey];
     });
@@ -411,6 +453,7 @@ it('walks the owner through picking, testing, saving, switching, switching back,
     $this->actingAs($owner);
 
     Http::fake([
+        'https://generativelanguage.googleapis.com/*' => Http::response(fakeJourneyGeminiOkResponse('software_development', 'publication'), 200),
         'http://ollama.local:11434/*' => Http::response([
             'model' => 'llama3.2:3b',
             'message' => [

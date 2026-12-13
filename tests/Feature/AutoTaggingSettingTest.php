@@ -6,6 +6,8 @@ use App\Jobs\BackfillSourceClassificationJob;
 use App\Livewire\Settings\SourceSettings;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\Ai\AiConnectionHealth;
+use App\Services\Ai\AiSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Livewire\Livewire;
@@ -16,6 +18,7 @@ beforeEach(function () {
     $this->user = User::factory()->create(['preferences' => []]);
     $this->actingAs($this->user);
     Bus::fake([BackfillSourceClassificationJob::class]);
+    app(AiConnectionHealth::class)->record(app(AiSettings::class)->resolve(), null);
 });
 
 it('starts switched off for a user who has never seen the setting', function () {

@@ -20,6 +20,15 @@ Auto-tagging assigns at most one `topic` and one `purpose` from closed lists def
 
 When running Neuplace in Docker Desktop and Ollama on the host machine, use `http://host.docker.internal:11434` as the address in **Settings > AI** and ensure Ollama is listening on a reachable interface (`OLLAMA_HOST`).
 
+## Connection Health
+
+AI-dependent settings (such as **Describe my sources** in **Settings > Content**) read the stored connection state from `App\Services\Ai\AiConnectionHealth` without sending requests on page load.
+
+- **States:** `NotConfigured` (no usable key/address), `Untested` (configured, or configuration changed since the last check), `Failed` (last non-temporary check failed with an `AiConnectionProblem`), and `Healthy` (last check succeeded, or `services.source_classifier` is not `gemini`).
+- **When it is tested:** Saving in **Settings > AI** stores the configuration first and immediately tests it (subject to the `ai_connection_test` rate limit). Running **Test connection** updates the stored state only when the tested configuration matches what is currently saved. Background classification jobs (`ClassifySourceJob`) also record successes (when the provider answered) and connection-wide failures (`KeyRejected`, `ModelNotFound`, `Unreachable`, `WrongAddress`); per-source errors (such as timeouts or unexpected responses) and temporary errors (`RateLimited`, `Overloaded`) leave the stored state unchanged.
+- **What is stored:** `ai_connection_checks` stores one row per provider with `provider`, `ok`, nullable `problem`, `checked_at`, and an HMAC-SHA256 `fingerprint` (keyed with `APP_KEY`) over the resolved provider, key, URL, and model. The API key itself is never stored in `ai_connection_checks` or logged.
+- **Job blocking:** Only `Failed` with a rejection (`KeyRejected`, `ModelNotFound`) blocks `ClassifySourceJob`, `BackfillSourceClassificationJob`, and `tagging:reclassify`. `Untested` and transient failures such as `Unreachable` do not block jobs.
+
 ## Worker Configuration Note
 
 `config/tagging.php` is loaded when queue workers boot. After adding or modifying topics or purposes, restart the `worker` service so running workers pick up the updated enum schema.

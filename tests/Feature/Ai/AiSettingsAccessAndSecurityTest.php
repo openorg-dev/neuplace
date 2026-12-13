@@ -101,6 +101,23 @@ it('denies non-owners with 403 on mount and on every AiSettings action', functio
 it('never exposes the stored key in HTML, Livewire snapshot, model serialization, or plaintext database storage for any provider', function (string $providerValue, string $providerLabel, string $secretKey, string $lastFour) {
     config(['prism.providers.gemini.api_key' => '']);
 
+    Http::fake([
+        'https://generativelanguage.googleapis.com/*' => Http::response([
+            'candidates' => [
+                [
+                    'content' => [
+                        'parts' => [
+                            ['text' => json_encode(['topic' => 'design', 'purpose' => 'publication'], JSON_THROW_ON_ERROR)],
+                        ],
+                    ],
+                    'finishReason' => 'STOP',
+                ],
+            ],
+            'modelVersion' => 'gemini-test',
+            'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 5],
+        ], 200),
+    ]);
+
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
@@ -257,6 +274,20 @@ it('accepts valid Ollama model names including colons and slashes and rejects em
     allowCeUser($owner);
     $this->actingAs($owner);
 
+    Http::fake([
+        'http://ollama.local:11434/*' => Http::response([
+            'model' => 'llama3.2:3b',
+            'message' => [
+                'role' => 'assistant',
+                'content' => json_encode(['topic' => 'design', 'purpose' => 'publication'], JSON_THROW_ON_ERROR),
+            ],
+            'done' => true,
+            'done_reason' => 'stop',
+            'prompt_eval_count' => 10,
+            'eval_count' => 5,
+        ], 200),
+    ]);
+
     foreach (['llama3.2:3b', 'library/llama3.2:3b', str_repeat('a', 200)] as $validModel) {
         Livewire::test(AiSettingsComponent::class)
             ->set('provider', AiProvider::Ollama->value)
@@ -275,7 +306,7 @@ it('accepts valid Ollama model names including colons and slashes and rejects em
             ->assertHasErrors(['model']);
     }
 
-    Http::assertNothingSent();
+    Http::assertSentCount(3);
 });
 
 it('refuses typed API keys containing spaces or non-ASCII characters on save and test', function (string $badKey) {
@@ -315,7 +346,7 @@ it('directs the owner to Settings > AI and shows a non-owner message when AI is 
     $ownerHtml = Livewire::test(SourceSettings::class)
         ->assertDontSee('GEMINI_API_KEY')
         ->assertSee('Set up AI in')
-        ->assertDontSee('The instance owner has not set up AI yet.')
+        ->assertDontSee('AI is not available right now.')
         ->html();
 
     expect($ownerHtml)->toContain('settings-select')
@@ -324,7 +355,7 @@ it('directs the owner to Settings > AI and shows a non-owner message when AI is 
     $this->actingAs($member);
     $memberHtml = Livewire::test(SourceSettings::class)
         ->assertDontSee('GEMINI_API_KEY')
-        ->assertSee('The instance owner has not set up AI yet.')
+        ->assertSee('AI is not available right now.')
         ->assertDontSee('Set up AI in')
         ->html();
 

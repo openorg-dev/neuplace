@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Livewire\Settings;
 
+use App\Enums\AiConnectionStatus;
 use App\Enums\AiProvider;
 use App\Jobs\BackfillSourceClassificationJob;
+use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiSettings;
-use App\Services\Tagging\SourceClassificationDispatcher;
 use App\Traits\DispatchableNotifications;
 use App\Traits\WithAuthorizationChecks;
 use Illuminate\Support\Facades\Auth;
@@ -45,10 +46,9 @@ class SourceSettings extends Component
     #[On('ai-settings-updated')]
     public function refreshAiStatus(): void
     {
-        $this->auto_tagging = SourceClassificationDispatcher::isConfigured()
-            && (bool) (Auth::user()->preferences['auto_tagging'] ?? false);
+        $this->auto_tagging = (bool) (Auth::user()->preferences['auto_tagging'] ?? false);
 
-        unset($this->activeProvider, $this->needsProviderConsent, $this->modalAiProvider);
+        unset($this->activeProvider, $this->aiHealthy, $this->needsProviderConsent, $this->modalAiProvider);
     }
 
     public function updated(string $property): void
@@ -60,7 +60,7 @@ class SourceSettings extends Component
         // Enabling shares source data, so require explicit modal confirmation; disabling needs none.
         if ($property === 'auto_tagging' && $this->auto_tagging) {
             $this->auto_tagging = false;
-            $this->openAutoTaggingModal(app(AiSettings::class));
+            $this->openAutoTaggingModal(app(AiConnectionHealth::class), app(AiSettings::class));
 
             return;
         }
@@ -68,10 +68,11 @@ class SourceSettings extends Component
         $this->persist();
     }
 
-    public function openAutoTaggingModal(AiSettings $aiSettings): void
+    public function openAutoTaggingModal(AiConnectionHealth $health, AiSettings $aiSettings): void
     {
-        if (! SourceClassificationDispatcher::isConfigured()) {
-            $this->auto_tagging = false;
+        if ($health->status() !== AiConnectionStatus::Healthy) {
+            $this->showAutoTaggingModal = false;
+            $this->auto_tagging = (bool) (Auth::user()->preferences['auto_tagging'] ?? false);
 
             return;
         }
@@ -80,11 +81,11 @@ class SourceSettings extends Component
         $this->showAutoTaggingModal = true;
     }
 
-    public function confirmAutoTagging(AiSettings $aiSettings): void
+    public function confirmAutoTagging(AiConnectionHealth $health, AiSettings $aiSettings): void
     {
-        if (! SourceClassificationDispatcher::isConfigured()) {
+        if ($health->status() !== AiConnectionStatus::Healthy) {
             $this->showAutoTaggingModal = false;
-            $this->auto_tagging = false;
+            $this->auto_tagging = (bool) (Auth::user()->preferences['auto_tagging'] ?? false);
 
             return;
         }
@@ -128,12 +129,18 @@ class SourceSettings extends Component
     }
 
     #[Computed]
+    public function aiHealthy(): bool
+    {
+        return app(AiConnectionHealth::class)->status() === AiConnectionStatus::Healthy;
+    }
+
+    #[Computed]
     public function needsProviderConsent(): bool
     {
         $user = Auth::user();
 
         return $user !== null
-            && SourceClassificationDispatcher::isConfigured()
+            && $this->aiHealthy
             && $user->usesAutoTagging()
             && ! $user->acceptsAiProvider($this->activeProvider);
     }
