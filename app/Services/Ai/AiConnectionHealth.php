@@ -67,6 +67,16 @@ class AiConnectionHealth
         return $check->problem;
     }
 
+    /**
+     * Whether a connection that was set up has stopped working. Never having
+     * set one up is a choice, not a problem.
+     */
+    public function needsAttention(): bool
+    {
+        return $this->status() === AiConnectionStatus::Failed
+            || ($this->status() === AiConnectionStatus::NotConfigured && $this->aiSettings->resolve()->undecryptable);
+    }
+
     public function blocksJobs(): bool
     {
         if ($this->status() !== AiConnectionStatus::Failed) {

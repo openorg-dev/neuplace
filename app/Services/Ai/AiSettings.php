@@ -144,13 +144,16 @@ class AiSettings
         return $this->normalize($url);
     }
 
-    public function save(AiProvider $provider, ?string $apiKey, ?string $url, ?string $model): void
+    /**
+     * @param  bool  $activate  False stores the values without changing which provider is in use.
+     */
+    public function save(AiProvider $provider, ?string $apiKey, ?string $url, ?string $model, bool $activate = true): void
     {
         $normalizedKey = $provider->requiresKey() ? $this->normalize($apiKey) : null;
         $normalizedUrl = $provider->requiresUrl() ? $this->normalize($url) : null;
         $normalizedModel = $this->normalize($model);
 
-        DB::transaction(function () use ($provider, $normalizedKey, $normalizedUrl, $normalizedModel): void {
+        DB::transaction(function () use ($provider, $normalizedKey, $normalizedUrl, $normalizedModel, $activate): void {
             $existing = AiSetting::query()
                 ->where('provider', $provider->value)
                 ->first();
@@ -162,7 +165,9 @@ class AiSettings
                     : $existing?->getRawOriginal('api_key');
             }
 
-            DB::table('ai_settings')->update(['is_active' => false]);
+            if ($activate) {
+                DB::table('ai_settings')->update(['is_active' => false]);
+            }
 
             // Replace via query builder so Eloquent never decrypts the old value when comparing attributes.
             AiSetting::query()
@@ -175,10 +180,18 @@ class AiSettings
                 'api_key' => $encryptedKey,
                 'url' => $normalizedUrl,
                 'model' => $normalizedModel,
-                'is_active' => true,
+                'is_active' => $activate || ($existing?->is_active ?? false),
                 'created_at' => $existing?->created_at ?? $now,
                 'updated_at' => $now,
             ]);
+        });
+    }
+
+    public function activate(AiProvider $provider): void
+    {
+        DB::transaction(function () use ($provider): void {
+            DB::table('ai_settings')->update(['is_active' => false]);
+            DB::table('ai_settings')->where('provider', $provider->value)->update(['is_active' => true]);
         });
     }
 

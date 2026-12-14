@@ -1,6 +1,7 @@
 @php
   $settingsNavGroups = require resource_path('views/settings/partials/_nav-groups.php');
   $integrationsNeedAttention = auth()->check() && app(\App\Services\IntegrationHealthService::class)->needsAttention(auth()->user());
+  $aiNeedsAttention = auth()->user()?->can('ce-admin') && app(\App\Services\Ai\AiConnectionHealth::class)->needsAttention();
 @endphp
 
 @foreach ($settingsNavGroups as $group)
@@ -13,7 +14,12 @@
         {{ $item['label'] }}
         @if ($item['id'] === 'integrations' && $integrationsNeedAttention)
           <x-slot:trailing>
-            <span role="img" aria-label="Needs attention" title="Needs attention"><x-phosphor-warning-circle-fill class="size-4 text-orange-400" /></span>
+            <x-ui.settings.attention-mark />
+          </x-slot:trailing>
+        @endif
+        @if ($item['id'] === 'ai')
+          <x-slot:trailing>
+            <x-ui.settings.attention-mark :show="$aiNeedsAttention" event="ai-attention-changed" />
           </x-slot:trailing>
         @endif
         @if ($item['id'] === 'media-screen')

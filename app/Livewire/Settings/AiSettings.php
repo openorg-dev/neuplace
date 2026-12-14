@@ -95,13 +95,22 @@ class AiSettings extends Component
             throw $e;
         }
 
-        $becameActive = $aiSettings->activeProvider() !== $selected;
+        $previous = $aiSettings->activeProvider();
+        $isSwitch = $previous !== $selected;
+
+        // A connection that may be working is only replaced by one that passed its test.
+        $switchAfterTest = $isSwitch && in_array(
+            $health->status(),
+            [AiConnectionStatus::Healthy, AiConnectionStatus::Untested],
+            true,
+        );
 
         $aiSettings->save(
             $selected,
             $trimmedKey !== '' ? $trimmedKey : null,
             $trimmedUrl !== '' ? $trimmedUrl : null,
             $trimmedModel !== '' ? $trimmedModel : null,
+            activate: ! $switchAfterTest,
         );
 
         unset($this->aiState, $this->activeProvider, $this->defaultModel, $this->selectedProvider);
@@ -112,23 +121,32 @@ class AiSettings extends Component
         try {
             $this->checkRateLimit('ai_connection_test', 5, 60);
         } catch (RateLimitException) {
-            $this->flashMessage = 'AI settings saved. Test the connection to finish.';
-            $this->dispatch('ai-settings-updated');
+            $this->flashMessage = $switchAfterTest
+                ? "AI settings saved. {$previous->label()} stays in use for now; save again in a minute to switch."
+                : 'AI settings saved. Test the connection to finish.';
+            $this->announceChange();
 
             return;
         }
 
         $config = $aiSettings->resolve($selected);
         $result = $tester->test($config);
-        $health->record($config, $result['problem'], $becameActive);
+
+        if ($switchAfterTest && $result['ok']) {
+            $aiSettings->activate($selected);
+            unset($this->aiState, $this->activeProvider);
+        }
+
+        $health->record($config, $result['problem'], $isSwitch);
 
         if ($result['ok']) {
             $this->flashMessage = 'AI settings saved. Connection succeeded.';
         } else {
-            $this->errorMessage = 'AI settings saved, but: '.$result['message'];
+            $this->errorMessage = 'AI settings saved, but: '.$result['message']
+                .($switchAfterTest ? " {$previous->label()} stays in use." : '');
         }
 
-        $this->dispatch('ai-settings-updated');
+        $this->announceChange();
     }
 
     public function remove(AiSettingsService $aiSettings): void
@@ -150,7 +168,7 @@ class AiSettings extends Component
             ? 'Saved settings removed. The .env key is now active.'
             : 'Saved settings removed.';
 
-        $this->dispatch('ai-settings-updated');
+        $this->announceChange();
     }
 
     public function testConnection(
@@ -206,7 +224,7 @@ class AiSettings extends Component
             $this->errorMessage = $result['message'];
         }
 
-        $this->dispatch('ai-settings-updated');
+        $this->announceChange();
     }
 
     /**
@@ -246,6 +264,12 @@ class AiSettings extends Component
     public function selectedProvider(): AiProvider
     {
         return AiProvider::tryFrom($this->provider) ?? AiProvider::Gemini;
+    }
+
+    private function announceChange(): void
+    {
+        $this->dispatch('ai-settings-updated');
+        $this->dispatch('ai-attention-changed', needed: app(AiConnectionHealth::class)->needsAttention());
     }
 
     private function validateProvider(): AiProvider
