@@ -86,6 +86,23 @@ it('turns off without asking anything', function () {
     expect($this->user->fresh()->preferences['auto_tagging'])->toBeFalse();
 });
 
+it('says what happens on every step of turning on, off, on and off again', function () {
+    $page = Livewire::test(SourceSettings::class);
+
+    $latest = fn () => UserNotification::where('user_id', $this->user->id)
+        ->where('dedup_key', 'sources.auto_tagging.'.$this->user->id)
+        ->sole();
+
+    foreach ([1, 2] as $round) {
+        $page->set('auto_tagging', true)->call('confirmAutoTagging')->assertDispatched('toast-created');
+        expect($latest()->type)->toBe('sources.auto_tagging.started');
+
+        $page->set('auto_tagging', false)->assertDispatched('toast-created');
+        expect($latest()->type)->toBe('sources.auto_tagging.stopped')
+            ->and($latest()->message)->toContain('Topics are now hidden');
+    }
+});
+
 /*
  * Render the full settings page to catch any Blade/Flux compilation errors.
  */

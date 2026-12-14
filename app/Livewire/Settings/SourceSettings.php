@@ -66,7 +66,18 @@ class SourceSettings extends Component
             return;
         }
 
+        $wasOn = Auth::user()->usesAutoTagging();
+
         $this->persist();
+
+        if ($property === 'auto_tagging' && $wasOn) {
+            // Same key as the "started" message, so the notification list never shows both.
+            $this->notifyUser(
+                type: 'sources.auto_tagging.stopped',
+                message: 'Topics are now hidden, and new sources will not be described for you. Turn this back on to see them again.',
+                dedupKey: 'sources.auto_tagging.'.Auth::id(),
+            );
+        }
     }
 
     public function openAutoTaggingModal(AiConnectionHealth $health, AiSettings $aiSettings): void
