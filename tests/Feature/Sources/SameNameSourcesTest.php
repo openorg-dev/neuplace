@@ -573,6 +573,50 @@ it('recovers and attaches the email when a concurrent sync wins the email source
         ->and(UserSourceSetting::where('user_id', $user->id)->where('source_id', $winningSourceId)->exists())->toBeTrue();
 });
 
+it('keeps the email when another source takes its slug during the insert, also for a very long name', function (string $name) {
+    $user = User::factory()->create();
+    $slug = Str::slug($name);
+    $raceInjected = false;
+
+    Source::creating(function (Source $source) use (&$raceInjected, $name, $slug): void {
+        if ($raceInjected || $source->source_name !== $name) {
+            return;
+        }
+
+        $raceInjected = true;
+        DB::table('sources')->insert([
+            'source_type' => SourceType::Rss->value,
+            'source_name' => 'Slug Winner',
+            'slug' => $slug,
+            'feed_url' => 'https://slug-winner.example/feed.xml',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    });
+
+    $result = runFakeGmailExtraction($user, [[
+        'message_id' => 'gmail:slug-race-1',
+        'labelIds' => ['UNREAD'],
+        'sender_name' => $name,
+        'sender_email' => 'hello@slugrace.example',
+        'sent_at' => now(),
+        'subject' => 'Slug Race',
+    ]]);
+
+    $emailSource = Source::where('source_type', SourceType::Email)->where('source_name', $name)->first();
+
+    expect($raceInjected)->toBeTrue()
+        ->and($result['processed'])->toBe(1)
+        ->and($result['errors'])->toBeEmpty()
+        ->and($emailSource)->not->toBeNull()
+        ->and($emailSource->slug)->not->toBe($slug)
+        ->and(strlen($emailSource->slug))->toBeLessThanOrEqual(255)
+        ->and(ExtractedEmail::where('message_id', 'gmail:slug-race-1')->value('source_id'))->toBe($emailSource->id);
+})->with([
+    'ordinary name' => 'Slug Race',
+    'very long name' => str_repeat('a', 255),
+]);
+
 it('gives unique non-empty slugs when email sender names collide on slug or produce an empty slug', function () {
     $user = User::factory()->create();
 

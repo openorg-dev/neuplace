@@ -73,6 +73,8 @@ class EmailExtractionService
     private function suffixedSlug(string $baseSlug): string
     {
         $suffix = strtolower(Str::random(6));
+        // Leave room for the suffix within the 255-character column.
+        $baseSlug = rtrim(Str::substr($baseSlug, 0, 248), '-');
 
         return $baseSlug !== '' ? "{$baseSlug}-{$suffix}" : $suffix;
     }

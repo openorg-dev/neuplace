@@ -69,6 +69,8 @@ return new class extends Migration
 
                         if ($slug === '' || DB::table('sources')->where('slug', $slug)->exists()) {
                             $suffix = strtolower(Str::random(6));
+                            // Leave room for the suffix within the 255-character column.
+                            $baseSlug = rtrim(Str::substr($baseSlug, 0, 248), '-');
                             $slug = $baseSlug !== '' ? "{$baseSlug}-{$suffix}" : $suffix;
                         }
 
