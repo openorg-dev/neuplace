@@ -152,10 +152,12 @@
         <livewire:settings.aside-settings />
       </section>
 
-      <!-- Section: Media screen -->
-      <section id="media-screen" x-show="active === 'media-screen'" @if ($initialSection !== 'media-screen') style="display: none" @endif>
-        <x-settings.media-screen />
-      </section>
+      @if (config('neuplace.media_screen'))
+        <!-- Section: Media screen -->
+        <section id="media-screen" x-show="active === 'media-screen'" @if ($initialSection !== 'media-screen') style="display: none" @endif>
+          <x-settings.media-screen />
+        </section>
+      @endif
 
       <!-- Section: Keyboard shortcuts -->
       <section id="shortcuts" x-show="active === 'shortcuts'" @if ($initialSection !== 'shortcuts') style="display: none" @endif>

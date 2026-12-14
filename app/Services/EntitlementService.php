@@ -24,7 +24,7 @@ class EntitlementService implements Entitlements
 
     public function canUseMediaScreen(User $user): bool
     {
-        return true;
+        return (bool) config('neuplace.media_screen');
     }
 
     public function retentionLimit(User $user, ?int $userSetting, int $maxFreeDays = 7): int
