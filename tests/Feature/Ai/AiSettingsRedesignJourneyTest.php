@@ -253,7 +253,8 @@ it('journey 3: keeps the current provider in use and its jobs running when switc
     // Try to use Ollama while it is down: reason shows, Gemini stays in use
     $page = Livewire::test(AiSettingsComponent::class)
         ->call('useProvider', 'ollama')
-        ->assertHasErrors(['connection'])
+        ->assertHasNoErrors()
+        ->assertSet('results.ollama.ok', false)
         ->assertSee('Could not reach Ollama. Google Gemini stays in use.');
 
     expect($aiSettings->activeProvider())->toBe(AiProvider::Gemini)
@@ -801,7 +802,8 @@ it('journey 11: enforces the shared 5-per-minute limit across connect, edit, and
 
     $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b', activate: false);
     $page->call('useProvider', 'ollama')
-        ->assertHasErrors(['connection']);
+        ->assertHasNoErrors()
+        ->assertSet('results.ollama.ok', false);
     expect($aiSettings->activeProvider())->toBe(AiProvider::Gemini);
 
     Http::assertSentCount(5);

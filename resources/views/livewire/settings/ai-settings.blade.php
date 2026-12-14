@@ -52,7 +52,10 @@
             <div wire:loading wire:target="testConnection('{{ $value }}')">
               <flux:text variant="subtle" class="mt-2">Testing...</flux:text>
             </div>
-            <div wire:loading.remove wire:target="testConnection('{{ $value }}')">
+            <div wire:loading wire:target="useProvider('{{ $value }}')">
+              <flux:text variant="subtle" class="mt-2">Switching...</flux:text>
+            </div>
+            <div wire:loading.remove wire:target="testConnection('{{ $value }}'), useProvider('{{ $value }}')">
               @if ($state['undecryptable'])
                 <flux:text color="red" class="mt-2">The saved key can't be read. Enter it again.</flux:text>
               @elseif ($result !== null)
@@ -79,7 +82,12 @@
                 </flux:modal.trigger>
               @elseif (! $state['active'] || ! $hasUsableActive)
                 <flux:modal.trigger name="ai-use-{{ $value }}">
-                  <flux:button size="sm" variant="filled">Use</flux:button>
+                  <flux:button
+                    size="sm"
+                    variant="filled"
+                    wire:loading.attr="disabled"
+                    wire:target="useProvider('{{ $value }}')"
+                  >Use</flux:button>
                 </flux:modal.trigger>
               @elseif ($status === \App\Enums\AiConnectionStatus::Failed)
                 <div class="hidden md:block">
@@ -350,11 +358,7 @@
 
       @if (! $state['active'] || ! $hasUsableActive)
         <flux:modal name="ai-use-{{ $value }}" class="w-[calc(100vw-2rem)] max-w-md" wire:key="ai-use-modal-{{ $value }}">
-          <div
-            class="space-y-6"
-            x-data
-            x-on:close.window.capture="if ($event.target?.dataset?.modal === 'ai-use-{{ $value }}') $wire.resetModalErrors()"
-          >
+          <div class="space-y-6">
             <div>
               <flux:heading size="lg">Use {{ $label }}?</flux:heading>
               <flux:subheading>
@@ -366,27 +370,18 @@
               </flux:subheading>
             </div>
 
-            <div class="space-y-4">
-              <flux:error name="connection" />
+            <div class="flex justify-end gap-2">
+              <flux:modal.close>
+                <flux:button size="sm" variant="ghost" type="button">
+                  Cancel
+                </flux:button>
+              </flux:modal.close>
 
-              <div class="flex justify-end gap-2">
-                <flux:modal.close>
-                  <flux:button size="sm" variant="ghost" type="button" x-on:click="$wire.resetModalErrors()">
-                    Cancel
-                  </flux:button>
-                </flux:modal.close>
-
-                <flux:button
-                  size="sm"
-                  variant="primary"
-                  type="button"
-                  wire:click="useProvider('{{ $value }}')"
-                  wire:loading.attr="disabled"
-                  wire:target="useProvider('{{ $value }}')"
-                >
+              <flux:modal.close>
+                <flux:button size="sm" variant="primary" type="button" wire:click="useProvider('{{ $value }}')">
                   Use {{ $label }}
                 </flux:button>
-              </div>
+              </flux:modal.close>
             </div>
           </div>
         </flux:modal>

@@ -88,7 +88,8 @@ it('keeps the working provider until the new one passes its test, in both direct
     // Going back to Gemini when its key stopped working leaves Ollama in use.
     $this->geminiWorks = false;
     $page->call('useProvider', 'gemini')
-        ->assertHasErrors(['connection'])
+        ->assertHasNoErrors()
+        ->assertSet('results.gemini.ok', false)
         ->assertSee('Ollama stays in use.');
     expect(($this->active)())->toBe(AiProvider::Ollama);
 
@@ -111,7 +112,8 @@ it('queues waiting sources only once the switch has really happened', function (
     $this->ollamaWorks = false;
     $page = Livewire::test(AiSettingsComponent::class)
         ->call('useProvider', 'ollama')
-        ->assertHasErrors(['connection']);
+        ->assertHasNoErrors()
+        ->assertSet('results.ollama.ok', false);
     Queue::assertNotPushed(BackfillSourceClassificationJob::class);
 
     $this->ollamaWorks = true;
@@ -145,7 +147,8 @@ it('does not switch untested when the test limit is reached', function () {
     }
 
     $page->call('useProvider', 'ollama')
-        ->assertHasErrors(['connection']);
+        ->assertHasNoErrors()
+        ->assertSet('results.ollama.ok', false);
     expect(($this->active)())->toBe(AiProvider::Gemini);
 
     $this->travel(2)->minutes();

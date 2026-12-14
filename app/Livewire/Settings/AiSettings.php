@@ -171,6 +171,10 @@ class AiSettings extends Component
         $this->dispatch('modal-close', name: 'ai-edit-'.$selected->value);
     }
 
+    /**
+     * The window closes as soon as the owner confirms, because a local model can
+     * take a while to answer. The outcome is therefore shown in the row.
+     */
     public function useProvider(string $provider): void
     {
         $this->authorizeCeAdmin();
@@ -181,12 +185,12 @@ class AiSettings extends Component
         $state = $aiSettings->state($selected);
 
         if (! $state['configured']) {
-            $this->addError(
-                'connection',
-                $state['undecryptable']
+            $this->results[$selected->value] = [
+                'ok' => false,
+                'message' => $state['undecryptable']
                     ? "The saved key can't be read. Enter it again."
                     : 'Connect this provider first.',
-            );
+            ];
 
             return;
         }
@@ -200,7 +204,10 @@ class AiSettings extends Component
         try {
             $this->checkRateLimit('ai_connection_test', 5, 60);
         } catch (RateLimitException) {
-            $this->addError('connection', 'Too many tests. Try again in a minute.'.$suffix);
+            $this->results[$selected->value] = [
+                'ok' => false,
+                'message' => 'Too many tests. Try again in a minute.'.$suffix,
+            ];
 
             return;
         }
@@ -212,7 +219,10 @@ class AiSettings extends Component
         if (! $result['ok']) {
             $health->record($config, $result['problem']);
             $this->announceChange();
-            $this->addError('connection', $result['message'].$suffix);
+            $this->results[$selected->value] = [
+                'ok' => false,
+                'message' => $result['message'].$suffix,
+            ];
 
             return;
         }
@@ -223,7 +233,6 @@ class AiSettings extends Component
 
         unset($this->results[$selected->value]);
         $this->announceChange();
-        $this->dispatch('modal-close', name: 'ai-use-'.$selected->value);
     }
 
     public function testConnection(string $provider): void
