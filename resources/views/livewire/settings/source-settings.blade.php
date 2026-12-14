@@ -111,8 +111,6 @@
           @endif
         </div>
 
-        <flux:error name="describeAgainProvider" />
-
         <div class="flex justify-end gap-2">
           <flux:button wire:click="cancelDescribeAgain" variant="ghost">Cancel</flux:button>
           <flux:button wire:click="confirmDescribeAgain" variant="primary">Describe again</flux:button>

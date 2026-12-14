@@ -217,7 +217,9 @@
                     <flux:link href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get an API key</flux:link>
                   </flux:description>
                 @endif
-                <flux:error name="apiKey" />
+                @if ($errorsFor === $value)
+                  <flux:error name="apiKey" />
+                @endif
               </flux:field>
             @endif
 
@@ -234,7 +236,9 @@
                   x-bind:disabled="busy"
                   placeholder="http://host.docker.internal:11434"
                 />
-                <flux:error name="url" />
+                @if ($errorsFor === $value)
+                  <flux:error name="url" />
+                @endif
               </flux:field>
             @endif
 
@@ -285,12 +289,16 @@
               <flux:description>
                 {{ $provider === \App\Enums\AiProvider::Gemini ? 'Leave empty for the default.' : 'The first connection can take up to a minute while the model loads.' }}
               </flux:description>
-              <flux:error name="model" />
+              @if ($errorsFor === $value)
+                <flux:error name="model" />
+              @endif
             </flux:field>
           </div>
 
           <div class="space-y-4">
-            <flux:error name="connection" />
+            @if ($errorsFor === $value)
+              <flux:error name="connection" />
+            @endif
 
             <div class="flex justify-end gap-2">
               <flux:modal.close>
@@ -351,7 +359,9 @@
                   x-bind:disabled="busy"
                   :placeholder="$keyPlaceholder"
                 />
-                <flux:error name="apiKey" />
+                @if ($errorsFor === $value)
+                  <flux:error name="apiKey" />
+                @endif
               </flux:field>
             @endif
 
@@ -368,7 +378,9 @@
                   x-bind:disabled="busy"
                   placeholder="http://host.docker.internal:11434"
                 />
-                <flux:error name="url" />
+                @if ($errorsFor === $value)
+                  <flux:error name="url" />
+                @endif
               </flux:field>
             @endif
 
@@ -422,12 +434,16 @@
               <flux:description>
                 {{ $provider === \App\Enums\AiProvider::Gemini ? 'Leave empty for the default.' : 'The first connection can take up to a minute while the model loads.' }}
               </flux:description>
-              <flux:error name="model" />
+              @if ($errorsFor === $value)
+                <flux:error name="model" />
+              @endif
             </flux:field>
           </div>
 
           <div class="space-y-4">
-            <flux:error name="connection" />
+            @if ($errorsFor === $value)
+              <flux:error name="connection" />
+            @endif
 
             <div class="flex justify-end gap-2">
               <flux:modal.close>

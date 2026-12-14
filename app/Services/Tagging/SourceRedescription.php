@@ -124,9 +124,12 @@ final class SourceRedescription
             ];
         }
 
+        $total = $totalJobs - 1;
+
+        // The loader itself is still pending while it adds jobs.
         return [
-            'total' => max(0, $totalJobs - 1),
-            'left' => max(0, $pendingJobs - $failedJobs),
+            'total' => $total,
+            'left' => min($total, $pendingJobs - $failedJobs),
         ];
     }
 

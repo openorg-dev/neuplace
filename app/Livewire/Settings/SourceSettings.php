@@ -173,8 +173,6 @@ class SourceSettings extends Component
     {
         abort_unless(Gate::allows('ce-admin'), 403);
 
-        $this->resetErrorBag('describeAgainProvider');
-
         $user = Auth::user();
 
         if (! $user || ! $redescription->canStart($user)) {
@@ -191,8 +189,6 @@ class SourceSettings extends Component
     {
         abort_unless(Gate::allows('ce-admin'), 403);
 
-        $this->resetErrorBag('describeAgainProvider');
-
         $user = Auth::user();
 
         if (! $user || $health->status() !== AiConnectionStatus::Healthy) {
@@ -201,19 +197,17 @@ class SourceSettings extends Component
             return;
         }
 
-        $active = $aiSettings->activeProvider();
-
-        // If the owner switched providers while the modal was open, say so and ask again.
-        if ($this->modalProvider !== $active->value) {
-            $this->modalProvider = $active->value;
-            $this->showDescribeAgainModal = true;
-            $this->addError('describeAgainProvider', 'Your AI provider is now '.$active->label().'. Confirm again to start.');
-
-            return;
-        }
+        $sameProvider = $this->modalProvider === $aiSettings->activeProvider()->value;
 
         $this->showDescribeAgainModal = false;
         $this->modalProvider = null;
+
+        // A provider switched to while the modal was open must be accepted first; the page now asks for that.
+        if (! $sameProvider) {
+            $this->refreshAiStatus();
+
+            return;
+        }
 
         $redescription->start($user);
         unset($this->redescriptionProgress);
@@ -223,7 +217,6 @@ class SourceSettings extends Component
     {
         $this->showDescribeAgainModal = false;
         $this->modalProvider = null;
-        $this->resetErrorBag('describeAgainProvider');
     }
 
     /**

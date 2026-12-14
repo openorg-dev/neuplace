@@ -693,7 +693,7 @@ it('does not start when AI is untested, unhealthy, or not accepted by the admin'
     expect(DB::table('job_batches')->where('name', 'describe-sources-again')->count())->toBe(0);
 });
 
-it('asks again and queues nothing when the active provider changes while the confirm window is open', function () {
+it('starts nothing and asks to accept the new provider when the active provider changes while the confirm window is open', function () {
     setupHealthyGemini();
 
     $admin = User::factory()->create([
@@ -718,11 +718,29 @@ it('asks again and queues nothing when the active provider changes while the con
 
     $component
         ->call('confirmDescribeAgain')
-        ->assertSet('showDescribeAgainModal', true)
-        ->assertSee('Ollama');
+        ->assertSet('showDescribeAgainModal', false)
+        ->assertSee('Your AI provider is now Ollama')
+        ->assertDontSee('openDescribeAgainModal', false);
 
-    expect(app(SourceRedescription::class)->progress())->toBeNull()
-        ->and(DB::table('job_batches')->where('name', 'describe-sources-again')->count())->toBe(0);
+    expect(DB::table('job_batches')->where('name', 'describe-sources-again')->count())->toBe(0);
+
+    // Accepting it brings the button back, and the run can start
+    $component
+        ->call('openAutoTaggingModal')
+        ->call('confirmAutoTagging')
+        ->assertSee('1 source described')
+        ->call('openDescribeAgainModal')
+        ->call('confirmDescribeAgain');
+
+    expect(app(SourceRedescription::class)->progress())->toBe(['total' => 1, 'left' => 1]);
+});
+
+it('never counts more sources left than the total while the run is still being filled', function () {
+    setupHealthyOllama();
+    $row = ['id' => 'filling', 'name' => SourceRedescription::BATCH_NAME, 'total_jobs' => 201, 'pending_jobs' => 201, 'failed_jobs' => 0, 'failed_job_ids' => '[]', 'created_at' => now()->getTimestamp()];
+    DB::table('job_batches')->insert($row);
+
+    expect(app(SourceRedescription::class)->progress())->toBe(['total' => 200, 'left' => 200]);
 });
 
 it('shows the charge note for Gemini and omits it for Ollama in both the confirm and consent windows', function () {

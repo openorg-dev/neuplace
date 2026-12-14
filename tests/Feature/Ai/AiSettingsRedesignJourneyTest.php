@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -882,4 +883,21 @@ it('journey 12: enforces 403 for non-owners on every action and keeps typed and 
         ->assertDontSee($savedKey);
     expect(json_encode($page->snapshot))->not->toContain($failedEditKey)
         ->and(json_encode($page->snapshot))->not->toContain($savedKey);
+});
+
+it('keeps a failed connection\'s errors out of the other provider\'s window', function () {
+    $owner = User::factory()->create(['email' => 'owner@example.com']);
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    $windowOf = fn (string $html, string $provider): string => collect(explode('aiConnectionForm({', $html))
+        ->first(fn (string $part) => str_contains(Str::before($part, '})'), "provider: '{$provider}'"));
+
+    $page = Livewire::test(AiSettingsComponent::class)
+        ->call('connect', 'ollama', null, 'http://ollama.local:11434', '')
+        ->assertHasErrors(['model']);
+    $message = e($page->errors()->first('model'));
+
+    expect($windowOf($page->html(), 'ollama'))->toContain($message)
+        ->and(Str::before($windowOf($page->html(), 'gemini'), '</form>'))->not->toContain($message);
 });

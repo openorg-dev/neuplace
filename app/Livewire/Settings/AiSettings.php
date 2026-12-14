@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
 
@@ -33,6 +34,10 @@ class AiSettings extends Component
      */
     public array $results = [];
 
+    /** Provider the current form errors belong to; every provider's window shares one error bag. */
+    #[Locked]
+    public ?string $errorsFor = null;
+
     public function mount(): void
     {
         $this->authorizeCeAdmin();
@@ -46,6 +51,7 @@ class AiSettings extends Component
     ): void {
         $this->authorizeCeAdmin();
         $this->resetValidation();
+        $this->errorsFor = $provider;
 
         $selected = $this->validateProvider($provider);
         $aiSettings = app(AiSettingsService::class);
@@ -122,6 +128,7 @@ class AiSettings extends Component
     ): void {
         $this->authorizeCeAdmin();
         $this->resetValidation();
+        $this->errorsFor = $provider;
 
         $selected = $this->validateProvider($provider);
         $aiSettings = app(AiSettingsService::class);
@@ -250,6 +257,7 @@ class AiSettings extends Component
     {
         $this->authorizeCeAdmin();
         $this->resetValidation();
+        $this->errorsFor = $provider;
 
         $selected = $this->validateProvider($provider);
         $aiSettings = app(AiSettingsService::class);
