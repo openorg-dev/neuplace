@@ -59,10 +59,6 @@
       </section>
     </div>
 
-    <section class="hidden">
-      <x-ui.section-header title="Spotlight"  />
-      <livewire:sources.source-spotlight />
-    </section>
   </x-ui.page.sections>
 
 
