@@ -34,12 +34,12 @@
             @if ($this->hasWatchedSources)
             <flux:button variant="ghost" size="sm" square title="Watchlist" aria-label="Watchlist"
               @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'watchlist', title: 'Watchlist', url: '{{ route('watchlist.viewer') }}' })">
-              <x-phosphor-eye class="size-5" />
+              <x-phosphor-eye-fill class="size-5" />
             </flux:button>
             @endif
             <flux:button variant="ghost" size="sm" square title="Saved" aria-label="Saved"
               @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'saved', title: 'Saved', icon: 'bookmark-simple', url: '{{ route('saved.viewer') }}' })">
-              <x-phosphor-bookmark-simple class="size-5" />
+              <x-phosphor-bookmark-simple-fill class="size-5" />
             </flux:button>
           </div>
         </x-slot:actions>
