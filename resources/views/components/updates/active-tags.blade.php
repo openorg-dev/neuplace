@@ -6,7 +6,7 @@
     // Heading; false leaves it out where the page already has a title.
     'title' => 'Active this week',
     // Most tags to show.
-    'limit' => 6,
+    'limit' => 5,
     // How many tags the user has in all; "More" appears when some are not shown.
     'total' => 0,
 ])
@@ -24,7 +24,7 @@
   @endif
 
   @if ($variant === 'cards')
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div class="flex flex-col gap-2">
       @foreach ($visibleTags as $tag)
         <button type="button"
           class="w-full text-left cursor-pointer"

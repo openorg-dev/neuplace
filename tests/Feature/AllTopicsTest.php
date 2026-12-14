@@ -56,7 +56,7 @@ it('lists every followed topic by name, with or without updates this week', func
 });
 
 it('shows More only while some topics are not on the Sources page', function () {
-    $topics = ['sports', 'design', 'gaming', 'travel', 'automotive', 'business'];
+    $topics = ['sports', 'design', 'gaming', 'travel', 'automotive'];
     foreach ($topics as $topic) {
         ($this->follow)($topic, daysAgo: 1);
     }
@@ -66,7 +66,7 @@ it('shows More only while some topics are not on the Sources page', function () 
     ($this->follow)('marketing');
 
     Livewire::test(SourcesIndex::class)->assertSee('viewer\/topics', escape: false);
-    Livewire::test(TopicsIndex::class)->assertViewHas('tags', fn (array $tags) => count($tags) === 7)->assertSee('Marketing');
+    Livewire::test(TopicsIndex::class)->assertViewHas('tags', fn (array $tags) => count($tags) === 6)->assertSee('Marketing');
 });
 
 it('keeps the topics reachable in a week without updates', function () {
