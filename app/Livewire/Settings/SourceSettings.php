@@ -226,6 +226,19 @@ class SourceSettings extends Component
         $this->resetErrorBag('describeAgainProvider');
     }
 
+    /**
+     * Polled only while a run is active, so the first call without one means it just ended.
+     */
+    public function checkRedescription(): void
+    {
+        unset($this->redescriptionProgress);
+
+        if ($this->isCeAdmin && $this->redescriptionProgress === null) {
+            // Topics changed in the background; refresh Top topics in the aside.
+            $this->dispatch('aside-preferences-updated');
+        }
+    }
+
     #[Computed]
     public function isCeAdmin(): bool
     {

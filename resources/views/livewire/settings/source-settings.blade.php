@@ -37,7 +37,7 @@
       </div>
     @endif
     @if ($this->isCeAdmin && $this->redescriptionProgress !== null)
-      <div class="px-4 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400" wire:poll.5s>
+      <div class="px-4 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400" wire:poll.5s="checkRedescription">
         <span>Describing again: {{ $this->redescriptionProgress['left'] }} of {{ $this->redescriptionProgress['total'] }} left</span>
       </div>
     @elseif ($this->isCeAdmin && $this->auto_tagging && $this->aiHealthy && ! $this->needsProviderConsent && $this->describedCount > 0)

@@ -301,11 +301,24 @@ it('prevents a second run while one is active via UI or start(), and allows star
         'http://ollama.local:11434/*' => Http::response(describeAgainOllamaResponse('finance_investing', 'publication'), 200),
     ]);
 
+    // While the run is active, a poll leaves the aside alone
+    $component
+        ->call('checkRedescription')
+        ->assertNotDispatched('aside-preferences-updated')
+        ->assertSee('Describing again: 2 of 2 left');
+
     drainLowQueue();
 
     Http::assertSentCount(2);
     expect($service->progress())->toBeNull()
         ->and($service->canStart($admin))->toBeTrue();
+
+    // The poll after the run ends refreshes Top topics and brings the button back, which also stops polling
+    $component
+        ->call('checkRedescription')
+        ->assertDispatched('aside-preferences-updated')
+        ->assertDontSee('checkRedescription', false)
+        ->assertSee('2 sources described');
 
     // After finishing, a new run can start
     expect($service->start($admin))->toBeTrue()
