@@ -571,6 +571,7 @@ it('journey 8: handles env-only Gemini from untested to tested, override, remove
     $page = Livewire::test(AiSettingsComponent::class)
         ->assertOk()
         ->assertSee('In use')
+        ->assertSee('Uses the API key in your .env file.')
         ->assertSee('Not tested yet.')
         ->assertDontSee('Remove saved key')
         ->assertDontSee('fake-journey8-env-1234');
@@ -590,6 +591,7 @@ it('journey 8: handles env-only Gemini from untested to tested, override, remove
     // Override with a saved key via Edit -> shows Remove saved key
     $page->call('updateConnection', 'gemini', 'fake-journey8-saved-5678', null, 'gemini-2.5-flash')
         ->assertHasNoErrors()
+        ->assertDontSee('in your .env file')
         ->assertSee('Remove saved key')
         ->assertDontSee('fake-journey8-saved-5678');
 
@@ -600,6 +602,7 @@ it('journey 8: handles env-only Gemini from untested to tested, override, remove
     // Remove saved key -> back to .env with default model
     $page->call('disconnect', 'gemini')
         ->assertHasNoErrors()
+        ->assertSee('Uses the API key in your .env file.')
         ->assertDontSee('Remove saved key');
 
     expect($aiSettings->resolve()->origin)->toBe('env')

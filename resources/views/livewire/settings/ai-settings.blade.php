@@ -45,6 +45,9 @@
             <flux:text variant="subtle">{{ $setupDescription }}</flux:text>
           @else
             <flux:text variant="subtle">{{ $state['model'] }}</flux:text>
+            @if ($state['origin'] === 'env')
+              <flux:text variant="subtle" class="mt-2">Uses the API key in your .env file.</flux:text>
+            @endif
 
             <div wire:loading wire:target="testConnection('{{ $value }}')">
               <flux:text variant="subtle" class="mt-2">Testing...</flux:text>
