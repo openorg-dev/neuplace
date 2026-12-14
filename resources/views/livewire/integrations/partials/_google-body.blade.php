@@ -111,7 +111,8 @@
         <flux:text size="sm" variant="subtle" class="mt-3 px-4 md:px-5">
           {{ $youtubeCleanupNote }}
           @if ($youtubePaused)
-            <flux:link href="#" role="button" x-data x-on:click.prevent="$dispatch('modal-show', { name: 'youtube-remove-channels' })">{{ __('Remove all channels') }}</flux:link>
+            {{-- Inline flux:text does not set data-color itself; the link needs it to take the colour. --}}
+            <flux:text inline size="sm" color="red" data-color="red"><flux:link href="#" role="button" x-data x-on:click.prevent="$dispatch('modal-show', { name: 'youtube-remove-channels' })">{{ __('Remove all channels') }}</flux:link></flux:text>
           @endif
         </flux:text>
       @endif
