@@ -44,7 +44,7 @@
                 @else
                   <x-topics.avatar :topic="$tag['key']" size="md" />
                 @endif
-                <flux:heading size="sm" class="truncate">{{ $tag['label'] }}</flux:heading>
+                <flux:heading size="md" class="truncate !leading-tight !text-base md:!text-lg">{{ $tag['label'] }}</flux:heading>
               </div>
 
               <div class="flex items-center gap-4 shrink-0">
