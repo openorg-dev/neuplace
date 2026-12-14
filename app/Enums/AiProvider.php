@@ -30,7 +30,7 @@ enum AiProvider: string
     public function defaultModel(): ?string
     {
         return match ($this) {
-            self::Gemini => (string) (config('tagging.model') ?: 'gemini-4-hydrogen'),
+            self::Gemini => (string) (config('tagging.model') ?: 'gemini-3.5-flash-lite'),
             self::Ollama => null,
         };
     }
