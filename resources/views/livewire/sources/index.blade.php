@@ -25,8 +25,10 @@
 
   <x-ui.page.sections>
     <div class="flex flex-col space-y-12">
-      @if (count($this->activeTags) >= 2)
-        <x-updates.active-tags :tags="$this->activeTags" variant="cards" wire:key="sources-active-tags" />
+      {{-- In a quiet week the strip is empty, but the topics must stay reachable. --}}
+      @if (count($this->activeTags) >= 2 || $this->tagCount > 0)
+        <x-updates.active-tags :tags="$this->activeTags" :total="$this->tagCount"
+          :title="count($this->activeTags) > 0 ? 'Active this week' : 'Topics'" variant="cards" wire:key="sources-active-tags" />
       @endif
 
       <section>

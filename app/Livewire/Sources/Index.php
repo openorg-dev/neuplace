@@ -65,6 +65,12 @@ class Index extends Component
         return app(UpdateService::class)->activeTagsForUser(auth()->user());
     }
 
+    #[Computed]
+    public function tagCount(): int
+    {
+        return app(UpdateService::class)->countTagsForUser(auth()->user());
+    }
+
     public function mount(): void
     {
         $this->showDisabledSources = filter_var(Cookie::get('showDisabledSources', 'true'), FILTER_VALIDATE_BOOLEAN);

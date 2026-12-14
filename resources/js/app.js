@@ -943,12 +943,12 @@ document.addEventListener("alpine:init", () => {
                             : `/sources/${currentItem.sourceSlug}/view/${currentItem.publicId}`;
                         break;
 
-                    // Without a topic key, fall back to /updates (there is no /topics index route).
+                    // Without a topic key this is the list of all topics.
                     // topicView 'sources' lists sources under the topic rather than /sources/{x}.
                     case "topics":
                         newPath = currentItem.topic
                             ? `/topics/${currentItem.topic}${currentItem.topicView === 'sources' ? '/sources' : ''}`
-                            : "/updates";
+                            : "/topics";
                         break;
 
                     default:

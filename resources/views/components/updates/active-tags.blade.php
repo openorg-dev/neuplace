@@ -3,17 +3,25 @@
     'tags' => [],
     // Variant: pills (default) | cards
     'variant' => 'pills',
+    // Heading; false leaves it out where the page already has a title.
+    'title' => 'Active this week',
+    // Most tags to show.
+    'limit' => 6,
+    // How many tags the user has in all; "More" appears when some are not shown.
+    'total' => 0,
 ])
 
 @php
   $vocabulary = app(\App\Services\Tagging\TaggingVocabulary::class);
-  $visibleTags = array_slice($tags, 0, 6);
+  $visibleTags = array_slice($tags, 0, $limit);
 @endphp
 
 {{-- Topics with the most active sources this week; clicking opens the same topic layer as source row tags. --}}
 <section {{ $attributes->merge(['class' => 'flex flex-col']) }}>
 
-  <x-ui.section-header title="Active this week" />
+  @if ($title)
+    <x-ui.section-header :title="$title" />
+  @endif
 
   @if ($variant === 'cards')
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -74,6 +82,22 @@
           @endif
         </button>
       @endforeach
+    </div>
+  @endif
+
+  @if ($total > count($visibleTags))
+    <div class="flex justify-center mt-4">
+      <flux:button
+        variant="filled"
+        x-on:click="$store.stackViewer.push({
+          type: 'list',
+          context: 'topics',
+          title: 'Topics',
+          url: {{ Js::from(route('viewer.topics.index')) }}
+        })"
+      >
+        More
+      </flux:button>
     </div>
   @endif
 

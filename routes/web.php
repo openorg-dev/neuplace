@@ -252,6 +252,36 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
         return view('updates.index', ['mode' => 'updates']);
     })->middleware('auto-tagging')->name('topics.show');
 
+    // All topics of the followed sources, opened from "More" under "Active this week".
+    Route::get('/topics', function () {
+        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', [
+            // Same base as /sources, so closing Topics returns to Sources and then to Updates.
+            [
+                'type' => 'list',
+                'title' => 'Updates',
+                'context' => 'updates',
+                'url' => route('updates.viewer'),
+                'uniqueKey' => 'layer-root-updates-'.bin2hex(random_bytes(4)),
+            ],
+            [
+                'type' => 'list',
+                'title' => 'Sources',
+                'context' => 'sources',
+                'url' => route('viewer.sources.index'),
+                'uniqueKey' => 'layer-modal-sources-'.bin2hex(random_bytes(4)),
+            ],
+            [
+                'type' => 'list',
+                'title' => 'Topics',
+                'context' => 'topics',
+                'url' => route('viewer.topics.index'),
+                'uniqueKey' => 'layer-modal-topics-'.bin2hex(random_bytes(4)),
+            ],
+        ]);
+
+        return view('updates.index', ['mode' => 'updates']);
+    })->middleware('auto-tagging')->name('topics.index');
+
     // Topic sources list stacked above the topic layer so closing it returns to the topic.
     Route::get('/topics/{topic}/sources', function (string $topic) use ($topicDeepLinkStack) {
         $stack = $topicDeepLinkStack($topic);
@@ -276,6 +306,9 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
         Route::get('/{source:slug}/latest', [SourceController::class, 'latestFragment'])->name('latest');
         Route::get('/{source:slug}', \App\Livewire\Sources\Show::class)->name('show')->defaults('layout', 'viewer');
     });
+
+    Route::get('/viewer/topics', \App\Livewire\Topics\Index::class)
+        ->middleware('auto-tagging')->name('viewer.topics.index')->defaults('layout', 'viewer');
 
     // List opened from "N sources this week" in the topic header.
     Route::get('/viewer/topics/{topic}/sources', \App\Livewire\Topics\TopicSources::class)

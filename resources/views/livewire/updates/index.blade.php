@@ -30,6 +30,13 @@
             </button>
             @endif
             <flux:separator vertical class="my-1.5 mr-1" />
+            {{-- The home Watchlist can be hidden while empty, so its page needs a way in of its own. --}}
+            @if ($this->hasWatchedSources)
+            <flux:button variant="ghost" size="sm" square title="Watchlist" aria-label="Watchlist"
+              @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'watchlist', title: 'Watchlist', url: '{{ route('watchlist.viewer') }}' })">
+              <x-phosphor-eye class="size-5" />
+            </flux:button>
+            @endif
             <flux:button variant="ghost" size="sm" square title="Saved" aria-label="Saved"
               @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'saved', title: 'Saved', icon: 'bookmark-simple', url: '{{ route('saved.viewer') }}' })">
               <x-phosphor-bookmark-simple class="size-5" />
