@@ -83,6 +83,7 @@ class AiErrorMapper
 
             return match ($status) {
                 401, 403 => AiConnectionProblem::KeyRejected,
+                402 => AiConnectionProblem::OutOfCredit,
                 404 => AiConnectionProblem::ModelNotFound,
                 429 => AiConnectionProblem::RateLimited,
                 default => AiConnectionProblem::ProviderError,

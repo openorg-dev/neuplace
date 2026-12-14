@@ -8,6 +8,7 @@ enum AiConnectionProblem: string
 {
     case KeyRejected = 'key_rejected';
     case ModelNotFound = 'model_not_found';
+    case OutOfCredit = 'out_of_credit';
     case RequestRejected = 'request_rejected';
     case Unreachable = 'unreachable';
     case TimedOut = 'timed_out';
@@ -25,6 +26,7 @@ enum AiConnectionProblem: string
         return match ($this) {
             self::KeyRejected => 'API key was rejected.',
             self::ModelNotFound => 'Model was not found.',
+            self::OutOfCredit => "Your {$label} credit has run out. Add credit, then test again.",
             self::RequestRejected => 'The provider rejected the request.',
             self::Unreachable => "Could not reach {$label}.",
             self::TimedOut => $provider === AiProvider::Ollama
@@ -42,7 +44,7 @@ enum AiConnectionProblem: string
     public function isRejection(): bool
     {
         return match ($this) {
-            self::KeyRejected, self::ModelNotFound => true,
+            self::KeyRejected, self::ModelNotFound, self::OutOfCredit => true,
             default => false,
         };
     }
@@ -58,7 +60,7 @@ enum AiConnectionProblem: string
     public function isConnectionWide(): bool
     {
         return match ($this) {
-            self::KeyRejected, self::ModelNotFound, self::Unreachable, self::WrongAddress => true,
+            self::KeyRejected, self::ModelNotFound, self::OutOfCredit, self::Unreachable, self::WrongAddress => true,
             default => false,
         };
     }

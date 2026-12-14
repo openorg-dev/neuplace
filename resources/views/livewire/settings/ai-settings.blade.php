@@ -136,7 +136,8 @@
     </form>
   </x-ui.settings.card>
 
-  @if ($errorMessage)
+  {{-- The Provider row already gives the reason when the connection in use failed. --}}
+  @if ($errorMessage && $errorMessage !== $connectionProblem?->message($selected))
     <x-ui.settings.card type="danger">
       <x-ui.settings.row title="AI settings error" :description="$errorMessage" type="danger" />
     </x-ui.settings.card>

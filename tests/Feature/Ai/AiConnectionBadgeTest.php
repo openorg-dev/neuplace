@@ -72,3 +72,39 @@ it('shows the state of the connection in use at every step', function () {
 
     $page->call('remove')->assertSee('Not connected');
 });
+
+it('says once that the credit has run out, stops the jobs, and recovers after a new test', function () {
+    Http::preventStrayRequests();
+    config([
+        'prism.providers.gemini.api_key' => 'fake-env-key-4444',
+        'services.source_classifier' => 'gemini',
+    ]);
+
+    $hasCredit = false;
+    Http::fake(['https://generativelanguage.googleapis.com/*' => function () use (&$hasCredit) {
+        return $hasCredit
+            ? Http::response([
+                'candidates' => [[
+                    'content' => ['parts' => [['text' => '{"topic":"design","purpose":"publication"}']]],
+                    'finishReason' => 'STOP',
+                ]],
+                'modelVersion' => 'gemini-test',
+                'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 5],
+            ])
+            : Http::response(['error' => ['code' => 402, 'message' => 'credits are depleted', 'status' => 'RESOURCE_EXHAUSTED']], 402);
+    }]);
+
+    $owner = User::factory()->create();
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    $page = Livewire::test(AiSettingsComponent::class)->call('testConnection')->assertSee('Connection failed');
+
+    expect(substr_count(strip_tags($page->html()), 'credit has run out'))->toBe(1)
+        ->and(app(AiConnectionHealth::class)->blocksJobs())->toBeTrue();
+
+    $hasCredit = true;
+    $page->call('testConnection')->assertSee('Connected')->assertDontSee('credit has run out');
+
+    expect(app(AiConnectionHealth::class)->blocksJobs())->toBeFalse();
+});
