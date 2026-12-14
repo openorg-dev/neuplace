@@ -6,7 +6,7 @@
 @endif
 <meta name="render-origin" content="{{ config('services.render_domain') }}">
 <meta name="reverb-key" content="{{ config('reverb.apps.apps.0.key') }}">
-<title>{{ $title ?? 'Laravel' }}</title>
+<title>{{ $title ?? config('app.name', 'Neuplace') }}</title>
 <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}" />
 {{-- ---------------------------------------------------------------------------
 🧬 STACK VIEWER: DEEP LINK BRIDGE
