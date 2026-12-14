@@ -53,7 +53,9 @@
               <flux:text variant="subtle" class="mt-2">Testing...</flux:text>
             </div>
             <div wire:loading wire:target="useProvider('{{ $value }}')">
-              <flux:text variant="subtle" class="mt-2">Switching...</flux:text>
+              <flux:text variant="subtle" class="mt-2">
+                {{ $provider->requiresUrl() ? 'Switching... This can take up to a minute.' : 'Switching...' }}
+              </flux:text>
             </div>
             <div wire:loading.remove wire:target="testConnection('{{ $value }}'), useProvider('{{ $value }}')">
               @if ($state['undecryptable'])
