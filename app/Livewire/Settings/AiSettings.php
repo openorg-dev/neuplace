@@ -17,253 +17,298 @@ use Closure;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
-use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 class AiSettings extends Component
 {
     use WithAuthorizationChecks;
 
-    public string $provider = 'gemini';
+    /**
+     * Manual test results keyed by provider value.
+     *
+     * @var array<string, array{ok: bool, message: string}>
+     */
+    public array $results = [];
 
-    public string $apiKey = '';
-
-    public string $url = '';
-
-    public string $model = '';
-
-    public ?string $errorMessage = null;
-
-    public ?string $flashMessage = null;
-
-    public function mount(AiSettingsService $aiSettings): void
+    public function mount(): void
     {
         $this->authorizeCeAdmin();
-
-        $active = $aiSettings->activeProvider();
-        $this->provider = $active->value;
-        $this->url = $aiSettings->storedUrl($active) ?? '';
-        $this->model = $aiSettings->storedModel($active) ?? '';
     }
 
-    public function updatedProvider(string $value): void
-    {
+    public function connect(
+        string $provider,
+        ?string $apiKey = null,
+        ?string $url = null,
+        ?string $model = null,
+    ): void {
         $this->authorizeCeAdmin();
-        $this->apiKey = '';
-        $this->errorMessage = null;
-        $this->flashMessage = null;
         $this->resetValidation();
 
-        $selected = AiProvider::tryFrom($value);
+        $selected = $this->validateProvider($provider);
+        $aiSettings = app(AiSettingsService::class);
+        $state = $aiSettings->state($selected);
 
-        if ($selected === null) {
-            $this->url = '';
-            $this->model = '';
-            $this->addError('provider', 'Select a valid AI provider.');
+        if ($state['configured'] || $state['undecryptable']) {
+            $this->addError('connection', 'This provider is already connected.');
 
             return;
         }
 
-        $aiSettings = app(AiSettingsService::class);
-        $this->url = $aiSettings->storedUrl($selected) ?? '';
-        $this->model = $aiSettings->storedModel($selected) ?? '';
-    }
+        $trimmedKey = trim((string) $apiKey);
+        $trimmedUrl = trim((string) $url);
+        $trimmedModel = trim((string) $model);
 
-    public function save(
-        AiSettingsService $aiSettings,
-        AiConnectionTester $tester,
-        AiConnectionHealth $health,
-    ): void {
-        $this->authorizeCeAdmin();
-        $this->errorMessage = null;
-        $this->flashMessage = null;
-        $this->resetValidation();
-
-        $trimmedKey = trim($this->apiKey);
-        $trimmedUrl = trim($this->url);
-        $trimmedModel = trim($this->model);
-        $this->apiKey = '';
-
-        $selected = $this->validateProvider();
-        $state = $aiSettings->state($selected);
+        $this->validateFields($selected, $state, $trimmedKey, $trimmedUrl, $trimmedModel);
 
         try {
-            $this->validateFields($selected, $state, $trimmedKey, $trimmedUrl, $trimmedModel);
-        } catch (ValidationException $e) {
-            $this->apiKey = '';
-            throw $e;
+            $this->checkRateLimit('ai_connection_test', 5, 60);
+        } catch (RateLimitException) {
+            $this->addError('connection', 'Too many tests. Try again in a minute. Nothing was saved.');
+
+            return;
         }
 
-        $previous = $aiSettings->activeProvider();
-        $isSwitch = $previous !== $selected;
-
-        // A connection that may be working is only replaced by one that passed its test.
-        $switchAfterTest = $isSwitch && in_array(
-            $health->status(),
-            [AiConnectionStatus::Healthy, AiConnectionStatus::Untested],
-            true,
+        $config = new AiProviderConfig(
+            provider: $selected,
+            apiKey: $selected->requiresKey() ? ($trimmedKey !== '' ? $trimmedKey : null) : null,
+            url: $selected->requiresUrl() ? ($trimmedUrl !== '' ? $trimmedUrl : null) : null,
+            model: $trimmedModel !== '' ? $trimmedModel : $selected->defaultModel(),
+            origin: 'settings',
+            undecryptable: false,
         );
+
+        $result = app(AiConnectionTester::class)->test($config);
+
+        if (! $result['ok']) {
+            $this->addTestFailureError($selected, $result['problem'], $result['message'], 'Nothing was saved.');
+
+            return;
+        }
+
+        $activate = ! $aiSettings->isConfigured();
 
         $aiSettings->save(
             $selected,
             $trimmedKey !== '' ? $trimmedKey : null,
             $trimmedUrl !== '' ? $trimmedUrl : null,
             $trimmedModel !== '' ? $trimmedModel : null,
-            activate: ! $switchAfterTest,
+            activate: $activate,
         );
 
-        unset($this->aiState, $this->activeProvider, $this->defaultModel, $this->selectedProvider);
-        $this->apiKey = '';
-        $this->url = $aiSettings->storedUrl($selected) ?? '';
-        $this->model = $aiSettings->storedModel($selected) ?? '';
+        $savedConfig = $aiSettings->resolve($selected);
+        app(AiConnectionHealth::class)->record($savedConfig, null, becameActive: $activate);
+
+        unset($this->results[$selected->value]);
+        $this->announceChange();
+        $this->dispatch('modal-close', name: 'ai-connect-'.$selected->value);
+    }
+
+    public function updateConnection(
+        string $provider,
+        ?string $apiKey = null,
+        ?string $url = null,
+        ?string $model = null,
+    ): void {
+        $this->authorizeCeAdmin();
+        $this->resetValidation();
+
+        $selected = $this->validateProvider($provider);
+        $aiSettings = app(AiSettingsService::class);
+        $state = $aiSettings->state($selected);
+
+        if (! $state['configured'] && ! $state['undecryptable']) {
+            $this->addError('connection', 'Connect this provider first.');
+
+            return;
+        }
+
+        $trimmedKey = trim((string) $apiKey);
+        $trimmedUrl = trim((string) $url);
+        $trimmedModel = trim((string) $model);
+
+        $this->validateFields($selected, $state, $trimmedKey, $trimmedUrl, $trimmedModel);
 
         try {
             $this->checkRateLimit('ai_connection_test', 5, 60);
         } catch (RateLimitException) {
-            $this->flashMessage = $switchAfterTest
-                ? "AI settings saved. {$previous->label()} stays in use for now; save again in a minute to switch."
-                : 'AI settings saved. Test the connection to finish.';
-            $this->announceChange();
+            $this->addError('connection', 'Too many tests. Try again in a minute. Your saved connection is unchanged.');
+
+            return;
+        }
+
+        $stored = $aiSettings->resolve($selected);
+
+        $config = new AiProviderConfig(
+            provider: $selected,
+            apiKey: $selected->requiresKey() ? ($trimmedKey !== '' ? $trimmedKey : $stored->apiKey) : null,
+            url: $selected->requiresUrl() ? ($trimmedUrl !== '' ? $trimmedUrl : null) : null,
+            model: $trimmedModel !== '' ? $trimmedModel : $selected->defaultModel(),
+            origin: $trimmedKey !== '' ? 'settings' : $stored->origin,
+            undecryptable: false,
+        );
+
+        $result = app(AiConnectionTester::class)->test($config);
+
+        if (! $result['ok']) {
+            $this->addTestFailureError($selected, $result['problem'], $result['message'], 'Your saved connection is unchanged.');
+
+            return;
+        }
+
+        $aiSettings->save(
+            $selected,
+            $trimmedKey !== '' ? $trimmedKey : null,
+            $trimmedUrl !== '' ? $trimmedUrl : null,
+            $trimmedModel !== '' ? $trimmedModel : null,
+            activate: false,
+        );
+
+        $savedConfig = $aiSettings->resolve($selected);
+        app(AiConnectionHealth::class)->record($savedConfig, null, becameActive: false);
+
+        unset($this->results[$selected->value]);
+        $this->announceChange();
+        $this->dispatch('modal-close', name: 'ai-edit-'.$selected->value);
+    }
+
+    public function useProvider(string $provider): void
+    {
+        $this->authorizeCeAdmin();
+        $this->resetValidation();
+
+        $selected = $this->validateProvider($provider);
+        $aiSettings = app(AiSettingsService::class);
+        $state = $aiSettings->state($selected);
+
+        if (! $state['configured']) {
+            $this->addError(
+                'connection',
+                $state['undecryptable']
+                    ? "The saved key can't be read. Enter it again."
+                    : 'Connect this provider first.',
+            );
+
+            return;
+        }
+
+        $previous = $aiSettings->activeProvider();
+        $hadUsableActive = $aiSettings->isConfigured();
+        $suffix = ($hadUsableActive && $previous !== $selected)
+            ? " {$previous->label()} stays in use."
+            : ' Nothing has changed.';
+
+        try {
+            $this->checkRateLimit('ai_connection_test', 5, 60);
+        } catch (RateLimitException) {
+            $this->addError('connection', 'Too many tests. Try again in a minute.'.$suffix);
 
             return;
         }
 
         $config = $aiSettings->resolve($selected);
-        $result = $tester->test($config);
+        $result = app(AiConnectionTester::class)->test($config);
+        $health = app(AiConnectionHealth::class);
 
-        if ($switchAfterTest && $result['ok']) {
-            $aiSettings->activate($selected);
-            unset($this->aiState, $this->activeProvider);
-        }
-
-        $health->record($config, $result['problem'], $isSwitch);
-
-        if ($result['ok']) {
-            $this->flashMessage = 'AI settings saved. Connection succeeded.';
-        } else {
-            $this->errorMessage = 'AI settings saved, but: '.$result['message']
-                .($switchAfterTest ? " {$previous->label()} stays in use." : '');
-        }
-
-        $this->announceChange();
-    }
-
-    public function remove(AiSettingsService $aiSettings): void
-    {
-        $this->authorizeCeAdmin();
-        $this->errorMessage = null;
-        $this->flashMessage = null;
-        $this->resetValidation();
-        $this->apiKey = '';
-
-        $selected = $this->validateProvider();
-
-        $aiSettings->remove($selected);
-        unset($this->aiState, $this->defaultModel, $this->selectedProvider);
-        $this->url = '';
-        $this->model = '';
-
-        $this->flashMessage = $this->aiState['active'] && $this->aiState['hasEnvFallback']
-            ? 'Saved settings removed. The .env key is now active.'
-            : 'Saved settings removed.';
-
-        $this->announceChange();
-    }
-
-    public function testConnection(
-        AiSettingsService $aiSettings,
-        AiConnectionTester $tester,
-        AiConnectionHealth $health,
-    ): void {
-        $this->authorizeCeAdmin();
-        $this->errorMessage = null;
-        $this->flashMessage = null;
-        $this->resetValidation();
-
-        try {
-            $this->checkRateLimit('ai_connection_test', 5, 60);
-        } catch (RateLimitException $e) {
-            $this->errorMessage = $e->getMessage();
+        if (! $result['ok']) {
+            $health->record($config, $result['problem']);
+            $this->announceChange();
+            $this->addError('connection', $result['message'].$suffix);
 
             return;
         }
 
-        $selected = $this->validateProvider();
-        $typedKey = trim($this->apiKey);
-        $typedUrl = trim($this->url);
-        $typedModel = trim($this->model);
+        $becameActive = ! $hadUsableActive || $previous !== $selected;
+        $aiSettings->activate($selected);
+        $health->record($config, null, becameActive: $becameActive);
 
+        unset($this->results[$selected->value]);
+        $this->announceChange();
+        $this->dispatch('modal-close', name: 'ai-use-'.$selected->value);
+    }
+
+    public function testConnection(string $provider): void
+    {
+        $this->authorizeCeAdmin();
+        $this->resetValidation();
+
+        $selected = $this->validateProvider($provider);
+        $aiSettings = app(AiSettingsService::class);
         $state = $aiSettings->state($selected);
-        $this->validateFields($selected, $state, $typedKey, $typedUrl, $typedModel);
 
-        $stored = $aiSettings->resolve($selected);
-        $keyToTest = $selected->requiresKey()
-            ? ($typedKey !== '' ? $typedKey : $stored->apiKey)
-            : null;
-        $urlToTest = $selected->requiresUrl()
-            ? ($typedUrl !== '' ? $typedUrl : $stored->url)
-            : null;
-        $modelToTest = $typedModel !== '' ? $typedModel : $selected->defaultModel();
+        if (! $state['configured']) {
+            $this->addError(
+                'connection',
+                $state['undecryptable']
+                    ? "The saved key can't be read. Enter it again."
+                    : 'Connect this provider first.',
+            );
 
-        $config = new AiProviderConfig(
-            provider: $selected,
-            apiKey: $keyToTest,
-            url: $urlToTest,
-            model: $modelToTest,
-            origin: $stored->origin,
-            undecryptable: false,
-        );
-
-        $result = $tester->test($config);
-        $health->record($config, $result['problem']);
-
-        if ($result['ok']) {
-            $this->flashMessage = $result['message'];
-        } else {
-            $this->errorMessage = $result['message'];
+            return;
         }
+
+        try {
+            $this->checkRateLimit('ai_connection_test', 5, 60);
+        } catch (RateLimitException) {
+            $this->results[$selected->value] = [
+                'ok' => false,
+                'message' => 'Too many tests. Try again in a minute.',
+            ];
+
+            return;
+        }
+
+        $config = $aiSettings->resolve($selected);
+        $result = app(AiConnectionTester::class)->test($config);
+        app(AiConnectionHealth::class)->record($config, $result['problem']);
+
+        $this->results[$selected->value] = [
+            'ok' => $result['ok'],
+            'message' => $result['message'],
+        ];
 
         $this->announceChange();
     }
 
-    /**
-     * @return array{
-     *     provider: string,
-     *     active: bool,
-     *     configured: bool,
-     *     origin: 'settings'|'env'|null,
-     *     model: ?string,
-     *     url: ?string,
-     *     undecryptable: bool,
-     *     lastFour: ?string,
-     *     hasEnvFallback: bool,
-     * }
-     */
-    #[Computed]
-    public function aiState(): array
+    public function disconnect(string $provider): void
     {
-        $selected = AiProvider::tryFrom($this->provider) ?? AiProvider::Gemini;
+        $this->authorizeCeAdmin();
+        $this->resetValidation();
 
-        return app(AiSettingsService::class)->state($selected);
+        $selected = $this->validateProvider($provider);
+        $aiSettings = app(AiSettingsService::class);
+        $state = $aiSettings->state($selected);
+
+        if ($state['origin'] !== 'settings' && ! $state['undecryptable']) {
+            return;
+        }
+
+        $aiSettings->remove($selected);
+        unset($this->results[$selected->value]);
+
+        $this->announceChange();
+        $this->dispatch('modal-close', name: 'ai-disconnect-'.$selected->value);
     }
 
-    #[Computed]
-    public function activeProvider(): AiProvider
+    public function resetModalErrors(): void
     {
-        return app(AiSettingsService::class)->activeProvider();
+        $this->authorizeCeAdmin();
+        $this->resetValidation();
     }
 
-    #[Computed]
-    public function defaultModel(): ?string
-    {
-        return $this->selectedProvider->defaultModel();
-    }
+    private function addTestFailureError(
+        AiProvider $provider,
+        ?AiConnectionProblem $problem,
+        string $message,
+        string $unchangedSuffix,
+    ): void {
+        $field = match ($problem) {
+            AiConnectionProblem::KeyRejected => 'apiKey',
+            AiConnectionProblem::ModelNotFound => 'model',
+            AiConnectionProblem::WrongAddress, AiConnectionProblem::Unreachable => $provider->requiresUrl() ? 'url' : 'connection',
+            default => 'connection',
+        };
 
-    #[Computed]
-    public function selectedProvider(): AiProvider
-    {
-        return AiProvider::tryFrom($this->provider) ?? AiProvider::Gemini;
+        $this->addError($field, $field === 'connection' ? $message.' '.$unchangedSuffix : $message);
     }
 
     private function announceChange(): void
@@ -272,15 +317,15 @@ class AiSettings extends Component
         $this->dispatch('ai-attention-changed', needed: app(AiConnectionHealth::class)->needsAttention());
     }
 
-    private function validateProvider(): AiProvider
+    private function validateProvider(string $provider): AiProvider
     {
         Validator::make(
-            ['provider' => $this->provider],
+            ['provider' => $provider],
             ['provider' => ['required', Rule::in(array_column(AiProvider::cases(), 'value'))]],
             ['provider.*' => 'Select a valid AI provider.'],
         )->validate();
 
-        return AiProvider::from($this->provider);
+        return AiProvider::from($provider);
     }
 
     /**
@@ -363,23 +408,49 @@ class AiSettings extends Component
     private function authorizeCeAdmin(): void
     {
         if (! Gate::allows('ce-admin')) {
-            $this->apiKey = '';
             abort(403);
         }
     }
 
     public function render()
     {
+        $aiSettings = app(AiSettingsService::class);
         $health = app(AiConnectionHealth::class);
 
-        // The status describes the connection in use, so it is left out while another provider is viewed.
-        $status = $this->aiState['active'] ? $health->status() : null;
+        $providers = [];
+        $anyConfigured = false;
+
+        foreach (AiProvider::cases() as $provider) {
+            $state = $aiSettings->state($provider);
+            $isSetUp = $state['configured'] || $state['undecryptable'];
+            if ($isSetUp) {
+                $anyConfigured = true;
+            }
+
+            $status = $health->status($provider);
+            $problem = $status === AiConnectionStatus::Failed
+                ? ($health->problem($provider) ?? AiConnectionProblem::Unknown)
+                : null;
+
+            $providers[] = [
+                'enum' => $provider,
+                'value' => $provider->value,
+                'label' => $provider->label(),
+                'state' => $state,
+                'isSetUp' => $isSetUp,
+                'status' => $status,
+                'problem' => $problem,
+                'storedUrl' => $aiSettings->storedUrl($provider) ?? '',
+                'storedModel' => $aiSettings->storedModel($provider) ?? '',
+                'result' => $this->results[$provider->value] ?? null,
+            ];
+        }
 
         return view('livewire.settings.ai-settings', [
-            'connectionStatus' => $status,
-            'connectionProblem' => $status === AiConnectionStatus::Failed
-                ? ($health->problem() ?? AiConnectionProblem::Unknown)
-                : null,
+            'providers' => $providers,
+            'anyConfigured' => $anyConfigured,
+            'hasUsableActive' => $aiSettings->isConfigured(),
+            'activeProvider' => $aiSettings->activeProvider(),
         ]);
     }
 }

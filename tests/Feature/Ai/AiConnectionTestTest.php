@@ -65,7 +65,24 @@ beforeEach(function () {
     ]);
 });
 
-it('tests the connection with a typed key without saving it and keeps the typed key in the field', function () {
+it('refuses testConnection on an unconfigured provider before sending any request', function () {
+    $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    Livewire::test(AiSettingsComponent::class)
+        ->call('testConnection', 'gemini')
+        ->assertOk();
+
+    Livewire::test(AiSettingsComponent::class)
+        ->call('testConnection', 'ollama')
+        ->assertOk();
+
+    Http::assertNothingSent();
+    expect(AiSetting::count())->toBe(0);
+});
+
+it('tests the connection with the typed key on connect without logging it or putting it in the snapshot', function () {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
@@ -81,12 +98,12 @@ it('tests the connection with a typed key without saving it and keeps the typed 
         $logged[] = $event->message.' '.json_encode($event->context);
     });
 
-    Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', $typedKey)
-        ->call('testConnection')
+    $component = Livewire::test(AiSettingsComponent::class)
+        ->call('connect', 'gemini', $typedKey, null, null)
         ->assertHasNoErrors()
-        ->assertSee('Connection succeeded.')
-        ->assertSet('apiKey', $typedKey);
+        ->assertDontSee($typedKey);
+
+    expect(json_encode($component->snapshot))->not->toContain($typedKey);
 
     Http::assertSentCount(1);
     Http::assertSent(function (Request $request) use ($typedKey): bool {
@@ -94,15 +111,14 @@ it('tests the connection with a typed key without saving it and keeps the typed 
             && str_contains($request->url(), 'models/gemini-2.5-flash-lite:generateContent');
     });
 
-    // Testing a typed key does not persist it
-    expect(AiSetting::where('provider', 'gemini')->exists())->toBeFalse();
+    expect(AiSetting::where('provider', 'gemini')->exists())->toBeTrue();
 
     foreach ($logged as $entry) {
         expect($entry)->not->toContain($typedKey);
     }
 });
 
-it('tests Ollama connection with the real classification request shape without persisting', function () {
+it('tests Ollama connection with the real classification request shape on connect', function () {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
@@ -112,14 +128,10 @@ it('tests Ollama connection with the real classification request shape without p
     ]);
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'ollama')
-        ->set('url', 'http://ollama.local:11434')
-        ->set('model', 'llama3.2:3b')
-        ->call('testConnection')
-        ->assertHasNoErrors()
-        ->assertSee('Connection succeeded.');
+        ->call('connect', 'ollama', null, 'http://ollama.local:11434', 'llama3.2:3b')
+        ->assertHasNoErrors();
 
-    expect(AiSetting::count())->toBe(0);
+    expect(AiSetting::where('provider', 'ollama')->exists())->toBeTrue();
     Http::assertSentCount(1);
 
     Http::assertSent(fn (Request $r): bool => $r->url() === 'http://ollama.local:11434/api/chat'
@@ -128,7 +140,7 @@ it('tests Ollama connection with the real classification request shape without p
         && ($r->data()['model'] ?? null) === 'llama3.2:3b');
 });
 
-it('tests the connection with the effective stored key when the input field is empty', function () {
+it('tests the connection with the effective stored key and shows the result in the row', function () {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
@@ -140,13 +152,17 @@ it('tests the connection with the effective stored key when the input field is e
         'https://generativelanguage.googleapis.com/*' => Http::response(fakeGeminiTestOkResponse(), 200),
     ]);
 
-    Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', '')
-        ->call('testConnection')
+    $component = Livewire::test(AiSettingsComponent::class)
+        ->call('testConnection', 'gemini')
         ->assertHasNoErrors()
         ->assertSee('Connection succeeded.')
-        ->assertSet('apiKey', '')
         ->assertDontSee($storedKey);
+
+    expect($component->get('results.gemini'))->toBe([
+        'ok' => true,
+        'message' => 'Connection succeeded.',
+    ]);
+    expect(json_encode($component->snapshot))->not->toContain($storedKey);
 
     Http::assertSentCount(1);
     Http::assertSent(function (Request $request) use ($storedKey): bool {
@@ -155,7 +171,7 @@ it('tests the connection with the effective stored key when the input field is e
     });
 });
 
-it('handles a rejected key with a fixed message without leaking the raw provider response or logging the key', function () {
+it('handles a rejected key with a fixed message without storing it, leaking the raw provider response, or logging the key', function () {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
@@ -178,13 +194,16 @@ it('handles a rejected key with a fixed message without leaking the raw provider
         $logged[] = $event->message.' '.json_encode($event->context);
     });
 
-    Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', $badKey)
-        ->call('testConnection')
+    $component = Livewire::test(AiSettingsComponent::class)
+        ->call('connect', 'gemini', $badKey, null, null)
         ->assertOk()
+        ->assertHasErrors(['apiKey'])
         ->assertSee('API key was rejected.')
-        ->assertSet('apiKey', $badKey)
-        ->assertDontSee($rawLeak);
+        ->assertDontSee($rawLeak)
+        ->assertDontSee($badKey);
+
+    expect(json_encode($component->snapshot))->not->toContain($badKey)
+        ->and(AiSetting::where('provider', 'gemini')->exists())->toBeFalse();
 
     Http::assertSentCount(1);
 
@@ -193,7 +212,7 @@ it('handles a rejected key with a fixed message without leaking the raw provider
     }
 });
 
-it('maps HTTP 400 to provider rejection and 401 or Gemini invalid-key 400 to API key rejection', function (string $provider, string $urlPattern, int $status, array $body, string $expectedMessage) {
+it('maps HTTP 400 to provider rejection and 401 or Gemini invalid-key 400 to API key rejection', function (string $provider, string $urlPattern, int $status, array $body, string $expectedMessage, string $expectedErrorKey) {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
@@ -202,20 +221,21 @@ it('maps HTTP 400 to provider rejection and 401 or Gemini invalid-key 400 to API
         $urlPattern => Http::response($body, $status),
     ]);
 
-    $component = Livewire::test(AiSettingsComponent::class)
-        ->set('provider', $provider);
+    $component = Livewire::test(AiSettingsComponent::class);
 
     if ($provider === 'ollama') {
-        $component->set('url', 'http://ollama.local:11434')->set('model', 'llama3.2:3b');
+        $component->call('connect', 'ollama', null, 'http://ollama.local:11434', 'llama3.2:3b');
     } else {
-        $component->set('apiKey', 'fake-key-err-1234');
+        $component->call('connect', 'gemini', 'fake-key-err-1234', null, null);
     }
 
     $component
-        ->call('testConnection')
         ->assertOk()
+        ->assertHasErrors([$expectedErrorKey])
         ->assertSee($expectedMessage)
         ->assertDontSee('RAW_UPSTREAM_DETAIL');
+
+    expect(AiSetting::count())->toBe(0);
 })->with([
     'ollama 400' => [
         'ollama',
@@ -223,6 +243,7 @@ it('maps HTTP 400 to provider rejection and 401 or Gemini invalid-key 400 to API
         400,
         ['error' => 'RAW_UPSTREAM_DETAIL bad request'],
         'The provider rejected the request.',
+        'connection',
     ],
     'gemini 401' => [
         'gemini',
@@ -230,6 +251,7 @@ it('maps HTTP 400 to provider rejection and 401 or Gemini invalid-key 400 to API
         401,
         ['error' => ['code' => 401, 'message' => 'RAW_UPSTREAM_DETAIL unauthorized', 'status' => 'UNAUTHENTICATED']],
         'API key was rejected.',
+        'apiKey',
     ],
     'gemini 400 for another reason' => [
         'gemini',
@@ -237,6 +259,7 @@ it('maps HTTP 400 to provider rejection and 401 or Gemini invalid-key 400 to API
         400,
         ['error' => ['code' => 400, 'message' => 'RAW_UPSTREAM_DETAIL', 'status' => 'FAILED_PRECONDITION']],
         'The provider rejected the request.',
+        'connection',
     ],
     'gemini 400 invalid api key' => [
         'gemini',
@@ -244,6 +267,7 @@ it('maps HTTP 400 to provider rejection and 401 or Gemini invalid-key 400 to API
         400,
         ['error' => ['code' => 400, 'message' => 'API key not valid. RAW_UPSTREAM_DETAIL', 'status' => 'INVALID_ARGUMENT', 'details' => [['reason' => 'API_KEY_INVALID']]]],
         'API key was rejected.',
+        'apiKey',
     ],
 ]);
 
@@ -266,24 +290,25 @@ it('handles an unreachable provider with a fixed message naming the selected pro
         $logged[] = $event->message.' '.json_encode($event->context);
     });
 
-    $component = Livewire::test(AiSettingsComponent::class)
-        ->set('provider', $provider);
+    $component = Livewire::test(AiSettingsComponent::class);
 
     if ($provider === 'ollama') {
-        $component->set('url', 'http://ollama.local:11434')->set('model', 'llama3.2:3b');
+        $component->call('connect', 'ollama', null, 'http://ollama.local:11434', 'llama3.2:3b')
+            ->assertHasErrors(['url']);
     } else {
-        $component->set('apiKey', $typedKey);
+        $component->call('connect', 'gemini', $typedKey, null, null)
+            ->assertHasErrors(['connection'])
+            ->assertDontSee($typedKey);
+
+        expect(json_encode($component->snapshot))->not->toContain($typedKey);
     }
 
     $component
-        ->call('testConnection')
         ->assertOk()
         ->assertSee($expectedMessage)
         ->assertDontSee($rawExceptionDetail);
 
-    if ($provider !== 'ollama') {
-        $component->assertSet('apiKey', $typedKey);
-    }
+    expect(AiSetting::count())->toBe(0);
 
     foreach ($logged as $entry) {
         expect($entry)->not->toContain($typedKey);
@@ -302,15 +327,13 @@ it('reports a wrong address when Ollama responds with a redirect that causes a T
         'http://ollama.local:11434/*' => Http::response('', 302, ['Location' => 'https://other.example.com/api/chat']),
     ]);
 
-    $component = Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'ollama')
-        ->set('url', 'http://ollama.local:11434')
-        ->set('model', 'llama3.2:3b')
-        ->call('testConnection')
+    Livewire::test(AiSettingsComponent::class)
+        ->call('connect', 'ollama', null, 'http://ollama.local:11434', 'llama3.2:3b')
         ->assertOk()
-        ->assertDontSee('Connection succeeded.');
+        ->assertHasErrors(['url'])
+        ->assertSee('Wrong Ollama address.');
 
-    $component->assertSee('Wrong Ollama address.');
+    expect(AiSetting::count())->toBe(0);
 });
 
 it('fails the connection test when the model returns values outside the closed vocabulary', function () {
@@ -323,15 +346,14 @@ it('fails the connection test when the model returns values outside the closed v
     ]);
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'ollama')
-        ->set('url', 'http://ollama.local:11434')
-        ->set('model', 'llama3.2:3b')
-        ->call('testConnection')
+        ->call('connect', 'ollama', null, 'http://ollama.local:11434', 'llama3.2:3b')
         ->assertOk()
-        ->assertDontSee('Connection succeeded.');
+        ->assertHasErrors(['connection']);
+
+    expect(AiSetting::count())->toBe(0);
 });
 
-it('handles model not found and provider quota responses with fixed messages without leaking raw provider details', function (int $status, string $rawLeak, string $expectedMessage) {
+it('handles model not found and provider quota responses with fixed messages without leaking raw provider details', function (int $status, string $rawLeak, string $expectedMessage, string $expectedErrorKey) {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
@@ -347,24 +369,29 @@ it('handles model not found and provider quota responses with fixed messages wit
         ], $status),
     ]);
 
-    Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', $typedKey)
-        ->call('testConnection')
+    $component = Livewire::test(AiSettingsComponent::class)
+        ->call('connect', 'gemini', $typedKey, null, null)
         ->assertOk()
+        ->assertHasErrors([$expectedErrorKey])
         ->assertSee($expectedMessage)
-        ->assertSet('apiKey', $typedKey)
-        ->assertDontSee($rawLeak);
+        ->assertDontSee($rawLeak)
+        ->assertDontSee($typedKey);
+
+    expect(json_encode($component->snapshot))->not->toContain($typedKey)
+        ->and(AiSetting::count())->toBe(0);
 
     Http::assertSentCount(1);
 })->with([
-    'model not found' => [404, 'RAW_MODEL_NOT_FOUND_UPSTREAM_DETAIL', 'Model was not found.'],
-    'quota exceeded' => [429, 'RAW_QUOTA_EXCEEDED_UPSTREAM_DETAIL', 'Quota or rate limit exceeded.'],
+    'model not found' => [404, 'RAW_MODEL_NOT_FOUND_UPSTREAM_DETAIL', 'Model was not found.', 'model'],
+    'quota exceeded' => [429, 'RAW_QUOTA_EXCEEDED_UPSTREAM_DETAIL', 'Quota or rate limit exceeded.', 'connection'],
 ]);
 
 it('rate limits testConnection to 5 attempts per minute and sends no further HTTP requests', function () {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
+
+    app(AiSettings::class)->save(AiProvider::Gemini, 'fake-key-ratelimit-0001', null, 'gemini-2.5-flash-lite');
 
     Http::fake([
         'https://generativelanguage.googleapis.com/*' => Http::response(fakeGeminiTestOkResponse(), 200),
@@ -373,30 +400,29 @@ it('rate limits testConnection to 5 attempts per minute and sends no further HTT
     $component = Livewire::test(AiSettingsComponent::class);
 
     for ($i = 1; $i <= 5; $i++) {
-        $key = 'fake-key-ratelimit-000'.$i;
         $component
-            ->set('apiKey', $key)
-            ->call('testConnection')
+            ->call('testConnection', 'gemini')
             ->assertOk()
-            ->assertSee('Connection succeeded.')
-            ->assertSet('apiKey', $key);
+            ->assertSee('Connection succeeded.');
+
+        expect($component->get('results.gemini.ok'))->toBeTrue();
     }
 
     Http::assertSentCount(5);
 
     // 6th call within the same minute must be rate-limited without sending an outbound request
     $component
-        ->set('apiKey', 'fake-key-ratelimit-0006')
-        ->call('testConnection')
+        ->call('testConnection', 'gemini')
         ->assertOk()
-        ->assertDontSee('Connection succeeded.')
-        ->assertSee('Too many attempts')
-        ->assertSet('apiKey', 'fake-key-ratelimit-0006');
+        ->assertDontSee('Connection succeeded.');
+
+    expect($component->get('results.gemini.ok'))->toBeFalse()
+        ->and($component->get('results.gemini.message'))->toMatch('/too many/i');
 
     Http::assertSentCount(5);
 });
 
-it('tests the default model when the owner clears a saved custom model', function () {
+it('tests the default model when the owner clears a saved custom model on edit', function () {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
@@ -408,14 +434,13 @@ it('tests the default model when the owner clears a saved custom model', functio
     ]);
 
     Livewire::test(AiSettingsComponent::class)
-        ->assertSet('model', 'custom-model-1')
-        ->set('model', '')
-        ->call('testConnection')
-        ->assertSee('Connection succeeded.');
+        ->call('updateConnection', 'gemini', '', null, '')
+        ->assertHasNoErrors();
 
     Http::assertSentCount(1);
     Http::assertSent(fn ($request) => str_contains($request->url(), config('tagging.model'))
         && ! str_contains($request->url(), 'custom-model-1'));
+    expect(app(AiSettings::class)->resolve(AiProvider::Gemini)->model)->toBe(config('tagging.model'));
 });
 
 it('gives Ollama time to load a model and says so when it still does not answer', function () {
@@ -431,14 +456,13 @@ it('gives Ollama time to load a model and says so when it still does not answer'
     });
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'ollama')
-        ->set('url', 'http://ollama.local:11434')
-        ->set('model', 'qwen3:8b')
-        ->call('testConnection')
+        ->call('connect', 'ollama', null, 'http://ollama.local:11434', 'qwen3:8b')
         ->assertOk()
+        ->assertHasErrors(['connection'])
         ->assertSee('Ollama did not answer in time. The model may still be loading; try again.')
         ->assertDontSee('Could not reach Ollama.');
 
-    expect($timeout)->toBeGreaterThan(30)
+    expect(AiSetting::count())->toBe(0)
+        ->and($timeout)->toBeGreaterThan(30)
         ->and($timeout)->toBeLessThan((new \App\Jobs\ClassifySourceJob(1, 1))->timeout);
 });

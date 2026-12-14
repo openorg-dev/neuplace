@@ -43,7 +43,7 @@ beforeEach(function () {
     Bus::fake([BackfillSourceClassificationJob::class]);
 });
 
-it('walks the owner through no key, save, enable auto tagging, change key, remove, and auto tagging off without reloading', function () {
+it('walks the owner through no key, connect, enable auto tagging, change key, disconnect, and auto tagging off without reloading', function () {
     config(['prism.providers.gemini.api_key' => '']);
 
     Http::fake([
@@ -68,13 +68,12 @@ it('walks the owner through no key, save, enable auto tagging, change key, remov
         ->assertSet('showAutoTaggingModal', false)
         ->assertSet('auto_tagging', false);
 
-    // 2. Owner saves a key in Settings > AI
+    // 2. Owner connects Gemini in Settings > AI
     $ai = Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', 'fake-key-settings-1111')
-        ->call('save')
+        ->call('connect', 'gemini', 'fake-key-settings-1111', null, null)
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '')
+        ->assertSee('In use')
         ->assertSee('1111')
         ->assertDontSee('fake-key-settings-1111');
 
@@ -94,13 +93,11 @@ it('walks the owner through no key, save, enable auto tagging, change key, remov
 
     expect($owner->fresh()->preferences['auto_tagging'])->toBeTrue();
 
-    // 4. Owner changes the key in Settings > AI; Auto Tagging stays available and on
+    // 4. Owner rotates the key in Settings > AI; Auto Tagging stays available and on
     $ai
-        ->set('apiKey', 'fake-key-settings-2222')
-        ->call('save')
+        ->call('updateConnection', 'gemini', 'fake-key-settings-2222', null, null)
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '')
         ->assertSee('2222')
         ->assertDontSee('fake-key-settings-2222');
 
@@ -114,12 +111,12 @@ it('walks the owner through no key, save, enable auto tagging, change key, remov
         ->dispatch('ai-settings-updated')
         ->assertSet('auto_tagging', true);
 
-    // 5. Owner removes the key; Content section keeps the stored preference, shows setup notice, and allows turning off
+    // 5. Owner disconnects Gemini; Content keeps the stored preference, shows setup notice, and allows turning off
     $ai
-        ->call('remove')
+        ->call('disconnect', 'gemini')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '');
+        ->assertDontSee('In use');
 
     expect(json_encode($ai->snapshot))->not->toContain('fake-key-settings-2222');
 
@@ -141,7 +138,7 @@ it('walks the owner through no key, save, enable auto tagging, change key, remov
     Http::assertSentCount(2);
 });
 
-it('keeps Auto Tagging available on the .env key before save, during override, and after Settings removal', function () {
+it('keeps Auto Tagging available on the .env key before edit, during override, and after Settings removal', function () {
     config(['prism.providers.gemini.api_key' => 'fake-key-env-9999']);
 
     Http::fake([
@@ -169,13 +166,11 @@ it('keeps Auto Tagging available on the .env key before save, during override, a
         ->call('confirmAutoTagging')
         ->assertSet('auto_tagging', true);
 
-    // 2. Saving a Settings key takes over from .env
+    // 2. Editing Gemini with a Settings key takes over from .env
     $ai = Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', 'fake-key-settings-3333')
-        ->call('save')
+        ->call('updateConnection', 'gemini', 'fake-key-settings-3333', null, null)
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '')
         ->assertSee('3333')
         ->assertDontSee('fake-key-settings-3333');
 
@@ -186,9 +181,9 @@ it('keeps Auto Tagging available on the .env key before save, during override, a
         ->dispatch('ai-settings-updated')
         ->assertSet('auto_tagging', true);
 
-    // 3. Removing the Settings key falls back to .env; Auto Tagging stays available and enabled
+    // 3. Removing the saved key falls back to .env; Auto Tagging stays available and enabled
     $ai
-        ->call('remove')
+        ->call('disconnect', 'gemini')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated');
 
@@ -205,7 +200,7 @@ it('keeps Auto Tagging available on the .env key before save, during override, a
         ->set('auto_tagging', false)
         ->assertSet('auto_tagging', false);
 
-    $ai->call('testConnection')->assertHasNoErrors();
+    $ai->call('testConnection', 'gemini')->assertHasNoErrors();
 
     $content
         ->dispatch('ai-settings-updated')
@@ -217,7 +212,7 @@ it('keeps Auto Tagging available on the .env key before save, during override, a
     Http::assertSentCount(2);
 });
 
-it('handles save, remove, and save again cleanly while preserving the stored key when saving only the model', function () {
+it('handles connect, edit model only, disconnect, and connect again cleanly while preserving the stored key', function () {
     config([
         'prism.providers.gemini.api_key' => '',
         'tagging.model' => 'gemini-2.5-flash-lite',
@@ -234,36 +229,31 @@ it('handles save, remove, and save again cleanly while preserving the stored key
     $resolver = app(AiSettings::class);
     $ai = Livewire::test(AiSettingsComponent::class);
 
-    // Save initial key and custom model
+    // Connect initial key and custom model
     $ai
-        ->set('apiKey', '  fake-key-settings-4444  ')
-        ->set('model', 'gemini-2.5-flash')
-        ->call('save')
+        ->call('connect', 'gemini', '  fake-key-settings-4444  ', null, 'gemini-2.5-flash')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '');
+        ->assertDontSee('fake-key-settings-4444');
 
     expect($resolver->isConfigured())->toBeTrue()
         ->and($resolver->resolve()->origin)->toBe('settings')
         ->and($resolver->resolve()->apiKey)->toBe('fake-key-settings-4444')
         ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash');
 
-    // Save with empty apiKey keeps the stored key and updates the model (clearing model falls back to default)
+    // Edit with empty apiKey keeps the stored key and updates the model (clearing model falls back to default)
     $ai
-        ->set('apiKey', '')
-        ->set('model', '')
-        ->call('save')
+        ->call('updateConnection', 'gemini', '', null, '')
         ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '');
+        ->assertDispatched('ai-settings-updated');
 
     expect($resolver->isConfigured())->toBeTrue()
         ->and($resolver->resolve()->apiKey)->toBe('fake-key-settings-4444')
         ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash-lite');
 
-    // Remove the key
+    // Disconnect
     $ai
-        ->call('remove')
+        ->call('disconnect', 'gemini')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated');
 
@@ -271,14 +261,11 @@ it('handles save, remove, and save again cleanly while preserving the stored key
         ->and($resolver->resolve()->origin)->toBeNull()
         ->and($resolver->resolve()->apiKey)->toBeNull();
 
-    // Save again after removal
+    // Connect again after disconnect
     $ai
-        ->set('apiKey', 'fake-key-settings-5555')
-        ->set('model', 'gemini-2.5-pro')
-        ->call('save')
+        ->call('connect', 'gemini', 'fake-key-settings-5555', null, 'gemini-2.5-pro')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '')
         ->assertSee('5555')
         ->assertDontSee('fake-key-settings-5555');
 
@@ -290,7 +277,7 @@ it('handles save, remove, and save again cleanly while preserving the stored key
     Http::assertSentCount(3);
 });
 
-it('saves only a model when the key lives in .env, uses the .env key with that model, and returns to default when cleared', function () {
+it('updates only a model when the key lives in .env, uses the .env key with that model, and returns to default when cleared', function () {
     config([
         'prism.providers.gemini.api_key' => 'fake-key-env-only-1234',
         'tagging.model' => 'gemini-2.5-flash-lite',
@@ -301,33 +288,17 @@ it('saves only a model when the key lives in .env, uses the .env key with that m
     $this->actingAs($owner);
 
     Http::fake([
-        'https://generativelanguage.googleapis.com/*' => Http::response([
-            'candidates' => [
-                [
-                    'content' => [
-                        'parts' => [
-                            ['text' => json_encode(['topic' => 'design', 'purpose' => 'publication'], JSON_THROW_ON_ERROR)],
-                        ],
-                    ],
-                    'finishReason' => 'STOP',
-                ],
-            ],
-            'modelVersion' => 'gemini-test',
-            'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 5],
-        ], 200),
+        'https://generativelanguage.googleapis.com/*' => Http::response(fakeJourneyGeminiOkResponse(), 200),
     ]);
 
     $resolver = app(AiSettings::class);
     $ai = Livewire::test(AiSettingsComponent::class);
 
-    // Save custom model without typing an API key
+    // Edit custom model without typing an API key
     $ai
-        ->set('apiKey', '')
-        ->set('model', 'gemini-2.5-flash')
-        ->call('save')
+        ->call('updateConnection', 'gemini', '', null, 'gemini-2.5-flash')
         ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '');
+        ->assertDispatched('ai-settings-updated');
 
     expect($resolver->isConfigured())->toBeTrue()
         ->and($resolver->resolve()->origin)->toBe('env')
@@ -351,12 +322,9 @@ it('saves only a model when the key lives in .env, uses the .env key with that m
 
     // Clear the model; falls back to the default config model while still using the .env key
     $ai
-        ->set('apiKey', '')
-        ->set('model', '')
-        ->call('save')
+        ->call('updateConnection', 'gemini', '', null, '')
         ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '');
+        ->assertDispatched('ai-settings-updated');
 
     expect($resolver->resolve()->origin)->toBe('env')
         ->and($resolver->resolve()->apiKey)->toBe('fake-key-env-only-1234')
@@ -371,78 +339,7 @@ it('saves only a model when the key lives in .env, uses the .env key with that m
     });
 });
 
-it('lets the owner paste a key, test it, save without pasting again, and classify with that key', function () {
-    config([
-        'prism.providers.gemini.api_key' => '',
-        'tagging.model' => 'gemini-2.5-flash-lite',
-    ]);
-
-    $owner = User::factory()->create(['email' => 'owner@example.com', 'preferences' => []]);
-    allowCeUser($owner);
-    $this->actingAs($owner);
-
-    Http::fake([
-        'https://generativelanguage.googleapis.com/*' => Http::response([
-            'candidates' => [
-                [
-                    'content' => [
-                        'parts' => [
-                            ['text' => json_encode(['topic' => 'software_development', 'purpose' => 'publication'], JSON_THROW_ON_ERROR)],
-                        ],
-                    ],
-                    'finishReason' => 'STOP',
-                ],
-            ],
-            'modelVersion' => 'gemini-test',
-            'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 5],
-        ], 200),
-    ]);
-
-    $pastedKey = 'fake-key-paste-test-save-8888';
-
-    // 1. Paste and test: key stays in the field and is not persisted yet
-    $ai = Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', $pastedKey)
-        ->call('testConnection')
-        ->assertHasNoErrors()
-        ->assertSee('Connection succeeded.')
-        ->assertSet('apiKey', $pastedKey);
-
-    expect(AiSetting::where('provider', 'gemini')->exists())->toBeFalse();
-    Http::assertSentCount(1);
-
-    // 2. Save without pasting again: key is stored and then cleared from the field
-    $ai
-        ->call('save')
-        ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '')
-        ->assertSee('8888')
-        ->assertDontSee($pastedKey);
-
-    expect(json_encode($ai->snapshot))->not->toContain($pastedKey);
-
-    $resolver = app(AiSettings::class);
-    expect($resolver->isConfigured())->toBeTrue()
-        ->and($resolver->resolve()->origin)->toBe('settings')
-        ->and($resolver->resolve()->apiKey)->toBe($pastedKey);
-
-    // 3. Classify uses the newly saved key
-    $result = app(PrismSourceClassifier::class)->classify(new ClassificationInput(
-        name: 'Tech Digest',
-        domain: 'techdigest.example.com',
-        kind: 'newsletter',
-        description: 'Weekly engineering news.',
-    ), $resolver->resolve());
-
-    expect($result->isFailure())->toBeFalse();
-    Http::assertSentCount(3);
-    Http::assertSent(function (Request $request) use ($pastedKey): bool {
-        return $request->header('x-goog-api-key') === [$pastedKey];
-    });
-});
-
-it('walks the owner through picking, testing, saving, switching, switching back, and removing providers', function () {
+it('walks the owner through connecting, switching, switching back, and disconnecting providers', function () {
     config([
         'prism.providers.gemini.api_key' => '',
         'tagging.model' => 'gemini-2.5-flash-lite',
@@ -470,46 +367,31 @@ it('walks the owner through picking, testing, saving, switching, switching back,
     $resolver = app(AiSettings::class);
     $geminiKey = 'fake-journey-gemini-1111';
 
-    // 1. Save Gemini first
+    // 1. Connect Gemini first: becomes active
     $ai = Livewire::test(AiSettingsComponent::class)
-        ->assertSet('provider', 'gemini')
-        ->set('apiKey', $geminiKey)
-        ->set('model', 'gemini-2.5-flash')
-        ->call('save')
+        ->call('connect', 'gemini', $geminiKey, null, 'gemini-2.5-flash')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '')
+        ->assertSee('In use')
         ->assertDontSee($geminiKey);
 
     expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
         ->and($resolver->activeProvider())->toBe(AiProvider::Gemini);
 
-    // 2. Pick Ollama in the dropdown: loads form, clears key and messages, does NOT activate Ollama yet
+    // 2. Connect Ollama: stores Ollama, keeps Gemini in use
     $ai
-        ->set('provider', 'ollama')
+        ->call('connect', 'ollama', null, 'http://ollama.local:11434', 'llama3.2:3b')
         ->assertHasNoErrors()
-        ->assertSet('apiKey', '')
-        ->assertSet('model', '')
-        ->assertSet('errorMessage', null)
-        ->assertSet('flashMessage', null)
+        ->assertDispatched('ai-settings-updated')
         ->assertDontSee($geminiKey);
 
     expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
-        ->and($resolver->activeProvider())->toBe(AiProvider::Gemini);
+        ->and($resolver->activeProvider())->toBe(AiProvider::Gemini)
+        ->and($resolver->resolve(AiProvider::Ollama)->isConfigured())->toBeTrue();
 
-    // 3. Test Ollama before saving: sends request, keeps active provider as Gemini
+    // 3. Use Ollama: activates Ollama with url and llama3.2:3b
     $ai
-        ->set('url', 'http://ollama.local:11434')
-        ->set('model', 'llama3.2:3b')
-        ->call('testConnection')
-        ->assertHasNoErrors()
-        ->assertSee('Connection succeeded.');
-
-    expect($resolver->activeProvider())->toBe(AiProvider::Gemini);
-
-    // 4. Save Ollama: activates Ollama with url and llama3.2:3b (no key)
-    $ai
-        ->call('save')
+        ->call('useProvider', 'ollama')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated');
 
@@ -517,22 +399,11 @@ it('walks the owner through picking, testing, saving, switching, switching back,
         ->and($resolver->resolve()->url)->toBe('http://ollama.local:11434')
         ->and($resolver->resolve()->model)->toBe('llama3.2:3b');
 
-    // 5. Switch back to Gemini: restores stored model, never exposes key, saving activates Gemini again
+    // 4. Switch back to Gemini: preserves stored key and model, never exposes key
     $ai
-        ->set('provider', 'gemini')
-        ->assertSet('apiKey', '')
-        ->assertSet('model', 'gemini-2.5-flash')
-        ->assertSee('1111')
-        ->assertDontSee($geminiKey);
-
-    expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
-        ->and($resolver->activeProvider())->toBe(AiProvider::Ollama);
-
-    $ai
-        ->call('save')
+        ->call('useProvider', 'gemini')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '')
         ->assertDontSee($geminiKey);
 
     expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
@@ -540,12 +411,12 @@ it('walks the owner through picking, testing, saving, switching, switching back,
         ->and($resolver->resolve()->apiKey)->toBe($geminiKey)
         ->and($resolver->resolve()->model)->toBe('gemini-2.5-flash');
 
-    // 6. Remove the active provider (Gemini) while Ollama is configured: clears it and does NOT switch to Ollama
+    // 5. Disconnect the active provider (Gemini) while Ollama is configured: clears it and does NOT switch to Ollama
     $ai
-        ->set('provider', 'gemini')
-        ->call('remove')
+        ->call('disconnect', 'gemini')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
+        ->assertDontSee('In use')
         ->assertDontSee($geminiKey);
 
     expect(json_encode($ai->snapshot))->not->toContain($geminiKey)
@@ -553,15 +424,11 @@ it('walks the owner through picking, testing, saving, switching, switching back,
         ->and($resolver->isConfigured())->toBeFalse()
         ->and($resolver->resolve(AiProvider::Ollama)->isConfigured())->toBeTrue();
 
-    // 7. Re-save Gemini, then remove the inactive provider (Ollama): Gemini stays active and working
+    // 6. Reconnect Gemini, then disconnect the inactive provider (Ollama): Gemini stays active and working
     $ai
-        ->set('provider', 'gemini')
-        ->set('apiKey', $geminiKey)
-        ->set('model', 'gemini-2.5-flash')
-        ->call('save')
+        ->call('connect', 'gemini', $geminiKey, null, 'gemini-2.5-flash')
         ->assertHasNoErrors()
-        ->set('provider', 'ollama')
-        ->call('remove')
+        ->call('disconnect', 'ollama')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated');
 
@@ -571,7 +438,7 @@ it('walks the owner through picking, testing, saving, switching, switching back,
         ->and($resolver->resolve(AiProvider::Ollama)->isConfigured())->toBeFalse();
 });
 
-it('clears an old field error once the field is corrected and the owner tests or saves again', function (string $action) {
+it('clears an old field error once the field is corrected and the owner retries connect', function () {
     Http::fake(['http://ollama.local:11434/*' => Http::response('', 500)]);
 
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
@@ -579,13 +446,9 @@ it('clears an old field error once the field is corrected and the owner tests or
     $this->actingAs($owner);
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'ollama')
-        ->set('url', 'http://user:pass@ollama.local:11434')
-        ->set('model', 'llama3.2:3b')
-        ->call('save')
+        ->call('connect', 'ollama', null, 'http://user:pass@ollama.local:11434', 'llama3.2:3b')
         ->assertHasErrors(['url'])
-        ->set('url', 'http://ollama.local:11434')
-        ->call($action)
-        ->assertHasNoErrors()
+        ->call('connect', 'ollama', null, 'http://ollama.local:11434', 'llama3.2:3b')
+        ->assertHasNoErrors(['url'])
         ->assertDontSee('without credentials');
-})->with(['testConnection', 'save']);
+});

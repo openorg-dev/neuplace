@@ -191,7 +191,26 @@ class AiSettings
     {
         DB::transaction(function () use ($provider): void {
             DB::table('ai_settings')->update(['is_active' => false]);
-            DB::table('ai_settings')->where('provider', $provider->value)->update(['is_active' => true]);
+
+            $updated = DB::table('ai_settings')
+                ->where('provider', $provider->value)
+                ->update([
+                    'is_active' => true,
+                    'updated_at' => now(),
+                ]);
+
+            if ($updated === 0) {
+                $now = now();
+                DB::table('ai_settings')->insert([
+                    'provider' => $provider->value,
+                    'api_key' => null,
+                    'url' => null,
+                    'model' => null,
+                    'is_active' => true,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
         });
     }
 

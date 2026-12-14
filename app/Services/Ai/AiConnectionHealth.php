@@ -25,13 +25,13 @@ class AiConnectionHealth
         return $this->aiSettings->activeProvider();
     }
 
-    public function status(): AiConnectionStatus
+    public function status(?AiProvider $provider = null): AiConnectionStatus
     {
         if (config('services.source_classifier', 'gemini') !== 'gemini') {
             return AiConnectionStatus::Healthy;
         }
 
-        $config = $this->aiSettings->resolve();
+        $config = $this->aiSettings->resolve($provider);
 
         if (! $config->isConfigured()) {
             return AiConnectionStatus::NotConfigured;
@@ -46,13 +46,13 @@ class AiConnectionHealth
         return $check->ok ? AiConnectionStatus::Healthy : AiConnectionStatus::Failed;
     }
 
-    public function problem(): ?AiConnectionProblem
+    public function problem(?AiProvider $provider = null): ?AiConnectionProblem
     {
         if (config('services.source_classifier', 'gemini') !== 'gemini') {
             return null;
         }
 
-        $config = $this->aiSettings->resolve();
+        $config = $this->aiSettings->resolve($provider);
 
         if (! $config->isConfigured()) {
             return null;

@@ -280,22 +280,22 @@ it('treats an undecryptable stored key as not configured, stops classifier and j
     // Settings > AI screen tells the owner a new key is needed
     $screen = Livewire::test(AiSettingsComponent::class)
         ->assertOk()
+        ->assertSee('In use')
         ->assertDontSee($corruptedPayload)
         ->assertDontSee('fake-key-env-fallback');
 
-    expect($screen->html())->toMatch('/new.*key|key.*again|re-enter|cannot be (read|decrypted)|could not be (read|decrypted)/i');
+    expect($screen->html())->toMatch("/can't be read|cannot be (read|decrypted)|could not be (read|decrypted)/i");
 
     Http::fake([
         'https://generativelanguage.googleapis.com/*' => Http::response(fakeGeminiSuccessResponse(), 200),
     ]);
 
-    // Saving a new key recovers configuration and is used by the classifier
+    // Updating with a new key recovers configuration and is used by the classifier
     $screen
-        ->set('apiKey', 'fake-key-recovered-7777')
-        ->call('save')
+        ->call('updateConnection', 'gemini', 'fake-key-recovered-7777', null, null)
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSet('apiKey', '');
+        ->assertDontSee('fake-key-recovered-7777');
 
     $recoveredConfig = $resolver->resolve();
     expect($resolver->isConfigured())->toBeTrue()

@@ -76,58 +76,68 @@ it('denies non-owners with 403 on mount and on every AiSettings action', functio
     // If owner privileges are revoked after mount, every action still responds 403
     $this->actingAs($owner);
 
-    foreach (['save', 'remove', 'testConnection'] as $action) {
+    $actions = [
+        ['connect', ['gemini', 'fake-key-settings-7777', null, null]],
+        ['updateConnection', ['gemini', 'fake-key-settings-7777', null, null]],
+        ['useProvider', ['gemini']],
+        ['testConnection', ['gemini']],
+        ['disconnect', ['gemini']],
+    ];
+
+    foreach ($actions as [$action, $args]) {
         allowCeUser($owner, $member);
         $component = Livewire::test(AiSettingsComponent::class)->assertOk();
 
-        if ($action === 'save') {
-            $component->set('provider', 'gemini')->set('apiKey', 'fake-key-settings-7777');
-        }
-
         allowCeUser($member, $owner);
-        $component->call($action)->assertStatus(403);
+        $component->call($action, ...$args)->assertStatus(403);
     }
-
-    // Changing the provider loads another provider's stored address and model, so it is guarded too
-    allowCeUser($owner, $member);
-    $component = Livewire::test(AiSettingsComponent::class)->assertOk();
-    allowCeUser($member, $owner);
-    $component->set('provider', 'ollama')->assertStatus(403);
 
     expect(AiSetting::count())->toBe(0);
     Http::assertNothingSent();
 });
 
-it('never exposes the stored key in HTML, Livewire snapshot, model serialization, or plaintext database storage for any provider', function (string $providerValue, string $providerLabel, string $secretKey, string $lastFour) {
+it('never exposes a typed or stored key in HTML, Livewire snapshot, model serialization, or plaintext database storage', function (string $providerValue, string $providerLabel, string $secretKey, string $lastFour) {
     config(['prism.providers.gemini.api_key' => '']);
 
+    $accept = false;
     Http::fake([
-        'https://generativelanguage.googleapis.com/*' => Http::response([
-            'candidates' => [
-                [
-                    'content' => [
-                        'parts' => [
-                            ['text' => json_encode(['topic' => 'design', 'purpose' => 'publication'], JSON_THROW_ON_ERROR)],
+        'https://generativelanguage.googleapis.com/*' => function () use (&$accept, $secretKey) {
+            return $accept
+                ? Http::response([
+                    'candidates' => [
+                        [
+                            'content' => [
+                                'parts' => [
+                                    ['text' => json_encode(['topic' => 'design', 'purpose' => 'publication'], JSON_THROW_ON_ERROR)],
+                                ],
+                            ],
+                            'finishReason' => 'STOP',
                         ],
                     ],
-                    'finishReason' => 'STOP',
-                ],
-            ],
-            'modelVersion' => 'gemini-test',
-            'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 5],
-        ], 200),
+                    'modelVersion' => 'gemini-test',
+                    'usageMetadata' => ['promptTokenCount' => 10, 'candidatesTokenCount' => 5],
+                ], 200)
+                : Http::response(['error' => ['code' => 403, 'message' => 'Rejected '.$secretKey, 'status' => 'PERMISSION_DENIED']], 403);
+        },
     ]);
 
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
 
+    // Even after a failed connect test, the typed key must never appear in HTML or Livewire snapshot
+    $failedComponent = Livewire::test(AiSettingsComponent::class)
+        ->call('connect', $providerValue, $secretKey, null, null)
+        ->assertHasErrors(['apiKey'])
+        ->assertDontSee($secretKey);
+
+    expect(json_encode($failedComponent->snapshot))->not->toContain($secretKey);
+
+    // After a successful connect, the key is absent from HTML and Livewire snapshot
+    $accept = true;
     $component = Livewire::test(AiSettingsComponent::class)
-        ->set('provider', $providerValue)
-        ->set('apiKey', $secretKey)
-        ->call('save')
+        ->call('connect', $providerValue, $secretKey, null, null)
         ->assertHasNoErrors()
-        ->assertSet('apiKey', '')
         ->assertDontSee($secretKey);
 
     expect(json_encode($component->snapshot))->not->toContain($secretKey);
@@ -144,7 +154,7 @@ it('never exposes the stored key in HTML, Livewire snapshot, model serialization
         ->and($record->toArray())->not->toHaveKey('api_key')
         ->and($record->toJson())->not->toContain($secretKey);
 
-    // Rendered page and Livewire snapshot show only last four characters, never the full key
+    // Rendered page and Livewire snapshot show only last four characters (in Edit), never the full key
     $freshComponent = Livewire::test(AiSettingsComponent::class)
         ->assertOk()
         ->assertSee($providerLabel)
@@ -153,20 +163,9 @@ it('never exposes the stored key in HTML, Livewire snapshot, model serialization
 
     expect(json_encode($freshComponent->snapshot))->not->toContain($secretKey);
 
-    // Switching to another provider and back never leaks the key
+    // Disconnecting the key never leaks it into HTML or snapshot
     $freshComponent
-        ->set('provider', 'ollama')
-        ->assertDontSee($secretKey);
-    expect(json_encode($freshComponent->snapshot))->not->toContain($secretKey);
-
-    $freshComponent
-        ->set('provider', $providerValue)
-        ->assertDontSee($secretKey);
-    expect(json_encode($freshComponent->snapshot))->not->toContain($secretKey);
-
-    // Removing the key never leaks it into HTML or snapshot
-    $freshComponent
-        ->call('remove')
+        ->call('disconnect', $providerValue)
         ->assertHasNoErrors()
         ->assertDontSee($secretKey);
     expect(json_encode($freshComponent->snapshot))->not->toContain($secretKey);
@@ -183,19 +182,24 @@ it('rejects unknown provider values with a validation error instead of an except
     $this->actingAs($owner);
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', $badProvider)
-        ->call('save')
-        ->assertHasErrors(['provider']);
+        ->call('connect', $badProvider, 'fake-key-1234', null, null)
+        ->assertHasErrors();
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', $badProvider)
-        ->call('testConnection')
-        ->assertHasErrors(['provider']);
+        ->call('updateConnection', $badProvider, 'fake-key-1234', null, null)
+        ->assertHasErrors();
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', $badProvider)
-        ->call('remove')
-        ->assertHasErrors(['provider']);
+        ->call('useProvider', $badProvider)
+        ->assertHasErrors();
+
+    Livewire::test(AiSettingsComponent::class)
+        ->call('testConnection', $badProvider)
+        ->assertHasErrors();
+
+    Livewire::test(AiSettingsComponent::class)
+        ->call('disconnect', $badProvider)
+        ->assertHasErrors();
 
     expect(AiSetting::count())->toBe(0);
     Http::assertNothingSent();
@@ -207,7 +211,7 @@ it('rejects unknown provider values with a validation error instead of an except
     'traversal' => ['../gemini'],
 ]);
 
-it('refuses invalid model names with path characters, query characters, spaces, or excessive length on save and test', function (string $badModel) {
+it('refuses invalid model names with path characters, query characters, spaces, or excessive length on connect and edit', function (string $badModel) {
     config(['prism.providers.gemini.api_key' => '']);
 
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
@@ -215,19 +219,18 @@ it('refuses invalid model names with path characters, query characters, spaces, 
     $this->actingAs($owner);
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', 'fake-key-settings-1234')
-        ->set('model', $badModel)
-        ->call('save')
+        ->call('connect', 'gemini', 'fake-key-settings-1234', null, $badModel)
         ->assertHasErrors(['model']);
 
     expect(AiSetting::where('provider', 'gemini')->exists())->toBeFalse();
 
+    app(\App\Services\Ai\AiSettings::class)->save(AiProvider::Gemini, 'fake-key-settings-1234', null, 'gemini-2.5-flash');
+
     Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', 'fake-key-settings-1234')
-        ->set('model', $badModel)
-        ->call('testConnection')
+        ->call('updateConnection', 'gemini', '', null, $badModel)
         ->assertHasErrors(['model']);
 
+    expect(app(\App\Services\Ai\AiSettings::class)->resolve(AiProvider::Gemini)->model)->toBe('gemini-2.5-flash');
     Http::assertNothingSent();
 })->with([
     'slash' => ['gemini-2.5-flash/extra'],
@@ -237,27 +240,24 @@ it('refuses invalid model names with path characters, query characters, spaces, 
     'too long' => [str_repeat('a', 101)],
 ]);
 
-it('validates Ollama addresses and rejects non-HTTP schemes and URLs with user info on save and test', function (string $badUrl) {
+it('validates Ollama addresses and rejects non-HTTP schemes and URLs with user info on connect and edit', function (string $badUrl) {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner);
     $this->actingAs($owner);
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', AiProvider::Ollama->value)
-        ->set('url', $badUrl)
-        ->set('model', 'llama3.2:3b')
-        ->call('save')
+        ->call('connect', AiProvider::Ollama->value, null, $badUrl, 'llama3.2:3b')
         ->assertHasErrors(['url']);
 
     expect(AiSetting::where('provider', 'ollama')->exists())->toBeFalse();
 
+    app(\App\Services\Ai\AiSettings::class)->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
+
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', AiProvider::Ollama->value)
-        ->set('url', $badUrl)
-        ->set('model', 'llama3.2:3b')
-        ->call('testConnection')
+        ->call('updateConnection', AiProvider::Ollama->value, null, $badUrl, 'llama3.2:3b')
         ->assertHasErrors(['url']);
 
+    expect(app(\App\Services\Ai\AiSettings::class)->resolve(AiProvider::Ollama)->url)->toBe('http://ollama.local:11434');
     Http::assertNothingSent();
 })->with([
     'empty' => [''],
@@ -288,28 +288,26 @@ it('accepts valid Ollama model names including colons and slashes and rejects em
         ], 200),
     ]);
 
-    foreach (['llama3.2:3b', 'library/llama3.2:3b', str_repeat('a', 200)] as $validModel) {
+    Livewire::test(AiSettingsComponent::class)
+        ->call('connect', AiProvider::Ollama->value, null, 'http://ollama.local:11434', 'llama3.2:3b')
+        ->assertHasNoErrors();
+
+    foreach (['library/llama3.2:3b', str_repeat('a', 200)] as $validModel) {
         Livewire::test(AiSettingsComponent::class)
-            ->set('provider', AiProvider::Ollama->value)
-            ->set('url', 'http://ollama.local:11434')
-            ->set('model', $validModel)
-            ->call('save')
+            ->call('updateConnection', AiProvider::Ollama->value, null, 'http://ollama.local:11434', $validModel)
             ->assertHasNoErrors();
     }
 
     foreach (['', 'llama 3.2', 'llama3.2?foo=1', 'llama3.2#tag', str_repeat('a', 201)] as $badModel) {
         Livewire::test(AiSettingsComponent::class)
-            ->set('provider', AiProvider::Ollama->value)
-            ->set('url', 'http://ollama.local:11434')
-            ->set('model', $badModel)
-            ->call('save')
+            ->call('updateConnection', AiProvider::Ollama->value, null, 'http://ollama.local:11434', $badModel)
             ->assertHasErrors(['model']);
     }
 
     Http::assertSentCount(3);
 });
 
-it('refuses typed API keys containing spaces or non-ASCII characters on save and test', function (string $badKey) {
+it('refuses typed API keys containing spaces or non-ASCII characters on connect and edit', function (string $badKey) {
     config(['prism.providers.gemini.api_key' => '']);
 
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
@@ -317,17 +315,18 @@ it('refuses typed API keys containing spaces or non-ASCII characters on save and
     $this->actingAs($owner);
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', $badKey)
-        ->call('save')
+        ->call('connect', 'gemini', $badKey, null, null)
         ->assertHasErrors(['apiKey']);
 
     expect(AiSetting::where('provider', 'gemini')->exists())->toBeFalse();
 
+    app(\App\Services\Ai\AiSettings::class)->save(AiProvider::Gemini, 'fake-valid-key-1234', null, null);
+
     Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', $badKey)
-        ->call('testConnection')
+        ->call('updateConnection', 'gemini', $badKey, null, null)
         ->assertHasErrors(['apiKey']);
 
+    expect(app(\App\Services\Ai\AiSettings::class)->resolve(AiProvider::Gemini)->apiKey)->toBe('fake-valid-key-1234');
     Http::assertNothingSent();
 })->with([
     'space' => ['fake key with spaces'],
@@ -363,7 +362,7 @@ it('directs the owner to Settings > AI and shows a non-owner message when AI is 
         ->and($memberHtml)->not->toContain(route('settings.index', ['page' => 'ai']));
 });
 
-it('names the active provider while another one is viewed and keeps it active when the viewed one is removed', function () {
+it('keeps the active provider active when an inactive provider is disconnected', function () {
     config(['prism.providers.gemini.api_key' => 'fake-env-key-1234']);
 
     $owner = User::factory()->create(['email' => 'owner@example.com', 'email_verified_at' => now()]);
@@ -375,14 +374,12 @@ it('names the active provider while another one is viewed and keeps it active wh
     $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
 
     Livewire::test(AiSettingsComponent::class)
-        ->assertSet('provider', 'ollama')
-        ->assertDontSee('Save to switch.')
-        ->set('provider', 'gemini')
-        ->assertSee('Active: Ollama. Save to switch.')
-        ->call('remove')
-        ->assertSee('Saved settings removed.')
-        ->assertDontSee('The .env key is now active.');
+        ->assertSee('In use')
+        ->call('disconnect', 'gemini')
+        ->assertHasNoErrors()
+        ->assertDispatched('ai-settings-updated');
 
     expect($aiSettings->activeProvider())->toBe(AiProvider::Ollama)
-        ->and($aiSettings->isConfigured())->toBeTrue();
+        ->and($aiSettings->isConfigured())->toBeTrue()
+        ->and($aiSettings->resolve(AiProvider::Gemini)->origin)->toBe('env');
 });

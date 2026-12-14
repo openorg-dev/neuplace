@@ -118,25 +118,21 @@ it('walks the owner through not configured, rejected key, healthy key, consent, 
     Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
     Http::assertNothingSent();
 
-    // 2. Save a rejected key: save succeeds, state becomes failed with reason, switch still cannot open, nothing queued
+    // 2. Connect with a rejected key: nothing is stored, status stays NotConfigured, switch still cannot open
     $ai = Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', 'fake-rejected-key-1111')
-        ->call('save')
-        ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertSee('AI settings saved, but: API key was rejected.')
-        ->assertSet('apiKey', '');
+        ->call('connect', 'gemini', 'fake-rejected-key-1111', null, null)
+        ->assertHasErrors(['apiKey'])
+        ->assertSee('API key was rejected.')
+        ->assertDontSee('fake-rejected-key-1111');
 
-    expect($aiSettings->resolve()->apiKey)->toBe('fake-rejected-key-1111')
-        ->and($health->status())->toBe(AiConnectionStatus::Failed)
-        ->and($health->problem())->toBe(AiConnectionProblem::KeyRejected)
-        ->and($health->blocksJobs())->toBeTrue();
+    expect($aiSettings->resolve()->apiKey)->toBeNull()
+        ->and($health->status())->toBe(AiConnectionStatus::NotConfigured)
+        ->and($health->blocksJobs())->toBeFalse();
 
     $content
         ->dispatch('ai-settings-updated')
         ->assertSet('auto_tagging', false)
-        ->assertSee('AI is not working: API key was rejected. Check')
-        ->assertDontSee('Set up AI in')
+        ->assertSee('Set up AI in')
         ->set('auto_tagging', true)
         ->assertSet('showAutoTaggingModal', false)
         ->assertSet('auto_tagging', false)
@@ -150,16 +146,15 @@ it('walks the owner through not configured, rejected key, healthy key, consent, 
     Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
     Http::assertSentCount(1);
 
-    // 3. Save a good key: state becomes healthy, notice line disappears
+    // 3. Connect with a good key: stored and active, state becomes healthy, notice line disappears
     $responseMode = 'ok';
 
     $ai
-        ->set('apiKey', 'fake-good-key-2222')
-        ->call('save')
+        ->call('connect', 'gemini', 'fake-good-key-2222', null, null)
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSee('AI settings saved. Connection succeeded.')
-        ->assertSet('apiKey', '');
+        ->assertSee('In use')
+        ->assertDontSee('fake-good-key-2222');
 
     expect($health->status())->toBe(AiConnectionStatus::Healthy)
         ->and($health->problem())->toBeNull()
@@ -210,7 +205,6 @@ it('walks the owner through not configured, rejected key, healthy key, consent, 
     UserSourceSetting::create(['user_id' => $owner->id, 'source_id' => $firstSource->id, 'status' => 'active']);
     UserSourceSetting::create(['user_id' => $owner->id, 'source_id' => $secondSource->id, 'status' => 'active']);
 
-    // Creating UserSourceSetting rows for an opted-in user while healthy triggers the observer; reset Bus and release the faked Step 4 backfill's unique lock before testing blocked behaviour and later recovery backfill
     Bus::fake([BackfillSourceClassificationJob::class, ClassifySourceJob::class]);
     (new UniqueLock(app(CacheRepository::class)))->release(new BackfillSourceClassificationJob($owner->id));
 
@@ -246,15 +240,14 @@ it('walks the owner through not configured, rejected key, healthy key, consent, 
     expect($secondSource->fresh()->status_tagging)->toBe(Source::STATUS_PENDING);
     Bus::assertNotDispatched(ClassifySourceJob::class);
 
-    // 6. Save a good key again: notice gone, still on without re-enabling, backfill queued for opted-in owner
+    // 6. Edit with a good key: notice gone, still on without re-enabling, backfill queued for opted-in owner
     $responseMode = 'ok';
 
     $ai
-        ->set('apiKey', 'fake-good-key-3333')
-        ->call('save')
+        ->call('updateConnection', 'gemini', 'fake-good-key-3333', null, null)
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSee('AI settings saved. Connection succeeded.');
+        ->assertDontSee('fake-good-key-3333');
 
     expect($health->status())->toBe(AiConnectionStatus::Healthy)
         ->and($health->problem())->toBeNull()
@@ -271,15 +264,14 @@ it('walks the owner through not configured, rejected key, healthy key, consent, 
         ->assertSet('auto_tagging', true)
         ->assertDontSee('AI is not working');
 
-    // 7. Break connection again, turn off while failed, then confirm it cannot be turned back on while failed
+    // 7. Break connection again via testConnection, turn off while failed, then confirm it cannot be turned back on while failed
     $responseMode = 'reject';
 
     $ai
-        ->set('apiKey', 'fake-rejected-key-4444')
-        ->call('save')
+        ->call('testConnection', 'gemini')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
-        ->assertSee('AI settings saved, but: API key was rejected.');
+        ->assertSee('API key was rejected.');
 
     expect($health->status())->toBe(AiConnectionStatus::Failed);
 
@@ -317,15 +309,14 @@ it('walks the owner through an env-only key from untested to healthy, then inval
     $aiSettings = app(AiSettings::class);
 
     $requestedModels = [];
-    $failCustomModel = true;
 
     Http::fake([
-        'https://generativelanguage.googleapis.com/*' => function (Request $request) use (&$requestedModels, &$failCustomModel) {
+        'https://generativelanguage.googleapis.com/*' => function (Request $request) use (&$requestedModels) {
             if (preg_match('#models/([^:]+):generateContent#', $request->url(), $matches)) {
                 $requestedModels[] = $matches[1];
             }
 
-            if ($failCustomModel && str_contains($request->url(), 'models/gemini-missing-model:generateContent')) {
+            if (str_contains($request->url(), 'models/gemini-missing-model:generateContent')) {
                 return Http::response([
                     'error' => [
                         'code' => 404,
@@ -354,7 +345,7 @@ it('walks the owner through an env-only key from untested to healthy, then inval
 
     // 2. Owner tests connection in Settings > AI: becomes healthy, Content opens switch
     $ai = Livewire::test(AiSettingsComponent::class)
-        ->call('testConnection')
+        ->call('testConnection', 'gemini')
         ->assertHasNoErrors()
         ->assertDispatched('ai-settings-updated')
         ->assertSee('Connection succeeded.');
@@ -377,38 +368,29 @@ it('walks the owner through an env-only key from untested to healthy, then inval
     $aiSettings->save(AiProvider::Gemini, null, null, 'gemini-2.5-flash');
     expect($health->status())->toBe(AiConnectionStatus::Untested);
 
-    // 4. Saving a new model in Settings > AI tests the new model and stores the new result
+    // 4. Editing to a missing model fails on the model field and leaves the saved model unchanged
     $ai
-        ->set('model', 'gemini-missing-model')
-        ->call('save')
-        ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertSee('AI settings saved, but: Model was not found.');
+        ->call('updateConnection', 'gemini', '', null, 'gemini-missing-model')
+        ->assertHasErrors(['model'])
+        ->assertSee('Model was not found.');
 
-    $secondFingerprint = AiConnectionCheck::where('provider', 'gemini')->value('fingerprint');
-    expect($secondFingerprint)->not->toBe($firstFingerprint)
-        ->and($health->status())->toBe(AiConnectionStatus::Failed)
-        ->and($health->problem())->toBe(AiConnectionProblem::ModelNotFound)
+    expect($aiSettings->resolve()->model)->toBe('gemini-2.5-flash')
+        ->and($health->status())->toBe(AiConnectionStatus::Untested)
         ->and($requestedModels)->toBe(['gemini-2.5-flash-lite', 'gemini-missing-model']);
 
-    $content
-        ->dispatch('ai-settings-updated')
-        ->assertSet('auto_tagging', true)
-        ->assertSee('AI is not working: Model was not found. Check');
-
-    // 5. Clearing the model back to default retests and recovers to healthy
+    // 5. Clearing the model back to default via Edit tests the default model, saves, and recovers to healthy
     $ai
-        ->set('model', '')
-        ->call('save')
+        ->call('updateConnection', 'gemini', '', null, '')
         ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertSee('AI settings saved. Connection succeeded.');
+        ->assertDispatched('ai-settings-updated');
 
     expect($health->status())->toBe(AiConnectionStatus::Healthy)
+        ->and($aiSettings->resolve()->model)->toBe('gemini-2.5-flash-lite')
         ->and($requestedModels)->toBe(['gemini-2.5-flash-lite', 'gemini-missing-model', 'gemini-2.5-flash-lite']);
 
     $content
         ->dispatch('ai-settings-updated')
         ->assertSet('auto_tagging', true)
-        ->assertDontSee('AI is not working');
+        ->assertDontSee('AI is not working')
+        ->assertDontSee('Test your AI connection');
 });

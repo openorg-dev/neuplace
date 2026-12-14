@@ -91,7 +91,7 @@ beforeEach(function () {
     ]);
 });
 
-it('does not change stored health when testing typed unsaved values', function () {
+it('does not change stored health when a failed edit tests bad unsaved values', function () {
     Bus::fake([BackfillSourceClassificationJob::class]);
 
     $owner = User::factory()->create(['email' => 'owner@example.com', 'preferences' => ['auto_tagging' => true]]);
@@ -110,7 +110,7 @@ it('does not change stored health when testing typed unsaved values', function (
     $storedCheck = AiConnectionCheck::where('provider', 'gemini')->firstOrFail();
     expect($health->status())->toBe(AiConnectionStatus::Healthy);
 
-    // Testing a bad unsaved key must not mark the healthy stored key failed
+    // Attempting an edit with a bad unsaved key must not mark the healthy stored key failed or overwrite it
     Http::fake([
         'https://generativelanguage.googleapis.com/*' => function (Request $request) {
             if ($request->header('x-goog-api-key') === ['fake-unsaved-bad-9999']) {
@@ -124,26 +124,31 @@ it('does not change stored health when testing typed unsaved values', function (
     ]);
 
     Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', 'fake-unsaved-bad-9999')
-        ->call('testConnection')
+        ->call('updateConnection', 'gemini', 'fake-unsaved-bad-9999', null, 'gemini-2.5-flash-lite')
         ->assertOk()
+        ->assertHasErrors(['apiKey'])
         ->assertSee('API key was rejected.');
 
-    $afterBadTest = AiConnectionCheck::where('provider', 'gemini')->firstOrFail();
-    expect($health->status())->toBe(AiConnectionStatus::Healthy)
-        ->and($afterBadTest->ok)->toBeTrue()
-        ->and($afterBadTest->problem)->toBeNull()
-        ->and($afterBadTest->fingerprint)->toBe($storedCheck->fingerprint);
+    $afterBadEdit = AiConnectionCheck::where('provider', 'gemini')->firstOrFail();
+    expect($aiSettings->resolve()->apiKey)->toBe('fake-stored-good-1111')
+        ->and($health->status())->toBe(AiConnectionStatus::Healthy)
+        ->and($afterBadEdit->ok)->toBeTrue()
+        ->and($afterBadEdit->problem)->toBeNull()
+        ->and($afterBadEdit->fingerprint)->toBe($storedCheck->fingerprint);
 
-    // Testing a good unsaved key must not mark a failed stored key healthy or queue backfill
+    // Direct record() with a mismatched config fingerprint must not change a failed stored key to healthy
     $health->record($aiSettings->resolve(), AiConnectionProblem::KeyRejected);
     expect($health->status())->toBe(AiConnectionStatus::Failed);
 
-    Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', 'fake-unsaved-good-8888')
-        ->call('testConnection')
-        ->assertOk()
-        ->assertSee('Connection succeeded.');
+    $mismatchedConfig = new AiProviderConfig(
+        provider: AiProvider::Gemini,
+        apiKey: 'fake-unsaved-good-8888',
+        url: null,
+        model: 'gemini-2.5-flash-lite',
+        origin: 'settings',
+        undecryptable: false,
+    );
+    $health->record($mismatchedConfig, null);
 
     expect($health->status())->toBe(AiConnectionStatus::Failed)
         ->and($health->problem())->toBe(AiConnectionProblem::KeyRejected);
@@ -240,23 +245,32 @@ it('leaves stored state unchanged on temporary 429 and 503 responses', function 
         ], $status),
     ]);
 
-    // 1. From Untested: testConnection reports the error but writes no check row
-    Livewire::test(AiSettingsComponent::class)
-        ->call('testConnection')
+    // 1. From Untested: testConnection reports the error in the row but writes no check row
+    $untestedComponent = Livewire::test(AiSettingsComponent::class)
+        ->call('testConnection', 'gemini')
         ->assertOk()
         ->assertSee($expectedProblem->message(AiProvider::Gemini));
 
-    expect($health->status())->toBe(AiConnectionStatus::Untested)
+    expect($untestedComponent->get('results.gemini'))->toBe([
+        'ok' => false,
+        'message' => $expectedProblem->message(AiProvider::Gemini),
+    ])
+        ->and($health->status())->toBe(AiConnectionStatus::Untested)
         ->and(AiConnectionCheck::count())->toBe(0);
 
     // 2. From Healthy: temporary failure in testConnection or record() leaves it Healthy
     $health->record($aiSettings->resolve(), null);
     expect($health->status())->toBe(AiConnectionStatus::Healthy);
 
-    Livewire::test(AiSettingsComponent::class)
-        ->call('testConnection')
+    $healthyComponent = Livewire::test(AiSettingsComponent::class)
+        ->call('testConnection', 'gemini')
         ->assertOk()
         ->assertSee($expectedProblem->message(AiProvider::Gemini));
+
+    expect($healthyComponent->get('results.gemini'))->toBe([
+        'ok' => false,
+        'message' => $expectedProblem->message(AiProvider::Gemini),
+    ]);
 
     expect($health->status())->toBe(AiConnectionStatus::Healthy)
         ->and($health->problem())->toBeNull()
@@ -298,14 +312,13 @@ it('marks unreachable as failed without blocking jobs, and recovers to healthy o
         },
     ]);
 
-    // 1. Save while Ollama is unreachable: marked Failed (Unreachable), but jobs are NOT blocked
+    // 1. Configured Ollama becomes unreachable: testConnection marks Failed (Unreachable), but jobs are NOT blocked
+    $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
+
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'ollama')
-        ->set('url', 'http://ollama.local:11434')
-        ->set('model', 'llama3.2:3b')
-        ->call('save')
+        ->call('testConnection', 'ollama')
         ->assertHasNoErrors()
-        ->assertSee('AI settings saved, but: Could not reach Ollama.');
+        ->assertSee('Could not reach Ollama.');
 
     expect($aiSettings->activeProvider())->toBe(AiProvider::Ollama)
         ->and($health->status())->toBe(AiConnectionStatus::Failed)
@@ -413,10 +426,17 @@ it('never leaks the API key or health fingerprint in HTML, Livewire snapshots, o
         ], 403),
     ]);
 
+    $aiFailedConnect = Livewire::test(AiSettingsComponent::class)
+        ->call('connect', 'gemini', $secretKey, null, null)
+        ->assertHasErrors(['apiKey']);
+
+    expect($aiFailedConnect->html())->not->toContain($secretKey)
+        ->and(json_encode($aiFailedConnect->snapshot))->not->toContain($secretKey);
+
+    app(AiSettings::class)->save(AiProvider::Gemini, $secretKey, null, 'gemini-2.5-flash-lite');
     $ai = Livewire::test(AiSettingsComponent::class)
-        ->set('apiKey', $secretKey)
-        ->call('save')
-        ->assertHasNoErrors();
+        ->call('testConnection', 'gemini')
+        ->assertOk();
 
     $check = AiConnectionCheck::where('provider', 'gemini')->firstOrFail();
     $fingerprint = $check->fingerprint;
@@ -465,41 +485,45 @@ it('sends no HTTP requests when opening Content in any connection health state',
     Http::assertNothingSent();
 });
 
-it('saves without sending an HTTP request when the connection test rate limit is reached', function () {
+it('stores nothing and sends no HTTP request when the connection test rate limit is reached', function () {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'preferences' => []]);
     allowCeUser($owner);
     $this->actingAs($owner);
 
     Http::fake([
         'https://generativelanguage.googleapis.com/*' => Http::response(healthTestGeminiOkResponse(), 200),
+        'http://ollama.local:11434/*' => Http::response(healthTestOllamaOkResponse(), 200),
     ]);
+
+    app(AiSettings::class)->save(AiProvider::Gemini, 'fake-limit-key-0001', null, 'gemini-2.5-flash-lite');
 
     $ai = Livewire::test(AiSettingsComponent::class);
 
     // Exhaust the 5-per-minute ai_connection_test rate limit
     for ($i = 1; $i <= 5; $i++) {
         $ai
-            ->set('apiKey', 'fake-limit-key-000'.$i)
-            ->call('testConnection')
+            ->call('testConnection', 'gemini')
             ->assertOk()
             ->assertSee('Connection succeeded.');
     }
 
     Http::assertSentCount(5);
 
-    // Saving at the rate limit still persists the key, sends no HTTP request, and asks the owner to test later
+    // Connecting Ollama at the rate limit stores nothing and sends no HTTP request
     $ai
-        ->set('apiKey', 'fake-saved-at-limit-9999')
-        ->call('save')
-        ->assertHasNoErrors()
-        ->assertDispatched('ai-settings-updated')
-        ->assertSee('AI settings saved. Test the connection to finish.')
-        ->assertSet('apiKey', '');
+        ->call('connect', 'ollama', null, 'http://ollama.local:11434', 'llama3.2:3b')
+        ->assertHasErrors(['connection']);
+
+    // Editing Gemini at the rate limit leaves the saved key unchanged and sends no HTTP request
+    $ai
+        ->call('updateConnection', 'gemini', 'fake-updated-at-limit-9999', null, 'gemini-2.5-flash')
+        ->assertHasErrors(['connection']);
 
     Http::assertSentCount(5);
 
-    expect(app(AiSettings::class)->resolve()->apiKey)->toBe('fake-saved-at-limit-9999')
-        ->and(app(AiConnectionHealth::class)->status())->toBe(AiConnectionStatus::Untested);
+    expect(app(AiSettings::class)->resolve(AiProvider::Ollama)->isConfigured())->toBeFalse()
+        ->and(app(AiSettings::class)->resolve(AiProvider::Gemini)->apiKey)->toBe('fake-limit-key-0001')
+        ->and(app(AiSettings::class)->resolve(AiProvider::Gemini)->model)->toBe('gemini-2.5-flash-lite');
 });
 
 it('does not queue backfill when testing a saved but inactive provider', function () {
@@ -530,10 +554,9 @@ it('does not queue backfill when testing a saved but inactive provider', functio
         'http://ollama.local:11434/*' => Http::response(healthTestOllamaOkResponse(), 200),
     ]);
 
-    // Owner selects Ollama in the form (without saving) and clicks Test connection
+    // Owner tests the inactive Ollama row
     Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'ollama')
-        ->call('testConnection')
+        ->call('testConnection', 'ollama')
         ->assertHasNoErrors()
         ->assertSee('Connection succeeded.');
 
@@ -732,22 +755,23 @@ it('queues the waiting sources when the owner switches back to a provider that w
     };
     $resetBackfill();
 
-    // Switching away queues nothing: the owner has not accepted Ollama
+    // Connecting Ollama while Gemini is in use keeps Gemini active and queues nothing
     $ai = Livewire::test(AiSettingsComponent::class)
-        ->set('provider', 'ollama')
-        ->set('url', 'http://ollama.local:11434')
-        ->set('model', 'llama3.2:3b')
-        ->call('save')
-        ->assertHasNoErrors()
-        ->assertSee('Connection succeeded.');
+        ->call('connect', 'ollama', null, 'http://ollama.local:11434', 'llama3.2:3b')
+        ->assertHasNoErrors();
     Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
 
-    // Switching back with the same key queues the sources that arrived in between
-    $ai->set('provider', 'gemini')->call('save')->assertHasNoErrors();
+    // Switching to Ollama queues nothing: the owner has not accepted Ollama
+    $ai->call('useProvider', 'ollama')->assertHasNoErrors();
+    Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
+
+    // Switching back to Gemini with the same key queues the sources that arrived in between
+    $ai->call('useProvider', 'gemini')->assertHasNoErrors();
     Bus::assertDispatchedTimes(BackfillSourceClassificationJob::class, 1);
 
-    // Saving the same healthy provider again queues nothing
+    // Disconnecting Gemini and reconnecting Gemini with the same values queues waiting sources
     $resetBackfill();
-    $ai->call('save')->assertHasNoErrors();
-    Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
+    $ai->call('disconnect', 'gemini')->assertHasNoErrors();
+    $ai->call('connect', 'gemini', 'fake-switch-back-1111', null, null)->assertHasNoErrors();
+    Bus::assertDispatchedTimes(BackfillSourceClassificationJob::class, 1);
 });

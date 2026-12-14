@@ -1,151 +1,431 @@
-@php
-  $state = $this->aiState;
-  $selected = $this->selectedProvider;
-  $origin = $state['origin'];
-  $lastFour = $state['lastFour'];
-  $hasEnvFallback = $state['hasEnvFallback'];
-  $hasUndecryptableKey = $state['undecryptable'];
-  $providerDescription = $state['active']
-      ? 'Used for automatic source classification.'
-      : 'Active: ' . $this->activeProvider->label() . '. Save to switch.';
-  if ($connectionProblem) {
-      $providerDescription = $connectionProblem->message($selected);
-  }
-  $removeConfirm = $state['active'] && $hasEnvFallback
-      ? 'Remove the saved settings? The GEMINI_API_KEY from .env will take over.'
-      : 'Remove the saved settings for ' . $selected->label() . '?';
-@endphp
+<section class="w-full relative">
+  @unless ($anyConfigured)
+    <flux:text variant="subtle" class="mb-4">
+      Connect a provider to describe your sources by topic and kind. You only need one.
+    </flux:text>
+  @endunless
 
-<section class="w-full relative space-y-6">
   <x-ui.settings.card>
-    <form wire:submit="save" class="w-full divide-y divide-white/5">
-      <x-ui.settings.row title="Provider" :description="$providerDescription">
+    @foreach ($providers as $item)
+      @php
+        $provider = $item['enum'];
+        $value = $item['value'];
+        $label = $item['label'];
+        $state = $item['state'];
+        $isSetUp = $item['isSetUp'];
+        $status = $item['status'];
+        $problem = $item['problem'];
+        $result = $item['result'];
+
+        $badgeColor = null;
+        if ($state['active'] && $isSetUp) {
+            if ($state['undecryptable'] || $status === \App\Enums\AiConnectionStatus::Failed) {
+                $badgeColor = 'red';
+            } elseif ($status === \App\Enums\AiConnectionStatus::Healthy) {
+                $badgeColor = 'emerald';
+            } else {
+                $badgeColor = 'zinc';
+            }
+        }
+
+        $setupDescription = $provider === \App\Enums\AiProvider::Gemini
+            ? "Google's models, with your API key."
+            : 'Models on your own server.';
+      @endphp
+
+      <x-ui.settings.row :title="$label" wire:key="ai-row-{{ $value }}">
         <x-slot:titleSuffix>
-          @if ($connectionStatus)
-            <flux:badge size="sm" :color="$connectionStatus->color()" inset="top bottom">{{ $connectionStatus->label() }}</flux:badge>
+          @if ($badgeColor !== null)
+            <flux:badge size="sm" :color="$badgeColor" inset="top bottom">In use</flux:badge>
           @endif
         </x-slot:titleSuffix>
+
+        <x-slot:descriptionSlot>
+          @if (! $isSetUp)
+            <flux:text variant="subtle">{{ $setupDescription }}</flux:text>
+          @else
+            <flux:text variant="subtle">{{ $state['model'] }}</flux:text>
+
+            <div wire:loading wire:target="testConnection('{{ $value }}')">
+              <flux:text variant="subtle" class="mt-2">Testing...</flux:text>
+            </div>
+            <div wire:loading.remove wire:target="testConnection('{{ $value }}')">
+              @if ($state['undecryptable'])
+                <flux:text color="red" class="mt-2">The saved key can't be read. Enter it again.</flux:text>
+              @elseif ($result !== null)
+                <flux:text :color="$result['ok'] ? 'emerald' : 'red'" class="mt-2">{{ $result['message'] }}</flux:text>
+              @elseif ($status === \App\Enums\AiConnectionStatus::Failed && $problem !== null)
+                <flux:text color="red" class="mt-2">{{ $problem->message($provider) }}</flux:text>
+              @elseif ($status === \App\Enums\AiConnectionStatus::Untested)
+                <flux:text variant="subtle" class="mt-2">Not tested yet.</flux:text>
+              @endif
+            </div>
+          @endif
+        </x-slot:descriptionSlot>
+
         <x-slot:action>
-          <div class="w-full lg:w-80 space-y-1">
-            <flux:select size="sm" wire:model.live="provider" class="w-full">
-              @foreach (\App\Enums\AiProvider::cases() as $case)
-                <option value="{{ $case->value }}">{{ $case->label() }}</option>
-              @endforeach
-            </flux:select>
-            <flux:error name="provider" />
-          </div>
+          @if (! $isSetUp)
+            <flux:modal.trigger name="ai-connect-{{ $value }}">
+              <flux:button size="sm" variant="primary">Connect</flux:button>
+            </flux:modal.trigger>
+          @else
+            <div class="flex items-center gap-2">
+              @if ($state['undecryptable'])
+                <flux:modal.trigger name="ai-edit-{{ $value }}">
+                  <flux:button size="sm" variant="filled">Edit</flux:button>
+                </flux:modal.trigger>
+              @elseif (! $state['active'] || ! $hasUsableActive)
+                <flux:modal.trigger name="ai-use-{{ $value }}">
+                  <flux:button size="sm" variant="filled">Use</flux:button>
+                </flux:modal.trigger>
+              @elseif ($status === \App\Enums\AiConnectionStatus::Failed)
+                <div class="hidden md:block">
+                  <flux:button size="sm" variant="filled" wire:click="testConnection('{{ $value }}')">
+                    Test again
+                  </flux:button>
+                </div>
+              @elseif ($status === \App\Enums\AiConnectionStatus::Untested)
+                <div class="hidden md:block">
+                  <flux:button size="sm" variant="filled" wire:click="testConnection('{{ $value }}')">
+                    Test connection
+                  </flux:button>
+                </div>
+              @endif
+
+              <flux:dropdown align="end">
+                <flux:button
+                  size="sm"
+                  variant="ghost"
+                  :square="true"
+                  title="Actions for {{ $label }}"
+                  aria-label="Actions for {{ $label }}"
+                >
+                  <x-phosphor-dots-three-bold class="size-4" />
+                </flux:button>
+
+                <flux:menu>
+                  <flux:menu.item x-on:click="$dispatch('modal-show', { name: 'ai-edit-{{ $value }}' })">
+                    Edit
+                  </flux:menu.item>
+
+                  @if ($state['configured'])
+                    <flux:menu.item wire:click="testConnection('{{ $value }}')">
+                      Test connection
+                    </flux:menu.item>
+                  @endif
+
+                  @if ($state['origin'] === 'settings' || $state['undecryptable'])
+                    <flux:menu.separator />
+                    <flux:menu.item
+                      variant="danger"
+                      x-on:click="$dispatch('modal-show', { name: 'ai-disconnect-{{ $value }}' })"
+                    >
+                      {{ $state['hasEnvFallback'] ? 'Remove saved key' : 'Disconnect' }}
+                    </flux:menu.item>
+                  @endif
+                </flux:menu>
+              </flux:dropdown>
+            </div>
+          @endif
         </x-slot:action>
       </x-ui.settings.row>
-
-      @if ($selected->requiresKey())
-        <x-ui.settings.row title="API key">
-          <x-slot:descriptionSlot>
-            @if ($hasUndecryptableKey)
-              <flux:text variant="subtle">
-                The saved key could not be decrypted. Enter a new key below.
-              </flux:text>
-            @elseif ($origin === 'settings' && $lastFour)
-              <flux:text variant="subtle">
-                <span class="font-mono">****{{ $lastFour }}</span>
-              </flux:text>
-            @elseif ($origin === 'env' && $lastFour)
-              <flux:text variant="subtle">
-                <span class="font-mono">****{{ $lastFour }}</span> from .env
-              </flux:text>
-            @else
-              <flux:text variant="subtle">Not configured.</flux:text>
-            @endif
-          </x-slot:descriptionSlot>
-
-          <x-slot:action>
-            <div class="w-full lg:w-80 space-y-1">
-              <flux:input
-                size="sm"
-                wire:model="apiKey"
-                type="password"
-                autocomplete="off"
-                :placeholder="$origin === 'settings' ? 'Enter a new key to replace' : 'Paste your ' . $selected->label() . ' API key'"
-              />
-              <flux:error name="apiKey" />
-            </div>
-          </x-slot:action>
-        </x-ui.settings.row>
-      @endif
-
-      @if ($selected->requiresUrl())
-        <x-ui.settings.row title="Address" description="Example: http://host.docker.internal:11434">
-          <x-slot:action>
-            <div class="w-full lg:w-80 space-y-1">
-              <flux:input
-                size="sm"
-                wire:model="url"
-                type="url"
-                autocomplete="off"
-                placeholder="http://host.docker.internal:11434"
-              />
-              <flux:error name="url" />
-            </div>
-          </x-slot:action>
-        </x-ui.settings.row>
-      @endif
-
-      <x-ui.settings.row
-        title="Model"
-        :description="$this->defaultModel ? 'Default: ' . $this->defaultModel : 'Example: llama3.2:3b'"
-      >
-        <x-slot:action>
-          <div class="w-full lg:w-80 space-y-1">
-            <flux:input
-              size="sm"
-              wire:model="model"
-              type="text"
-              autocomplete="off"
-              :placeholder="$this->defaultModel ?? 'llama3.2:3b'"
-            />
-            <flux:error name="model" />
-          </div>
-        </x-slot:action>
-      </x-ui.settings.row>
-
-      <div class="flex flex-wrap items-center justify-end gap-2 px-4 py-4 md:px-5">
-        @if ($origin === 'settings' || $hasUndecryptableKey)
-          <flux:button
-            size="sm"
-            variant="danger"
-            type="button"
-            wire:click="remove"
-            wire:confirm="{{ $removeConfirm }}"
-          >
-            Remove
-          </flux:button>
-        @endif
-
-        <flux:button
-          size="sm"
-          variant="ghost"
-          type="button"
-          wire:click="testConnection"
-        >
-          Test connection
-        </flux:button>
-
-        <flux:button size="sm" variant="primary" type="submit">
-          Save
-        </flux:button>
-      </div>
-    </form>
+    @endforeach
   </x-ui.settings.card>
 
-  {{-- The Provider row already gives the reason when the connection in use failed. --}}
-  @if ($errorMessage && $errorMessage !== $connectionProblem?->message($selected))
-    <x-ui.settings.card type="danger">
-      <x-ui.settings.row title="AI settings error" :description="$errorMessage" type="danger" />
-    </x-ui.settings.card>
+  @if ($anyConfigured)
+    <flux:text size="sm" variant="subtle" class="mt-4 px-4 md:px-5">
+      {{ $hasUsableActive ? 'Used to describe sources by topic and kind.' : 'No provider is in use, so new sources are not described.' }}
+      <flux:link href="https://neuplace.app/docs/auto-tagging/" target="_blank" rel="noopener noreferrer">Learn more</flux:link>
+    </flux:text>
   @endif
 
-  @if ($flashMessage)
-    <x-ui.settings.card type="success">
-      <x-ui.settings.row title="AI settings" :description="$flashMessage" type="success" />
-    </x-ui.settings.card>
-  @endif
+  @foreach ($providers as $item)
+    @php
+      $provider = $item['enum'];
+      $value = $item['value'];
+      $label = $item['label'];
+      $state = $item['state'];
+      $isSetUp = $item['isSetUp'];
+      $storedUrl = $item['storedUrl'];
+      $storedModel = $item['storedModel'];
+    @endphp
+
+    @if (! $isSetUp)
+      <flux:modal name="ai-connect-{{ $value }}" class="max-w-md" wire:key="ai-connect-modal-{{ $value }}">
+        <form
+          class="space-y-6"
+          x-data="{
+            apiKey: '',
+            url: '',
+            model: '',
+            busy: false,
+            reset() {
+              this.apiKey = '';
+              this.url = '';
+              this.model = '';
+              this.busy = false;
+              $wire.resetModalErrors();
+            }
+          }"
+          x-on:close.window.capture="if ($event.target?.dataset?.modal === 'ai-connect-{{ $value }}') reset()"
+          x-on:submit.prevent="busy = true; $wire.connect('{{ $value }}', apiKey, url, model).finally(() => { busy = false; })"
+        >
+          <div>
+            <flux:heading size="lg">Connect {{ $label }}</flux:heading>
+          </div>
+
+          <div class="space-y-4">
+            @if ($provider->requiresKey())
+              <flux:field>
+                <flux:label>API key</flux:label>
+                <flux:input
+                  size="sm"
+                  type="password"
+                  autocomplete="off"
+                  x-model="apiKey"
+                  x-bind:disabled="busy"
+                  placeholder="Paste your API key"
+                />
+                @if ($provider === \App\Enums\AiProvider::Gemini)
+                  <flux:description>
+                    <flux:link href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get an API key</flux:link>
+                  </flux:description>
+                @endif
+                <flux:error name="apiKey" />
+              </flux:field>
+            @endif
+
+            @if ($provider->requiresUrl())
+              <flux:field>
+                <flux:label>Address</flux:label>
+                <flux:input
+                  size="sm"
+                  type="url"
+                  autocomplete="off"
+                  x-model="url"
+                  x-bind:disabled="busy"
+                  placeholder="http://host.docker.internal:11434"
+                />
+                <flux:error name="url" />
+              </flux:field>
+            @endif
+
+            <flux:field>
+              <flux:label>Model</flux:label>
+              <flux:input
+                size="sm"
+                type="text"
+                autocomplete="off"
+                x-model="model"
+                x-bind:disabled="busy"
+                :placeholder="$provider->defaultModel() ?? 'llama3.2:3b'"
+              />
+              <flux:description>
+                {{ $provider === \App\Enums\AiProvider::Gemini ? 'Leave empty for the default.' : 'The first connection can take up to a minute while the model loads.' }}
+              </flux:description>
+              <flux:error name="model" />
+            </flux:field>
+          </div>
+
+          <div class="space-y-4">
+            <flux:error name="connection" />
+
+            <div class="flex justify-end gap-2">
+              <flux:modal.close>
+                <flux:button size="sm" variant="ghost" type="button" x-bind:disabled="busy" x-on:click="reset()">
+                  Cancel
+                </flux:button>
+              </flux:modal.close>
+
+              <flux:button size="sm" variant="primary" type="submit" x-bind:disabled="busy">
+                <span x-text="busy ? 'Connecting...' : 'Connect'">Connect</span>
+              </flux:button>
+            </div>
+          </div>
+        </form>
+      </flux:modal>
+    @else
+      <flux:modal
+        name="ai-edit-{{ $value }}"
+        class="max-w-md"
+        wire:key="ai-edit-modal-{{ $value }}-{{ md5($storedUrl.'|'.$storedModel.'|'.($state['lastFour'] ?? '').'|'.($state['undecryptable'] ? '1' : '0')) }}"
+      >
+        <form
+          class="space-y-6"
+          x-data="{
+            apiKey: '',
+            url: {{ Js::from($storedUrl) }},
+            model: {{ Js::from($storedModel) }},
+            busy: false,
+            reset() {
+              this.apiKey = '';
+              this.url = {{ Js::from($storedUrl) }};
+              this.model = {{ Js::from($storedModel) }};
+              this.busy = false;
+              $wire.resetModalErrors();
+            }
+          }"
+          x-on:close.window.capture="if ($event.target?.dataset?.modal === 'ai-edit-{{ $value }}') reset()"
+          x-on:submit.prevent="busy = true; $wire.updateConnection('{{ $value }}', apiKey, url, model).finally(() => { busy = false; })"
+        >
+          <div>
+            <flux:heading size="lg">Edit {{ $label }}</flux:heading>
+          </div>
+
+          <div class="space-y-4">
+            @if ($provider->requiresKey())
+              @php
+                $keyPlaceholder = $state['undecryptable']
+                    ? 'Enter a new API key'
+                    : ($state['origin'] === 'env'
+                        ? 'Leave empty to keep the key from .env'
+                        : 'Leave empty to keep ****'.$state['lastFour']);
+              @endphp
+              <flux:field>
+                <flux:label>API key</flux:label>
+                <flux:input
+                  size="sm"
+                  type="password"
+                  autocomplete="off"
+                  x-model="apiKey"
+                  x-bind:disabled="busy"
+                  :placeholder="$keyPlaceholder"
+                />
+                <flux:error name="apiKey" />
+              </flux:field>
+            @endif
+
+            @if ($provider->requiresUrl())
+              <flux:field>
+                <flux:label>Address</flux:label>
+                <flux:input
+                  size="sm"
+                  type="url"
+                  autocomplete="off"
+                  x-model="url"
+                  x-bind:disabled="busy"
+                  placeholder="http://host.docker.internal:11434"
+                />
+                <flux:error name="url" />
+              </flux:field>
+            @endif
+
+            <flux:field>
+              <flux:label>Model</flux:label>
+              <flux:input
+                size="sm"
+                type="text"
+                autocomplete="off"
+                x-model="model"
+                x-bind:disabled="busy"
+                :placeholder="$provider->defaultModel() ?? 'llama3.2:3b'"
+              />
+              <flux:description>
+                {{ $provider === \App\Enums\AiProvider::Gemini ? 'Leave empty for the default.' : 'The first connection can take up to a minute while the model loads.' }}
+              </flux:description>
+              <flux:error name="model" />
+            </flux:field>
+          </div>
+
+          <div class="space-y-4">
+            <flux:error name="connection" />
+
+            <div class="flex justify-end gap-2">
+              <flux:modal.close>
+                <flux:button size="sm" variant="ghost" type="button" x-bind:disabled="busy" x-on:click="reset()">
+                  Cancel
+                </flux:button>
+              </flux:modal.close>
+
+              <flux:button size="sm" variant="primary" type="submit" x-bind:disabled="busy">
+                <span x-text="busy ? 'Saving...' : 'Save'">Save</span>
+              </flux:button>
+            </div>
+          </div>
+        </form>
+      </flux:modal>
+
+      @if (! $state['active'] || ! $hasUsableActive)
+        <flux:modal name="ai-use-{{ $value }}" class="max-w-md" wire:key="ai-use-modal-{{ $value }}">
+          <div
+            class="space-y-6"
+            x-data
+            x-on:close.window.capture="if ($event.target?.dataset?.modal === 'ai-use-{{ $value }}') $wire.resetModalErrors()"
+          >
+            <div>
+              <flux:heading size="lg">Use {{ $label }}?</flux:heading>
+              <flux:subheading>
+                @if ($hasUsableActive && $activeProvider !== $provider)
+                  Source information will go to {{ $label }} instead of {{ $activeProvider->label() }}. Everyone using "Describe my sources", including you, has to accept this in Settings &gt; Content first. Until then, their new sources are not described.
+                @else
+                  Source information will go to {{ $label }}. Everyone using "Describe my sources", including you, has to accept this in Settings &gt; Content first. Until then, their new sources are not described.
+                @endif
+              </flux:subheading>
+            </div>
+
+            <div class="space-y-4">
+              <flux:error name="connection" />
+
+              <div class="flex justify-end gap-2">
+                <flux:modal.close>
+                  <flux:button size="sm" variant="ghost" type="button" x-on:click="$wire.resetModalErrors()">
+                    Cancel
+                  </flux:button>
+                </flux:modal.close>
+
+                <flux:button
+                  size="sm"
+                  variant="primary"
+                  type="button"
+                  wire:click="useProvider('{{ $value }}')"
+                  wire:loading.attr="disabled"
+                  wire:target="useProvider('{{ $value }}')"
+                >
+                  Use {{ $label }}
+                </flux:button>
+              </div>
+            </div>
+          </div>
+        </flux:modal>
+      @endif
+
+      @if ($state['origin'] === 'settings' || $state['undecryptable'])
+        <flux:modal name="ai-disconnect-{{ $value }}" class="max-w-md" wire:key="ai-disconnect-modal-{{ $value }}">
+          <div class="space-y-6">
+            <div>
+              <flux:heading size="lg">
+                {{ $state['hasEnvFallback'] ? 'Remove the saved key?' : 'Disconnect '.$label.'?' }}
+              </flux:heading>
+              <flux:subheading>
+                @if ($state['hasEnvFallback'])
+                  The key from .env will be used instead, with the default model.
+                @elseif ($state['active'])
+                  It is in use. New sources are not described until you use another provider. The saved {{ $provider->requiresKey() ? 'API key' : 'address' }} and model are deleted from Neuplace. You can connect again at any time.
+                @else
+                  The saved {{ $provider->requiresKey() ? 'API key' : 'address' }} and model are deleted from Neuplace. You can connect again at any time.
+                @endif
+              </flux:subheading>
+            </div>
+
+            <div class="flex justify-end gap-2">
+              <flux:modal.close>
+                <flux:button size="sm" variant="ghost" type="button">
+                  Cancel
+                </flux:button>
+              </flux:modal.close>
+
+              <flux:button
+                size="sm"
+                variant="danger"
+                type="button"
+                wire:click="disconnect('{{ $value }}')"
+              >
+                {{ $state['hasEnvFallback'] ? 'Remove saved key' : 'Disconnect' }}
+              </flux:button>
+            </div>
+          </div>
+        </flux:modal>
+      @endif
+    @endif
+  @endforeach
 </section>
