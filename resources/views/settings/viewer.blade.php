@@ -4,6 +4,7 @@
     $user = auth()->user();
 
     $navGroups = require resource_path('views/settings/partials/_nav-groups.php');
+    $integrationsNeedAttention = $user && app(\App\Services\IntegrationHealthService::class)->needsAttention($user);
 
     // Each section has its own URL (/settings/{section}); unknown or empty opens Profile.
     $sectionSlugs = collect($navGroups)->pluck('items')->flatten(1)->pluck('id')->all();
@@ -81,6 +82,9 @@
                     x-on:click="open = false; select('{{ $item['id'] }}')">
                     <span>{{ $item['label'] }}</span>
                     <span class="flex items-center gap-2">
+                      @if ($item['id'] === 'integrations' && $integrationsNeedAttention)
+                        <span role="img" aria-label="Needs attention" title="Needs attention"><x-phosphor-warning-circle-fill class="size-4 text-orange-400" /></span>
+                      @endif
                       @if ($item['id'] === 'media-screen')
                         <flux:badge size="sm" color="zinc">Beta</flux:badge>
                       @endif

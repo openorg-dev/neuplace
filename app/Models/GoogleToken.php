@@ -103,12 +103,14 @@ class GoogleToken extends Model
     }
 
     /**
-     * Whether the grant is known to lack YouTube access. Tokens saved before
-     * scopes were recorded have none stored, which says nothing either way.
+     * Whether the grant is known to lack any of the given scopes. Tokens saved
+     * before scopes were recorded have none stored, which says nothing either way.
+     *
+     * @param  array<string>  $scopes
      */
-    public function lacksYouTubeAccess(): bool
+    public function lacksScopes(array $scopes): bool
     {
         return ! empty($this->granted_scopes)
-            && array_diff(config('google.youtube_scopes'), $this->granted_scopes) !== [];
+            && array_diff($scopes, $this->granted_scopes) !== [];
     }
 }

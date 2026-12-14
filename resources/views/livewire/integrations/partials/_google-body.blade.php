@@ -8,12 +8,17 @@
       <x-ui.settings.card>
         @php
           $gmailDesc = 'Connect your Google account to enable email synchronization.';
-          if ($gmailActive) $gmailDesc = 'Your Gmail account is actively syncing emails.';
+          if ($gmailProblem) $gmailDesc = $gmailProblem->description('gmail');
+          elseif ($gmailActive) $gmailDesc = 'Your Gmail account is actively syncing emails.';
           elseif ($gmailPending) $gmailDesc = 'Your Gmail setup is incomplete. Please finish the process to start syncing.';
         @endphp
         <x-ui.settings.row title="Account connection" :description="$gmailDesc" :hideTitleOnMobile="true">
         <x-slot:titleSuffix>
-          @if ($gmailActive)
+          @if ($gmailProblem)
+            <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
+              <x-phosphor-warning-fill class="size-3" /> {{ $gmailProblem->label() }}
+            </flux:badge>
+          @elseif ($gmailActive)
             <flux:badge size="sm" color="emerald" inset="top bottom">Connected</flux:badge>
           @elseif ($gmailPending)
             <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
@@ -25,15 +30,18 @@
         </x-slot:titleSuffix>
         <x-slot:action>
           <div class="flex items-center gap-3">
+            @if ($gmailProblem)
+              <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'basic']) }}" variant="primary" target="_top">Reconnect</flux:button>
+            @endif
             @if ($gmailActive || $gmailPending)
-              @if ($gmailPending)
+              @if ($gmailPending && ! $gmailProblem)
                 <flux:button size="sm" href="{{ route('integrations.gmail') }}" variant="primary" target="_top">Complete Setup</flux:button>
               @endif
               <form action="{{ route('integration.pause', ['provider' => 'gmail']) }}" method="POST" target="_top">
                 @csrf
                 <flux:button type="submit" size="sm" variant="ghost" class="!text-red-400 hover:!bg-red-900/20">Disconnect</flux:button>
               </form>
-            @else
+            @elseif (! $gmailProblem)
               <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'basic']) }}" variant="primary" target="_top">Connect</flux:button>
             @endif
           </div>
@@ -55,16 +63,16 @@
       <x-ui.settings.card>
         @php
           $ytDesc = 'Connect your YouTube account to import your subscriptions as RSS sources.';
-          if ($youtubeNeedsAccess) $ytDesc = 'Neuplace no longer has permission to read your YouTube subscriptions. Reconnect to keep your channels up to date.';
+          if ($youtubeProblem) $ytDesc = $youtubeProblem->description('youtube');
           elseif ($youtubeActive) $ytDesc = 'Your YouTube subscriptions are actively synced as RSS sources.';
           elseif ($youtubePending) $ytDesc = 'Your YouTube setup is incomplete. Please finish the process to import subscriptions.';
           elseif ($youtubePaused) $ytDesc = 'YouTube is paused. No new videos arrive until you resume.';
         @endphp
         <x-ui.settings.row title="Account connection" :description="$ytDesc" :hideTitleOnMobile="true">
         <x-slot:titleSuffix>
-          @if ($youtubeNeedsAccess)
+          @if ($youtubeProblem)
             <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
-              <x-phosphor-warning-fill class="size-3" /> Permission needed
+              <x-phosphor-warning-fill class="size-3" /> {{ $youtubeProblem->label() }}
             </flux:badge>
           @elseif ($youtubeActive)
             <flux:badge size="sm" color="emerald" inset="top bottom">Connected</flux:badge>
@@ -80,9 +88,9 @@
         </x-slot:titleSuffix>
         <x-slot:action>
           <div class="flex items-center gap-3">
-            @if ($youtubeNeedsAccess)
+            @if ($youtubeProblem)
               <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'youtube']) }}" variant="primary" target="_top">Reconnect</flux:button>
-              @if ($youtubeActive)
+              @if ($youtubeActive || $youtubePending)
                 <flux:modal.trigger name="youtube-disconnect">
                   <flux:button size="sm" variant="ghost">Pause</flux:button>
                 </flux:modal.trigger>

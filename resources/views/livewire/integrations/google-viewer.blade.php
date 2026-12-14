@@ -6,6 +6,7 @@ use App\Models\GoogleToken;
 use App\Models\Integration;
 use App\Models\Source;
 use App\Jobs\ProcessYouTubeImport;
+use App\Services\IntegrationHealthService;
 use Illuminate\Support\Facades\Log;
 
 layout('components.layouts.viewer', ['title' => __('Integrations')]);
@@ -30,19 +31,20 @@ with(function () {
     $youtubePending = $youtubeIntegration && in_array($youtubeIntegration->phase, [Integration::PHASE_PENDING, Integration::PHASE_CONNECTING]);
     $youtubePaused = $youtubeIntegration && $youtubeIntegration->phase === Integration::PHASE_PAUSED;
 
-    // The integration can look healthy while the Google grant no longer covers YouTube.
-    $youtubeNeedsAccess = ($youtubeActive || $youtubePaused)
-        && GoogleToken::where('user_id', auth()->id())->first()?->lacksYouTubeAccess();
+    $health = app(IntegrationHealthService::class);
+    $token = GoogleToken::where('user_id', auth()->id())->first();
+    $gmailProblem = $health->problem($gmailIntegration, $token);
+    $youtubeProblem = $health->problem($youtubeIntegration, $token);
 
     // While YouTube is not refreshing, say when the cleanup will reach the channels.
     $youtubeCleanupNote = null;
-    if ($youtubePaused || $youtubeNeedsAccess) {
+    if ($youtubePaused || $youtubeProblem) {
         $channels = Source::where('origin', SourceOrigin::YouTube)
             ->whereHas('userSettings', fn ($q) => $q->where('user_id', auth()->id()));
         $lastRefresh = (clone $channels)
             ->where(fn ($q) => $q->whereNotNull('source_icon')->orWhereNotNull('description'))
             ->max('youtube_refreshed_at');
-        $action = $youtubeNeedsAccess ? 'reconnect' : 'resume';
+        $action = $youtubeProblem ? 'reconnect' : 'resume';
 
         if ($lastRefresh) {
             $date = PruneStaleYouTubeChannelsCommand::clearsAt(\Carbon\CarbonImmutable::parse($lastRefresh))
@@ -62,7 +64,8 @@ with(function () {
         'youtubeActive' => $youtubeActive,
         'youtubePending' => $youtubePending,
         'youtubePaused' => $youtubePaused,
-        'youtubeNeedsAccess' => $youtubeNeedsAccess,
+        'gmailProblem' => $gmailProblem,
+        'youtubeProblem' => $youtubeProblem,
         'youtubeCleanupNote' => $youtubeCleanupNote,
     ];
 });
