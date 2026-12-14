@@ -8,12 +8,16 @@ use App\Services\AsidePreferenceService;
 use App\Services\Tagging\TaggingVocabulary;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 class AsideSettings extends Component
 {
     /** @var array<int, array{type: string, enabled: bool, topics?: array<int, string>, title?: ?string}> */
     public array $widgets = [];
+
+    /** Rebuilds the switches when their state changes outside this component. */
+    public int $revision = 0;
 
     public bool $showPulse = true;
 
@@ -32,6 +36,18 @@ class AsideSettings extends Component
         $this->widgets = $asidePreferences->forUser($user);
         $this->showPulse = $user?->showsPulse() ?? true;
         $this->showSpotlight = $user?->showsSpotlight() ?? true;
+    }
+
+    #[On('tagging-preference-changed')]
+    public function refreshWidgets(AsidePreferenceService $asidePreferences): void
+    {
+        unset($this->usesAutoTagging);
+        $this->widgets = $asidePreferences->forUser(Auth::user());
+        $this->revision++;
+
+        if (! $this->usesAutoTagging) {
+            $this->cancelCustomEditor();
+        }
     }
 
     public function togglePulse(): void

@@ -107,6 +107,7 @@
             @endif
 
             <flux:switch
+              wire:key="aside-setting-switch-{{ $type }}-{{ $revision }}"
               :checked="(bool) ($widget['enabled'] ?? true)"
               wire:click="toggleWidget({{ $index }})"
               :disabled="$isDisabledByTagging"

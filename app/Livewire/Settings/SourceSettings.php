@@ -9,6 +9,7 @@ use App\Enums\AiProvider;
 use App\Jobs\BackfillSourceClassificationJob;
 use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiSettings;
+use App\Services\AsidePreferenceService;
 use App\Traits\DispatchableNotifications;
 use App\Traits\WithAuthorizationChecks;
 use Illuminate\Support\Facades\Auth;
@@ -155,6 +156,11 @@ class SourceSettings extends Component
     {
         $user = Auth::user();
         $preferences = $user->preferences ?? [];
+
+        // Only the step from off to on brings Top topics back; agreeing to a new provider keeps the user's choice.
+        if ($this->auto_tagging && ! ($preferences['auto_tagging'] ?? false)) {
+            $preferences = app(AsidePreferenceService::class)->withWidgetEnabled($preferences, 'top_topics');
+        }
 
         $preferences['auto_tagging'] = $this->auto_tagging;
 
