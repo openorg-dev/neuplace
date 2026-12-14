@@ -170,6 +170,7 @@
           x-data="aiConnectionForm({
             provider: '{{ $value }}',
             action: 'connect',
+            required: {{ Js::from(array_keys(array_filter(['apiKey' => $provider->requiresKey(), 'url' => $provider->requiresUrl(), 'model' => $provider->requiresModel()]))) }},
             dialog: 'ai-connect-{{ $value }}',
             url: '',
             model: '',
@@ -280,7 +281,7 @@
                 </flux:button>
               </flux:modal.close>
 
-              <flux:button size="sm" variant="primary" type="submit" x-bind:disabled="busy">
+              <flux:button size="sm" variant="primary" type="submit" x-bind:disabled="busy || incomplete">
                 <span x-text="busy ? 'Connecting...' : 'Connect'">Connect</span>
               </flux:button>
             </div>
@@ -298,6 +299,7 @@
           x-data="aiConnectionForm({
             provider: '{{ $value }}',
             action: 'updateConnection',
+            required: {{ Js::from(array_keys(array_filter(['url' => $provider->requiresUrl(), 'model' => $provider->requiresModel()]))) }},
             dialog: 'ai-edit-{{ $value }}',
             url: {{ Js::from($storedUrl) }},
             model: {{ Js::from($storedModel) }},
@@ -416,7 +418,7 @@
                 </flux:button>
               </flux:modal.close>
 
-              <flux:button size="sm" variant="primary" type="submit" x-bind:disabled="busy">
+              <flux:button size="sm" variant="primary" type="submit" x-bind:disabled="busy || incomplete">
                 <span x-text="busy ? 'Saving...' : 'Save'">Save</span>
               </flux:button>
             </div>

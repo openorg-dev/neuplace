@@ -17,6 +17,11 @@ export default function aiConnectionForm(config) {
         lastQueriedUrl: '',
         requestToken: 0,
 
+        // Examples shown in empty fields can look like real values.
+        get incomplete() {
+            return config.required.some((field) => this[field].trim() === '');
+        },
+
         get missingSavedModel() {
             return (
                 this.action === 'updateConnection' &&
