@@ -35,14 +35,14 @@
             topic: {{ Js::from($tag['key']) }},
             url: {{ Js::from(route('topics.viewer', $tag['key'])) }}
           })">
-          <x-ui.list-card density="roomy" class="w-full">
+          <x-ui.list-card class="w-full">
             <div class="flex items-center justify-between gap-4 w-full min-w-0">
               {{-- Show recent active source avatars on the left, falling back to the topic icon if none have avatars. --}}
-              <div class="flex items-center gap-3 min-w-0">
+              <div class="flex items-center gap-2 min-w-0">
                 @if (! empty($tag['faces']))
-                  <x-updates.source-faces :faces="$tag['faces']" size="md" class="shrink-0" />
+                  <x-updates.source-faces :faces="$tag['faces']" size="lg" class="shrink-0" />
                 @else
-                  <x-topics.avatar :topic="$tag['key']" size="md" />
+                  <x-topics.avatar :topic="$tag['key']" />
                 @endif
                 <flux:heading size="md" class="truncate !leading-tight !text-base md:!text-lg">{{ $tag['label'] }}</flux:heading>
               </div>
