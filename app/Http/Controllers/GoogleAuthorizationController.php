@@ -39,6 +39,12 @@ class GoogleAuthorizationController extends Controller
                 default => config('google.basic_scopes'),
             };
 
+            // The new grant replaces the stored token, so ask for YouTube again when it
+            // is in use; otherwise reconnecting Gmail would silently drop that access.
+            if ($scopeType === 'basic' && $this->usesYouTube((int) Auth::id())) {
+                $scopes = array_merge($scopes, config('google.youtube_scopes'));
+            }
+
             // Incremental authorization for YouTube (preserves existing Gmail permissions)
             if ($scopeType === 'youtube') {
                 $this->authService->getClient()->setIncludeGrantedScopes(true);
@@ -78,6 +84,14 @@ class GoogleAuthorizationController extends Controller
                 'google' => __('Failed to initiate Google connection'),
             ]);
         }
+    }
+
+    private function usesYouTube(int $userId): bool
+    {
+        return Integration::where('user_id', $userId)
+            ->where('provider', 'youtube')
+            ->where('phase', '!=', Integration::PHASE_REVOKED)
+            ->exists();
     }
 
     /**

@@ -55,13 +55,18 @@
       <x-ui.settings.card>
         @php
           $ytDesc = 'Connect your YouTube account to import your subscriptions as RSS sources.';
-          if ($youtubeActive) $ytDesc = 'Your YouTube subscriptions are actively synced as RSS sources.';
+          if ($youtubeNeedsAccess) $ytDesc = 'Neuplace no longer has permission to read your YouTube subscriptions. Reconnect to keep your channels up to date.';
+          elseif ($youtubeActive) $ytDesc = 'Your YouTube subscriptions are actively synced as RSS sources.';
           elseif ($youtubePending) $ytDesc = 'Your YouTube setup is incomplete. Please finish the process to import subscriptions.';
           elseif ($youtubePaused) $ytDesc = 'YouTube is paused. No new videos arrive until you resume.';
         @endphp
         <x-ui.settings.row title="Account connection" :description="$ytDesc" :hideTitleOnMobile="true">
         <x-slot:titleSuffix>
-          @if ($youtubeActive)
+          @if ($youtubeNeedsAccess)
+            <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
+              <x-phosphor-warning-fill class="size-3" /> Permission needed
+            </flux:badge>
+          @elseif ($youtubeActive)
             <flux:badge size="sm" color="emerald" inset="top bottom">Connected</flux:badge>
           @elseif ($youtubePending)
             <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
@@ -75,7 +80,14 @@
         </x-slot:titleSuffix>
         <x-slot:action>
           <div class="flex items-center gap-3">
-            @if ($youtubePaused)
+            @if ($youtubeNeedsAccess)
+              <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'youtube']) }}" variant="primary" target="_top">Reconnect</flux:button>
+              @if ($youtubeActive)
+                <flux:modal.trigger name="youtube-disconnect">
+                  <flux:button size="sm" variant="ghost">Pause</flux:button>
+                </flux:modal.trigger>
+              @endif
+            @elseif ($youtubePaused)
               {{-- Pause preserves the token; Resume restarts the import without going through OAuth. --}}
               <form action="{{ route('integration.resume', ['provider' => 'youtube']) }}" method="POST" target="_top">
                 @csrf
@@ -156,7 +168,7 @@
       <input type="hidden" name="mode" x-bind:value="mode">
       <flux:radio.group x-model="mode" class="flex-col">
         <flux:radio value="pause" :label="__('Pause')"
-          :description="__('Keep your channels and past videos. No new videos arrive until you resume.')" />
+          :description="__('Keep your channels and past videos. No new videos arrive until you resume. After 30 days, channel icons and descriptions are cleared; they come back when you resume.')" />
         <flux:radio value="remove" :label="__('Remove channels')"
           :description="__('Your YouTube channels and their videos are removed from Neuplace. This can\'t be undone; resuming imports your subscriptions again.')" />
       </flux:radio.group>

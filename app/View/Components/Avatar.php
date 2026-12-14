@@ -26,7 +26,7 @@ class Avatar extends Component
 
     private function resolveFavicon(?string $domain): ?string
     {
-        if (! $domain) {
+        if (! $domain || self::isYouTubeChannel($domain)) {
             return null;
         }
 
@@ -45,6 +45,15 @@ class Avatar extends Component
         }
 
         return $cached;
+    }
+
+    /**
+     * Every channel shares YouTube's favicon, so it identifies none of them;
+     * a channel without its own icon shows initials instead.
+     */
+    private static function isYouTubeChannel(string $domain): bool
+    {
+        return preg_match('#^(www\.)?youtube\.com/.#i', $domain) === 1;
     }
 
     private function fetchFaviconInBackground(string $domain): void
@@ -87,6 +96,10 @@ class Avatar extends Component
     public static function preloadFavicons(array $domains): void
     {
         foreach ($domains as $domain) {
+            if (self::isYouTubeChannel($domain)) {
+                continue;
+            }
+
             $cacheKey = "favicon_{$domain}";
 
             // Only mark pending if not already cached

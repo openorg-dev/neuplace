@@ -88,7 +88,8 @@ export default function (Alpine) {
             get resolvedAvatarUrl() {
                 if (this.initialAvatarUrl) return this.initialAvatarUrl;
                 if (!this.domain && !this.name) return null;
-                if (this.domain === 'youtube.com' || this.domain === 'youtu.be') {
+                // Channel domains look like "youtube.com/channel/{id}"; a site icon would be the same for all of them.
+                if (/^(www\.)?(youtube\.com|youtu\.be)(\/|$)/i.test(this.domain || '')) {
                     return null;
                 }
                 const encodedName = encodeURIComponent(this.name || 'Unknown');

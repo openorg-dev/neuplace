@@ -1,5 +1,6 @@
 <?php
 use function Livewire\Volt\{state, on, with, layout};
+use App\Models\GoogleToken;
 use App\Models\Integration;
 use App\Jobs\ProcessYouTubeImport;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +27,10 @@ with(function () {
     $youtubePending = $youtubeIntegration && in_array($youtubeIntegration->phase, [Integration::PHASE_PENDING, Integration::PHASE_CONNECTING]);
     $youtubePaused = $youtubeIntegration && $youtubeIntegration->phase === Integration::PHASE_PAUSED;
 
+    // The integration can look healthy while the Google grant no longer covers YouTube.
+    $youtubeNeedsAccess = ($youtubeActive || $youtubePaused)
+        && GoogleToken::where('user_id', auth()->id())->first()?->lacksYouTubeAccess();
+
     return [
         'gmailIntegration' => $gmailIntegration,
         'youtubeIntegration' => $youtubeIntegration,
@@ -34,6 +39,7 @@ with(function () {
         'youtubeActive' => $youtubeActive,
         'youtubePending' => $youtubePending,
         'youtubePaused' => $youtubePaused,
+        'youtubeNeedsAccess' => $youtubeNeedsAccess,
     ];
 });
 
