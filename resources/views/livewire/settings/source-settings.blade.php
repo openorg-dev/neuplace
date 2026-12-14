@@ -36,6 +36,18 @@
         </flux:button>
       </div>
     @endif
+    @if ($this->isCeAdmin && $this->redescriptionProgress !== null)
+      <div class="px-4 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400" wire:poll.5s>
+        <span>Describing again: {{ $this->redescriptionProgress['left'] }} of {{ $this->redescriptionProgress['total'] }} left</span>
+      </div>
+    @elseif ($this->isCeAdmin && $this->auto_tagging && $this->aiHealthy && ! $this->needsProviderConsent && $this->describedCount > 0)
+      <div class="px-4 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+        <span>{{ $this->describedCount }} {{ \Illuminate\Support\Str::plural('source', $this->describedCount) }} described</span>
+        <flux:button size="sm" variant="ghost" type="button" wire:click="openDescribeAgainModal">
+          Describe again
+        </flux:button>
+      </div>
+    @endif
 
   </x-ui.settings.card>
 
@@ -55,6 +67,23 @@
         </flux:text>
       </div>
 
+      @if ($this->isCeAdmin && $this->describedCount > 0)
+        @php
+          $minutes = (int) ceil($this->describedCount / 30);
+        @endphp
+        <div class="space-y-2">
+          <flux:field variant="inline">
+            <flux:checkbox wire:model.live="describeAgain" />
+            <flux:label>Also describe my {{ $this->describedCount }} existing {{ \Illuminate\Support\Str::plural('source', $this->describedCount) }} again</flux:label>
+          </flux:field>
+          @if ($describeAgain)
+            <flux:text>
+              About {{ $minutes }} {{ \Illuminate\Support\Str::plural('minute', $minutes) }}.{{ $this->activeProvider === \App\Enums\AiProvider::Gemini ? ' Google may charge for this.' : '' }}
+            </flux:text>
+          @endif
+        </div>
+      @endif
+
       <flux:error name="modalProvider" />
 
       <div class="flex justify-end gap-2">
@@ -63,4 +92,32 @@
       </div>
     </div>
   </flux:modal>
+
+  @if ($this->isCeAdmin)
+    @php
+      $describeMinutes = (int) ceil($this->describedCount / 30);
+    @endphp
+    <flux:modal wire:model="showDescribeAgainModal" class="max-w-md">
+      <div class="space-y-6">
+        <flux:heading size="lg">Describe sources again</flux:heading>
+
+        <div class="space-y-2">
+          <flux:text>
+            Send {{ $this->describedCount }} {{ \Illuminate\Support\Str::plural('source', $this->describedCount) }} to {{ $this->activeProvider->label() }}. This takes about {{ $describeMinutes }} {{ \Illuminate\Support\Str::plural('minute', $describeMinutes) }}.
+          </flux:text>
+          <flux:text>Current topics stay until new ones arrive.</flux:text>
+          @if ($this->activeProvider === \App\Enums\AiProvider::Gemini)
+            <flux:text>Google may charge for this.</flux:text>
+          @endif
+        </div>
+
+        <flux:error name="describeAgainProvider" />
+
+        <div class="flex justify-end gap-2">
+          <flux:button wire:click="cancelDescribeAgain" variant="ghost">Cancel</flux:button>
+          <flux:button wire:click="confirmDescribeAgain" variant="primary">Describe again</flux:button>
+        </div>
+      </div>
+    </flux:modal>
+  @endif
 </section>

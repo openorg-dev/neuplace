@@ -10,9 +10,11 @@ use App\Jobs\BackfillSourceClassificationJob;
 use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiSettings;
 use App\Services\AsidePreferenceService;
+use App\Services\Tagging\SourceRedescription;
 use App\Traits\DispatchableNotifications;
 use App\Traits\WithAuthorizationChecks;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -30,6 +32,10 @@ class SourceSettings extends Component
 
     public bool $showAutoTaggingModal = false;
 
+    public bool $describeAgain = false;
+
+    public bool $showDescribeAgainModal = false;
+
     #[Locked]
     public ?string $modalProvider = null;
 
@@ -37,6 +43,7 @@ class SourceSettings extends Component
 
     protected $rules = [
         'auto_tagging' => 'boolean',
+        'describeAgain' => 'boolean',
     ];
 
     public function mount(): void
@@ -49,7 +56,14 @@ class SourceSettings extends Component
     {
         $this->auto_tagging = (bool) (Auth::user()->preferences['auto_tagging'] ?? false);
 
-        unset($this->activeProvider, $this->aiHealthy, $this->needsProviderConsent);
+        unset(
+            $this->activeProvider,
+            $this->aiHealthy,
+            $this->needsProviderConsent,
+            $this->isCeAdmin,
+            $this->describedCount,
+            $this->redescriptionProgress,
+        );
     }
 
     public function updated(string $property): void
@@ -57,6 +71,11 @@ class SourceSettings extends Component
         $this->checkRateLimit('settings_update_sources', 30, 60);
 
         $this->validateOnly($property);
+
+        // Window state only; nothing to save.
+        if (in_array($property, ['describeAgain', 'showDescribeAgainModal'], true)) {
+            return;
+        }
 
         // Enabling shares source data, so require explicit modal confirmation; disabling needs none.
         if ($property === 'auto_tagging' && $this->auto_tagging) {
@@ -83,6 +102,7 @@ class SourceSettings extends Component
     public function openAutoTaggingModal(AiConnectionHealth $health, AiSettings $aiSettings): void
     {
         $this->resetErrorBag('modalProvider');
+        $this->describeAgain = false;
 
         if ($health->status() !== AiConnectionStatus::Healthy) {
             $this->showAutoTaggingModal = false;
@@ -101,6 +121,7 @@ class SourceSettings extends Component
 
         if ($health->status() !== AiConnectionStatus::Healthy) {
             $this->showAutoTaggingModal = false;
+            $this->describeAgain = false;
             $this->auto_tagging = (bool) (Auth::user()->preferences['auto_tagging'] ?? false);
 
             return;
@@ -117,7 +138,10 @@ class SourceSettings extends Component
             return;
         }
 
+        $shouldDescribeAgain = $this->describeAgain && Gate::allows('ce-admin');
+
         $this->showAutoTaggingModal = false;
+        $this->describeAgain = false;
         $this->auto_tagging = true;
         $this->persist(
             consentedAt: now()->toIso8601String(),
@@ -125,6 +149,11 @@ class SourceSettings extends Component
         );
 
         BackfillSourceClassificationJob::dispatch(Auth::id())->onQueue('low');
+
+        if ($shouldDescribeAgain) {
+            app(SourceRedescription::class)->start(Auth::user());
+            unset($this->redescriptionProgress);
+        }
 
         $this->notifyUser(
             type: 'sources.auto_tagging.started',
@@ -136,7 +165,96 @@ class SourceSettings extends Component
     public function cancelAutoTagging(): void
     {
         $this->showAutoTaggingModal = false;
+        $this->describeAgain = false;
         $this->modalProvider = null;
+    }
+
+    public function openDescribeAgainModal(AiSettings $aiSettings, SourceRedescription $redescription): void
+    {
+        abort_unless(Gate::allows('ce-admin'), 403);
+
+        $this->resetErrorBag('describeAgainProvider');
+
+        $user = Auth::user();
+
+        if (! $user || ! $redescription->canStart($user)) {
+            $this->showDescribeAgainModal = false;
+
+            return;
+        }
+
+        $this->modalProvider = $aiSettings->activeProvider()->value;
+        $this->showDescribeAgainModal = true;
+    }
+
+    public function confirmDescribeAgain(AiConnectionHealth $health, AiSettings $aiSettings, SourceRedescription $redescription): void
+    {
+        abort_unless(Gate::allows('ce-admin'), 403);
+
+        $this->resetErrorBag('describeAgainProvider');
+
+        $user = Auth::user();
+
+        if (! $user || $health->status() !== AiConnectionStatus::Healthy) {
+            $this->showDescribeAgainModal = false;
+
+            return;
+        }
+
+        $active = $aiSettings->activeProvider();
+
+        // If the owner switched providers while the modal was open, say so and ask again.
+        if ($this->modalProvider !== $active->value) {
+            $this->modalProvider = $active->value;
+            $this->showDescribeAgainModal = true;
+            $this->addError('describeAgainProvider', 'Your AI provider is now '.$active->label().'. Confirm again to start.');
+
+            return;
+        }
+
+        $this->showDescribeAgainModal = false;
+        $this->modalProvider = null;
+
+        $redescription->start($user);
+        unset($this->redescriptionProgress);
+    }
+
+    public function cancelDescribeAgain(): void
+    {
+        $this->showDescribeAgainModal = false;
+        $this->modalProvider = null;
+        $this->resetErrorBag('describeAgainProvider');
+    }
+
+    #[Computed]
+    public function isCeAdmin(): bool
+    {
+        return Gate::allows('ce-admin');
+    }
+
+    #[Computed]
+    public function describedCount(): int
+    {
+        $user = Auth::user();
+
+        if (! $this->isCeAdmin || $user === null) {
+            return 0;
+        }
+
+        return app(SourceRedescription::class)->describedCount($user);
+    }
+
+    /**
+     * @return array{total: int, left: int}|null
+     */
+    #[Computed]
+    public function redescriptionProgress(): ?array
+    {
+        if (! $this->isCeAdmin) {
+            return null;
+        }
+
+        return app(SourceRedescription::class)->progress();
     }
 
     #[Computed]

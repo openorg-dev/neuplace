@@ -15,6 +15,7 @@ use App\Services\Tagging\Contracts\SourceClassifier;
 use App\Services\Tagging\DTO\ClassificationInput;
 use App\Services\Tagging\NewsletterPlatformPage;
 use App\Services\Tagging\TaggingVocabulary;
+use Illuminate\Bus\Batchable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -32,7 +33,7 @@ use Illuminate\Support\Facades\Log;
  */
 class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Batchable, Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 0;
 
@@ -86,6 +87,10 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
     ): void {
         $health ??= app(AiConnectionHealth::class);
 
+        if ($this->batch()?->cancelled()) {
+            return;
+        }
+
         $source = Source::find($this->sourceId);
 
         if (! $source) {
@@ -128,24 +133,33 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $preserveExisting = $this->force && $source->status_tagging === Source::STATUS_SUCCESS;
+
         // Newsletter platforms store the platform bio rather than the publication's;
         // fetch the publication's own page here only when an opted-in user runs the job.
         if ($platformPage->isPlatformDomain($source->primary_domain)) {
             $description = $this->platformDescription($platformPage);
-            $source->update(['description' => $description]);
 
             // If the page is unavailable, do not fall back or guess; leave unclassified.
             // Never log the username.
             if ($description === null) {
+                if (! $preserveExisting) {
+                    $source->update(['description' => null]);
+                }
+
                 Log::info('Classification skipped: no description on platform page', [
                     'source_id' => $source->id,
                 ]);
 
                 return;
             }
+
+            $source->update(['description' => $description]);
         }
 
-        $source->update(['status_tagging' => Source::STATUS_PROCESSING]);
+        if (! $preserveExisting) {
+            $source->update(['status_tagging' => Source::STATUS_PROCESSING]);
+        }
 
         $result = $classifier->classify(ClassificationInput::fromSource($source), $config);
 
@@ -154,10 +168,12 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
                 $health->record($config, $result->problem);
             }
 
-            $source->update([
-                'status_tagging' => Source::STATUS_FAILED,
-                'last_processed_tagging_at' => now(),
-            ]);
+            if (! $preserveExisting) {
+                $source->update([
+                    'status_tagging' => Source::STATUS_FAILED,
+                    'last_processed_tagging_at' => now(),
+                ]);
+            }
 
             $exception = new \RuntimeException("Source {$this->sourceId} could not be classified: {$result->error}");
 

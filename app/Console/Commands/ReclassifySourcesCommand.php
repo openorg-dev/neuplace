@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Jobs\ClassifySourceJob;
-use App\Models\Source;
 use App\Models\User;
 use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiSettings;
 use App\Services\Tagging\NewsletterPlatformPage;
 use App\Services\Tagging\SourceClassificationDispatcher;
+use App\Services\Tagging\SourceRedescription;
 use Illuminate\Console\Command;
 
 /**
@@ -28,7 +28,7 @@ class ReclassifySourcesCommand extends Command
 
     protected $description = 'Queue already-classified sources for forced reclassification';
 
-    public function handle(AiSettings $aiSettings, ?AiConnectionHealth $health = null): int
+    public function handle(AiSettings $aiSettings, SourceRedescription $redescription, ?AiConnectionHealth $health = null): int
     {
         $health ??= app(AiConnectionHealth::class);
 
@@ -60,9 +60,7 @@ class ReclassifySourcesCommand extends Command
             return self::SUCCESS;
         }
 
-        $query = Source::query()
-            ->forUser($user->id)
-            ->where('status_tagging', Source::STATUS_SUCCESS)
+        $query = $redescription->query($user)
             ->when($this->option('platform'), fn ($q) => $q->whereIn('primary_domain', NewsletterPlatformPage::PLATFORM_DOMAINS))
             ->when($this->option('topicless'), fn ($q) => $q->whereNull('topic'));
 
