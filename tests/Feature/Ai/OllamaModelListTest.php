@@ -631,3 +631,27 @@ it('points Docker users to the right address when localhost cannot be reached', 
     '127.0.0.1' => ['http://127.0.0.1:11434', true],
     'another host' => ['http://ollama.local:11434', false],
 ]);
+
+it('shows in the row why connecting failed, because the window is already closed', function () {
+    $owner = User::factory()->create(['email' => 'owner@example.com', 'preferences' => []]);
+    allowCeUser($owner);
+    $this->actingAs($owner);
+    Http::preventStrayRequests();
+    Http::fake(fn () => throw new ConnectionException('refused'));
+
+    $page = Livewire::test(AiSettingsComponent::class)
+        ->call('connect', 'ollama', null, 'nonsense', 'qwen3:8b')
+        ->assertHasErrors('url')
+        ->assertSet('results.ollama', ['ok' => false, 'message' => 'Enter a valid http or https address.'])
+        ->call('connect', 'ollama', null, 'http://ollama.local:11434', 'qwen3:8b')
+        ->assertSet('results.ollama', ['ok' => false, 'message' => 'Could not reach Ollama.']);
+
+    // Cancelling the window that opened again clears the row as well.
+    $page->call('resetModalErrors', 'ollama')->assertHasNoErrors();
+    expect($page->get('results'))->not->toHaveKey('ollama');
+
+    // Gemini's window stays open and shows the reason itself.
+    $page->call('connect', 'gemini', 'fake-good-key-1111')->assertHasErrors();
+    expect($page->get('results'))->not->toHaveKey('gemini')
+        ->and(AiSetting::count())->toBe(0);
+});

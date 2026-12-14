@@ -1,4 +1,4 @@
-<section class="w-full relative">
+<section class="w-full relative" x-data="{ connecting: null }" x-on:ai-connecting.window="connecting = $event.detail">
   @unless ($anyConfigured)
     <flux:text variant="subtle" class="mb-4">
       Connect a provider to describe your sources by topic and kind. You only need one.
@@ -38,11 +38,28 @@
           @if ($badgeColor !== null)
             <flux:badge size="sm" :color="$badgeColor" inset="top bottom">In use</flux:badge>
           @endif
+          @if (! $isSetUp)
+            <span x-show="connecting === '{{ $value }}'" x-cloak>
+              <flux:icon.loading class="size-4 text-zinc-500 dark:text-zinc-400" />
+            </span>
+          @else
+            <span wire:loading wire:target="useProvider('{{ $value }}')">
+              <flux:icon.loading class="size-4 text-zinc-500 dark:text-zinc-400" />
+            </span>
+          @endif
         </x-slot:titleSuffix>
 
         <x-slot:descriptionSlot>
           @if (! $isSetUp)
             <flux:text variant="subtle">{{ $setupDescription }}</flux:text>
+            <div x-show="connecting === '{{ $value }}'" x-cloak>
+              <flux:text variant="subtle" class="mt-2">Connecting... This can take up to a minute.</flux:text>
+            </div>
+            @if ($result !== null)
+              <div x-show="connecting !== '{{ $value }}'">
+                <flux:text color="red" class="mt-2">{{ $result['message'] }}</flux:text>
+              </div>
+            @endif
           @else
             <flux:text variant="subtle">{{ $state['model'] }}</flux:text>
             @if ($state['origin'] === 'env')
@@ -74,7 +91,7 @@
         <x-slot:action>
           @if (! $isSetUp)
             <flux:modal.trigger name="ai-connect-{{ $value }}">
-              <flux:button size="sm" variant="primary">Connect</flux:button>
+              <flux:button size="sm" variant="primary" x-bind:disabled="connecting === '{{ $value }}'">Connect</flux:button>
             </flux:modal.trigger>
           @else
             <div class="flex items-center gap-2">
@@ -170,12 +187,13 @@
           x-data="aiConnectionForm({
             provider: '{{ $value }}',
             action: 'connect',
+            background: {{ Js::from($provider->requiresUrl()) }},
             required: {{ Js::from(array_keys(array_filter(['apiKey' => $provider->requiresKey(), 'url' => $provider->requiresUrl(), 'model' => $provider->requiresModel()]))) }},
             dialog: 'ai-connect-{{ $value }}',
             url: '',
             model: '',
           })"
-          x-on:close.window.capture="if ($event.target?.dataset?.modal === dialog) reset()"
+          x-on:close.window.capture="if ($event.target?.dataset?.modal === dialog) closed()"
           x-on:submit.prevent="submit()"
         >
           <div>
@@ -307,7 +325,7 @@
           @if ($provider === \App\Enums\AiProvider::Ollama)
             x-on:modal-show.window="if ($event.detail?.name === dialog) open()"
           @endif
-          x-on:close.window.capture="if ($event.target?.dataset?.modal === dialog) reset()"
+          x-on:close.window.capture="if ($event.target?.dataset?.modal === dialog) closed()"
           x-on:submit.prevent="submit()"
         >
           <div>

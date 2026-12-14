@@ -10,6 +10,8 @@ export default function aiConnectionForm(config) {
         url: config.url ?? '',
         model: config.model ?? '',
         busy: false,
+        // A local model can take a while to answer, so its window closes and the row shows the progress.
+        inBackground: false,
 
         models: [],
         loadingModels: false,
@@ -107,14 +109,35 @@ export default function aiConnectionForm(config) {
 
         submit() {
             this.busy = true;
+            this.inBackground = config.background ?? false;
+            if (this.inBackground) {
+                this.announce(this.provider);
+                this.$dispatch('modal-close', { name: this.dialog });
+            }
+
             this.$wire[this.action](this.provider, this.apiKey, this.url, this.model).finally(() => {
                 this.busy = false;
                 // The form now shows its own result; do not repeat the list's note below it.
                 this.modelsMessage = null;
-                if (! this.$el.closest('dialog')?.open) {
+                if (this.inBackground) {
+                    // After a failure the window opens again with what was typed.
+                    this.inBackground = false;
+                    this.announce(null);
+                } else if (! this.$el.closest('dialog')?.open) {
                     this.reset();
                 }
             });
+        },
+
+        // On window: the form is gone from the page once the provider is connected.
+        announce(provider) {
+            window.dispatchEvent(new CustomEvent('ai-connecting', { detail: provider }));
+        },
+
+        closed() {
+            if (! this.inBackground) {
+                this.reset();
+            }
         },
 
         reset() {
@@ -127,7 +150,7 @@ export default function aiConnectionForm(config) {
             this.modelsMessage = null;
             this.loadingModels = false;
             this.lastQueriedUrl = '';
-            this.$wire.resetModalErrors();
+            this.$wire.resetModalErrors(this.provider);
         },
     };
 }

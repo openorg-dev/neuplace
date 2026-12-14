@@ -18,6 +18,7 @@ use Closure;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
 
@@ -60,12 +61,19 @@ class AiSettings extends Component
         $trimmedUrl = trim((string) $url);
         $trimmedModel = trim((string) $model);
 
-        $this->validateFields($selected, $state, $trimmedKey, $trimmedUrl, $trimmedModel);
+        try {
+            $this->validateFields($selected, $state, $trimmedKey, $trimmedUrl, $trimmedModel);
+        } catch (ValidationException $e) {
+            $this->showConnectFailureInRow($selected, $e->validator->errors()->first());
+
+            throw $e;
+        }
 
         try {
             $this->checkRateLimit('ai_connection_test', 5, 60);
         } catch (RateLimitException) {
             $this->addError('connection', 'Too many tests. Try again in a minute. Nothing was saved.');
+            $this->showConnectFailureInRow($selected, 'Too many tests. Try again in a minute.');
 
             return;
         }
@@ -83,6 +91,7 @@ class AiSettings extends Component
 
         if (! $result['ok']) {
             $this->addTestFailureError($selected, $result['problem'], $result['message'].$this->dockerHint($result['problem'], $url), 'Nothing was saved.');
+            $this->showConnectFailureInRow($selected, $result['message'].$this->dockerHint($result['problem'], $url));
 
             return;
         }
@@ -300,10 +309,26 @@ class AiSettings extends Component
         $this->dispatch('modal-close', name: 'ai-disconnect-'.$selected->value);
     }
 
-    public function resetModalErrors(): void
+    public function resetModalErrors(?string $provider = null): void
     {
         $this->authorizeCeAdmin();
         $this->resetValidation();
+
+        $selected = AiProvider::tryFrom((string) $provider);
+        if ($selected !== null && ! app(AiSettingsService::class)->state($selected)['configured']) {
+            unset($this->results[$selected->value]);
+        }
+    }
+
+    /**
+     * The window of a provider on the owner's own server closes while it connects,
+     * so the reason also has to be in the row.
+     */
+    private function showConnectFailureInRow(AiProvider $provider, string $message): void
+    {
+        if ($provider->requiresUrl()) {
+            $this->results[$provider->value] = ['ok' => false, 'message' => $message];
+        }
     }
 
     /**
