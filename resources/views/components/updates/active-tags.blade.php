@@ -4,7 +4,7 @@
     // Variant: pills (default) | cards
     'variant' => 'pills',
     // Heading; false leaves it out where the page already has a title.
-    'title' => 'Active this week',
+    'title' => 'Top topics',
     // Most tags to show.
     'limit' => 5,
     // How many tags the user has in all; "More" appears when some are not shown.

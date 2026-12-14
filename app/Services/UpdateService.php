@@ -306,7 +306,7 @@ class UpdateService implements UpdateQueryService
     }
 
     /**
-     * Returns cached "Active this week" data, or empty if auto-tagging is disabled.
+     * Returns cached "Top topics" data, or empty if auto-tagging is disabled.
      *
      * @return array<int, array{key: string, label: string, sources: int, unread: int, faces: array<int, array{name: string, domain: ?string, avatar: ?string}>}>
      */

@@ -57,7 +57,7 @@ class TopicList extends BaseUpdates
     }
 
     /**
-     * Unread count and sources active this week (shared source of truth with the "Active this week" strip).
+     * Unread count and sources active this week (shared source of truth with the "Top topics" strip).
      *
      * @return array{unread: int, sources: int, faces: array<int, array{name: string, domain: ?string, avatar: ?string}>}
      */

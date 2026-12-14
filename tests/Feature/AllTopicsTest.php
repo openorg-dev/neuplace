@@ -61,7 +61,7 @@ it('shows More only while some topics are not on the Sources page', function () 
         ($this->follow)($topic, daysAgo: 1);
     }
 
-    Livewire::test(SourcesIndex::class)->assertSee('Active this week')->assertDontSee('viewer\/topics', escape: false);
+    Livewire::test(SourcesIndex::class)->assertSee('Top topics')->assertDontSee('viewer\/topics', escape: false);
 
     ($this->follow)('marketing');
 
@@ -73,7 +73,7 @@ it('keeps the topics reachable in a week without updates', function () {
     ($this->follow)('design', daysAgo: 30);
 
     Livewire::test(SourcesIndex::class)
-        ->assertDontSee('Active this week')
+        ->assertDontSee('Top topics')
         ->assertSee('viewer\/topics', escape: false);
 });
 

@@ -99,7 +99,7 @@ it('shows the strip between today and older activity on the home page', function
 
     Livewire\Livewire::test(App\Livewire\UserUpdates::class)
         ->call('loadFeeds')
-        ->assertSeeInOrder(["Today's activity", 'Active this week', 'Older activity']);
+        ->assertSeeInOrder(["Today's activity", 'Top topics', 'Older activity']);
 });
 
 it('leaves the strip out when there is only one tag to show', function () {
@@ -111,7 +111,7 @@ it('leaves the strip out when there is only one tag to show', function () {
     Livewire\Livewire::test(App\Livewire\UserUpdates::class)
         ->call('loadFeeds')
         ->assertSee('Older activity')
-        ->assertDontSee('Active this week');
+        ->assertDontSee('Top topics');
 });
 
 it('shows the three sources that wrote most recently under each tag', function () {
@@ -178,7 +178,7 @@ it('leaves the strip out for a user who has not opted in to Auto Tagging', funct
     Livewire\Livewire::test(App\Livewire\UserUpdates::class)
         ->call('loadFeeds')
         ->assertSee('Older activity')
-        ->assertDontSee('Active this week');
+        ->assertDontSee('Top topics');
 });
 
 it('renders the active topics widget with topic viewer links and no unread counts when auto-tagging is enabled', function () {

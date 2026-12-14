@@ -252,7 +252,7 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
         return view('updates.index', ['mode' => 'updates']);
     })->middleware('auto-tagging')->name('topics.show');
 
-    // All topics of the followed sources, opened from "More" under "Active this week".
+    // All topics of the followed sources, opened from "More" under "Top topics".
     Route::get('/topics', function () {
         \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', [
             // Same base as /sources, so closing Topics returns to Sources and then to Updates.
