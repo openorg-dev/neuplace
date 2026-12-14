@@ -12,11 +12,13 @@ use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiConnectionTester;
 use App\Services\Ai\AiProviderConfig;
 use App\Services\Ai\AiSettings as AiSettingsService;
+use App\Services\Ai\OllamaModels;
 use App\Traits\WithAuthorizationChecks;
 use Closure;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
 
 class AiSettings extends Component
@@ -80,7 +82,7 @@ class AiSettings extends Component
         $result = app(AiConnectionTester::class)->test($config);
 
         if (! $result['ok']) {
-            $this->addTestFailureError($selected, $result['problem'], $result['message'], 'Nothing was saved.');
+            $this->addTestFailureError($selected, $result['problem'], $result['message'].$this->dockerHint($result['problem'], $url), 'Nothing was saved.');
 
             return;
         }
@@ -150,7 +152,7 @@ class AiSettings extends Component
         $result = app(AiConnectionTester::class)->test($config);
 
         if (! $result['ok']) {
-            $this->addTestFailureError($selected, $result['problem'], $result['message'], 'Your saved connection is unchanged.');
+            $this->addTestFailureError($selected, $result['problem'], $result['message'].$this->dockerHint($result['problem'], $url), 'Your saved connection is unchanged.');
 
             return;
         }
@@ -304,6 +306,60 @@ class AiSettings extends Component
         $this->resetValidation();
     }
 
+    /**
+     * @return array{models: list<string>, message: ?string}
+     */
+    #[Renderless]
+    public function listModels(string $url): array
+    {
+        $this->authorizeCeAdmin();
+
+        $trimmedUrl = trim($url);
+
+        $validator = Validator::make(
+            ['url' => $trimmedUrl],
+            ['url' => $this->urlRules()],
+            $this->validationMessages(),
+        );
+
+        if ($validator->fails()) {
+            return [
+                'models' => [],
+                'message' => $validator->errors()->first('url'),
+            ];
+        }
+
+        try {
+            $this->checkRateLimit('ai_ollama_models', 20, 60);
+        } catch (RateLimitException) {
+            return [
+                'models' => [],
+                'message' => 'Too many tries. Try again in a minute.',
+            ];
+        }
+
+        $result = app(OllamaModels::class)->list($trimmedUrl);
+
+        if ($result['problem'] !== null) {
+            return [
+                'models' => [],
+                'message' => $result['problem']->message(AiProvider::Ollama).$this->dockerHint($result['problem'], $trimmedUrl),
+            ];
+        }
+
+        if ($result['models'] === []) {
+            return [
+                'models' => [],
+                'message' => 'No models are installed. Run "ollama pull llama3.2:3b" on the server, then try again.',
+            ];
+        }
+
+        return [
+            'models' => $result['models'],
+            'message' => null,
+        ];
+    }
+
     private function addTestFailureError(
         AiProvider $provider,
         ?AiConnectionProblem $problem,
@@ -318,6 +374,18 @@ class AiSettings extends Component
         };
 
         $this->addError($field, $field === 'connection' ? $message.' '.$unchangedSuffix : $message);
+    }
+
+    /**
+     * Inside a container, localhost is the container itself and not the computer Ollama runs on.
+     */
+    private function dockerHint(?AiConnectionProblem $problem, ?string $url): string
+    {
+        $host = parse_url(trim((string) $url), PHP_URL_HOST);
+
+        return $problem === AiConnectionProblem::Unreachable && in_array($host, ['localhost', '127.0.0.1', '[::1]'], true)
+            ? ' If Neuplace runs in Docker, use http://host.docker.internal:11434.'
+            : '';
     }
 
     private function announceChange(): void
@@ -376,20 +444,7 @@ class AiSettings extends Component
                     'regex:/^[\x21-\x7E]+$/',
                 ]
                 : ['nullable'],
-            'url' => $provider->requiresUrl()
-                ? [
-                    'required',
-                    'string',
-                    'max:255',
-                    'url:http,https',
-                    function (string $attribute, mixed $value, Closure $fail): void {
-                        $parts = parse_url((string) $value);
-                        if (! is_array($parts) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
-                            $fail('Enter an http or https address without credentials.');
-                        }
-                    },
-                ]
-                : ['nullable'],
+            'url' => $provider->requiresUrl() ? $this->urlRules() : ['nullable'],
             'model' => $provider->requiresModel()
                 ? ['required', 'string', 'max:200', 'regex:/^[A-Za-z0-9._:\/-]+$/']
                 : ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/'],
@@ -411,6 +466,25 @@ class AiSettings extends Component
             'model.required' => 'Enter a model name.',
             'model.max' => 'The model name is too long.',
             'model.regex' => 'The model name contains invalid characters.',
+        ];
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    private function urlRules(): array
+    {
+        return [
+            'required',
+            'string',
+            'max:255',
+            'url:http,https',
+            function (string $attribute, mixed $value, Closure $fail): void {
+                $parts = parse_url((string) $value);
+                if (! is_array($parts) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+                    $fail('Enter an http or https address without credentials.');
+                }
+            },
         ];
     }
 

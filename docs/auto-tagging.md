@@ -20,6 +20,10 @@ Auto-tagging assigns at most one `topic` and one `purpose` from closed lists def
 
 When running Neuplace in Docker Desktop and Ollama on the host machine, use `http://host.docker.internal:11434` as the address in **Settings > AI** and ensure Ollama is listening on a reachable interface (`OLLAMA_HOST`).
 
+In **Settings > AI**, the Ollama Connect and Edit windows query `{address}/api/tags` via `App\Services\Ai\OllamaModels` so you can pick from the models installed on that server. If the list cannot be fetched or no models are installed, the Model field falls back to manual text entry with a short status note.
+
+Requests to Ollama turn off model "thinking" (`think: false`): reasoning models could otherwise think past the 55-second timeout before picking a topic and kind.
+
 ## Connection Health
 
 AI-dependent settings (such as **Describe my sources** in **Settings > Content**) read the stored connection state from `App\Services\Ai\AiConnectionHealth` without sending requests on page load.

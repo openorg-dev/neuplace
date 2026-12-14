@@ -167,21 +167,15 @@
       <flux:modal name="ai-connect-{{ $value }}" class="w-[calc(100vw-2rem)] max-w-md" wire:key="ai-connect-modal-{{ $value }}">
         <form
           class="space-y-6"
-          x-data="{
-            apiKey: '',
+          x-data="aiConnectionForm({
+            provider: '{{ $value }}',
+            action: 'connect',
+            dialog: 'ai-connect-{{ $value }}',
             url: '',
             model: '',
-            busy: false,
-            reset() {
-              this.apiKey = '';
-              this.url = '';
-              this.model = '';
-              this.busy = false;
-              $wire.resetModalErrors();
-            }
-          }"
-          x-on:close.window.capture="if ($event.target?.dataset?.modal === 'ai-connect-{{ $value }}') reset()"
-          x-on:submit.prevent="busy = true; $wire.connect('{{ $value }}', apiKey, url, model).finally(() => { busy = false; if (! $el.closest('dialog')?.open) reset(); })"
+          })"
+          x-on:close.window.capture="if ($event.target?.dataset?.modal === dialog) reset()"
+          x-on:submit.prevent="submit()"
         >
           <div>
             <flux:heading size="lg">Connect {{ $label }}</flux:heading>
@@ -216,8 +210,10 @@
                   type="url"
                   autocomplete="off"
                   x-model="url"
+                  x-on:input="onUrlInput()"
+                  x-on:change="onUrlChange()"
                   x-bind:disabled="busy"
-                  placeholder="http://host.docker.internal:11434"
+                  placeholder="http://localhost:11434"
                 />
                 <flux:error name="url" />
               </flux:field>
@@ -225,14 +221,48 @@
 
             <flux:field>
               <flux:label>Model</flux:label>
-              <flux:input
-                size="sm"
-                type="text"
-                autocomplete="off"
-                x-model="model"
-                x-bind:disabled="busy"
-                :placeholder="$provider->defaultModel() ?? 'llama3.2:3b'"
-              />
+              @if ($provider === \App\Enums\AiProvider::Ollama)
+                <template x-if="models.length > 0">
+                  <flux:select
+                    size="sm"
+                    x-model="model"
+                    x-ref="modelSelect"
+                    x-bind:disabled="busy"
+                  >
+                    <template x-if="models.length > 1">
+                      <option value="" disabled>Choose a model</option>
+                    </template>
+                    <template x-for="name in models" :key="name">
+                      <option x-bind:value="name" x-bind:selected="model === name" x-text="name"></option>
+                    </template>
+                  </flux:select>
+                </template>
+                <template x-if="models.length === 0">
+                  <flux:input
+                    size="sm"
+                    type="text"
+                    autocomplete="off"
+                    x-model="model"
+                    x-bind:disabled="busy"
+                    placeholder="-"
+                  />
+                </template>
+                <template x-if="loadingModels">
+                  <flux:text size="sm" variant="subtle">Looking for models...</flux:text>
+                </template>
+                <template x-if="! loadingModels && modelsMessage">
+                  <flux:text size="sm" variant="subtle" x-text="modelsMessage"></flux:text>
+                </template>
+              @else
+                <flux:input
+                  size="sm"
+                  type="text"
+                  autocomplete="off"
+                  x-model="model"
+                  x-bind:disabled="busy"
+                  :placeholder="$provider->defaultModel()"
+                />
+              @endif
               <flux:description>
                 {{ $provider === \App\Enums\AiProvider::Gemini ? 'Leave empty for the default.' : 'The first connection can take up to a minute while the model loads.' }}
               </flux:description>
@@ -265,21 +295,18 @@
       >
         <form
           class="space-y-6"
-          x-data="{
-            apiKey: '',
+          x-data="aiConnectionForm({
+            provider: '{{ $value }}',
+            action: 'updateConnection',
+            dialog: 'ai-edit-{{ $value }}',
             url: {{ Js::from($storedUrl) }},
             model: {{ Js::from($storedModel) }},
-            busy: false,
-            reset() {
-              this.apiKey = '';
-              this.url = {{ Js::from($storedUrl) }};
-              this.model = {{ Js::from($storedModel) }};
-              this.busy = false;
-              $wire.resetModalErrors();
-            }
-          }"
-          x-on:close.window.capture="if ($event.target?.dataset?.modal === 'ai-edit-{{ $value }}') reset()"
-          x-on:submit.prevent="busy = true; $wire.updateConnection('{{ $value }}', apiKey, url, model).finally(() => { busy = false; if (! $el.closest('dialog')?.open) reset(); })"
+          })"
+          @if ($provider === \App\Enums\AiProvider::Ollama)
+            x-on:modal-show.window="if ($event.detail?.name === dialog) open()"
+          @endif
+          x-on:close.window.capture="if ($event.target?.dataset?.modal === dialog) reset()"
+          x-on:submit.prevent="submit()"
         >
           <div>
             <flux:heading size="lg">Edit {{ $label }}</flux:heading>
@@ -316,8 +343,10 @@
                   type="url"
                   autocomplete="off"
                   x-model="url"
+                  x-on:input="onUrlInput()"
+                  x-on:change="onUrlChange()"
                   x-bind:disabled="busy"
-                  placeholder="http://host.docker.internal:11434"
+                  placeholder="http://localhost:11434"
                 />
                 <flux:error name="url" />
               </flux:field>
@@ -325,14 +354,51 @@
 
             <flux:field>
               <flux:label>Model</flux:label>
-              <flux:input
-                size="sm"
-                type="text"
-                autocomplete="off"
-                x-model="model"
-                x-bind:disabled="busy"
-                :placeholder="$provider->defaultModel() ?? 'llama3.2:3b'"
-              />
+              @if ($provider === \App\Enums\AiProvider::Ollama)
+                <template x-if="models.length > 0">
+                  <flux:select
+                    size="sm"
+                    x-model="model"
+                    x-ref="modelSelect"
+                    x-bind:disabled="busy"
+                  >
+                    <template x-if="models.length > 1 || missingSavedModel">
+                      <option value="" disabled>Choose a model</option>
+                    </template>
+                    <template x-if="missingSavedModel">
+                      <option x-bind:value="initialModel" x-bind:selected="model === initialModel" x-text="initialModel + ' (not installed)'"></option>
+                    </template>
+                    <template x-for="name in models" :key="name">
+                      <option x-bind:value="name" x-bind:selected="model === name" x-text="name"></option>
+                    </template>
+                  </flux:select>
+                </template>
+                <template x-if="models.length === 0">
+                  <flux:input
+                    size="sm"
+                    type="text"
+                    autocomplete="off"
+                    x-model="model"
+                    x-bind:disabled="busy"
+                    placeholder="-"
+                  />
+                </template>
+                <template x-if="loadingModels">
+                  <flux:text size="sm" variant="subtle">Looking for models...</flux:text>
+                </template>
+                <template x-if="! loadingModels && modelsMessage">
+                  <flux:text size="sm" variant="subtle" x-text="modelsMessage"></flux:text>
+                </template>
+              @else
+                <flux:input
+                  size="sm"
+                  type="text"
+                  autocomplete="off"
+                  x-model="model"
+                  x-bind:disabled="busy"
+                  :placeholder="$provider->defaultModel()"
+                />
+              @endif
               <flux:description>
                 {{ $provider === \App\Enums\AiProvider::Gemini ? 'Leave empty for the default.' : 'The first connection can take up to a minute while the model loads.' }}
               </flux:description>

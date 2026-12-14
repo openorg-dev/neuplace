@@ -29,6 +29,7 @@ import favoritesSidebar from "./stores/favoritesSidebar";
 import SourceStateStore from "./stores/SourceStateStore.js";
 import pageHeader from "./components/pageHeader.js";
 import saveToggle from "./components/saveToggle";
+import aiConnectionForm from "./components/aiConnectionForm";
 import toastCenter from "./components/toastCenter.js";
 import mediaScreenStore from "./stores/mediaScreenStore.js";
 import { syncUserTimezone } from "./utils/userTimezone.js";
@@ -425,6 +426,7 @@ document.addEventListener("alpine:init", () => {
     pageHeader(Alpine);
 
     Alpine.data("saveToggle", saveToggle);
+    Alpine.data("aiConnectionForm", aiConnectionForm);
 
     // Global UI State
     Alpine.store("ui", {
