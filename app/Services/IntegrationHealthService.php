@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\IntegrationProblem;
+use App\Enums\SourceOrigin;
 use App\Models\GoogleToken;
 use App\Models\Integration;
 use App\Models\User;
+use App\Models\UserSourceSetting;
 
 /**
  * Decides whether a Google integration needs the user's attention. The phase
@@ -40,8 +42,8 @@ class IntegrationHealthService
     }
 
     /**
-     * Whether something the user expects to be running is not. Paused
-     * integrations are left out: they were stopped on purpose.
+     * Whether to point the user to their integrations: something is broken, or
+     * YouTube was paused and may have been forgotten.
      */
     public function needsAttention(User $user): bool
     {
@@ -49,8 +51,21 @@ class IntegrationHealthService
 
         return Integration::where('user_id', $user->id)
             ->whereIn('provider', ['gmail', 'youtube'])
-            ->where('phase', '!=', Integration::PHASE_PAUSED)
             ->get()
-            ->contains(fn (Integration $integration) => $this->problem($integration, $token) !== null);
+            ->contains(fn (Integration $integration) => $integration->phase === Integration::PHASE_PAUSED
+                ? $this->isPauseWorthRecalling($integration)
+                : $this->problem($integration, $token) !== null);
+    }
+
+    /**
+     * A disconnected Gmail, or a YouTube paused with its channels removed, was
+     * given up on purpose; marking those would leave a mark nobody can clear.
+     */
+    private function isPauseWorthRecalling(Integration $integration): bool
+    {
+        return $integration->provider === 'youtube'
+            && UserSourceSetting::where('user_id', $integration->user_id)
+                ->whereHas('source', fn ($query) => $query->where('origin', SourceOrigin::YouTube))
+                ->exists();
     }
 }

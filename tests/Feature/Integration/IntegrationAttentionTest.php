@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\SourceOrigin;
 use App\Models\GoogleToken;
 use App\Models\Integration;
+use App\Models\Source;
 use App\Models\User;
+use App\Models\UserSourceSetting;
 use App\Services\IntegrationHealthService;
 use Livewire\Volt\Volt;
 
@@ -48,12 +51,28 @@ it('marks the menu while Google has ended the connection and clears it after rec
     ($this->check)(false, ['Connected'], ['Reconnect']);
 });
 
-it('marks the menu for a missing YouTube permission until YouTube is paused', function () {
+it('marks the menu for a missing YouTube permission', function () {
     $this->token->update(['granted_scopes' => config('google.basic_scopes')]);
-    ($this->check)(true, ['Permission needed']);
+    ($this->check)(true, ['Permission needed', 'Reconnect']);
+});
 
-    $this->youtube->update(['phase' => Integration::PHASE_PAUSED]);
-    ($this->check)(false, ['Permission needed', 'Reconnect']);
+it('marks the menu while YouTube is paused, until it is resumed or its channels are removed', function () {
+    $channel = Source::factory()->create(['origin' => SourceOrigin::YouTube, 'youtube_refreshed_at' => now()]);
+    UserSourceSetting::factory()->create(['user_id' => $this->user->id, 'source_id' => $channel->id]);
+    ($this->check)(false);
+
+    $this->post(route('integration.pause', ['provider' => 'youtube']), ['mode' => 'pause']);
+    ($this->check)(true, ['Paused', 'Resume']);
+
+    $this->post(route('integration.resume', ['provider' => 'youtube']));
+    $this->youtube->refresh()->update(['phase' => Integration::PHASE_DONE]);
+    ($this->check)(false, ['Connected']);
+
+    $this->post(route('integration.pause', ['provider' => 'youtube']), ['mode' => 'pause']);
+    ($this->check)(true);
+
+    $this->post(route('integration.pause', ['provider' => 'youtube']), ['mode' => 'remove']);
+    ($this->check)(false, ['Paused', 'Resume']);
 });
 
 it('marks the menu for a failed integration and clears it once it runs again', function (string $provider) {
@@ -64,7 +83,7 @@ it('marks the menu for a failed integration and clears it once it runs again', f
     ($this->check)(false, ['Setup Incomplete', 'Complete Setup'], ['Reconnect']);
 })->with(['gmail', 'youtube']);
 
-it('does not mark what the user stopped or never connected', function () {
+it('does not mark what the user gave up or never connected', function () {
     Integration::where('user_id', $this->user->id)->update(['phase' => Integration::PHASE_PAUSED]);
     ($this->check)(false);
 
