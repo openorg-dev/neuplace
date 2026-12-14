@@ -50,12 +50,4 @@ enum AiProvider: string
     {
         return $this === self::Ollama;
     }
-
-    public function recipient(): string
-    {
-        return match ($this) {
-            self::Gemini => "Google's Gemini",
-            self::Ollama => 'the Ollama server your instance owner set up',
-        };
-    }
 }

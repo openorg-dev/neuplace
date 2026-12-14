@@ -49,7 +49,7 @@ class SourceSettings extends Component
     {
         $this->auto_tagging = (bool) (Auth::user()->preferences['auto_tagging'] ?? false);
 
-        unset($this->activeProvider, $this->aiHealthy, $this->needsProviderConsent, $this->modalAiProvider);
+        unset($this->activeProvider, $this->aiHealthy, $this->needsProviderConsent);
     }
 
     public function updated(string $property): void
@@ -82,6 +82,8 @@ class SourceSettings extends Component
 
     public function openAutoTaggingModal(AiConnectionHealth $health, AiSettings $aiSettings): void
     {
+        $this->resetErrorBag('modalProvider');
+
         if ($health->status() !== AiConnectionStatus::Healthy) {
             $this->showAutoTaggingModal = false;
             $this->auto_tagging = (bool) (Auth::user()->preferences['auto_tagging'] ?? false);
@@ -95,6 +97,8 @@ class SourceSettings extends Component
 
     public function confirmAutoTagging(AiConnectionHealth $health, AiSettings $aiSettings): void
     {
+        $this->resetErrorBag('modalProvider');
+
         if ($health->status() !== AiConnectionStatus::Healthy) {
             $this->showAutoTaggingModal = false;
             $this->auto_tagging = (bool) (Auth::user()->preferences['auto_tagging'] ?? false);
@@ -104,10 +108,11 @@ class SourceSettings extends Component
 
         $active = $aiSettings->activeProvider();
 
-        // If the owner switched providers while the modal was open, show the new provider and ask again.
+        // If the owner switched providers while the modal was open, say so and ask again.
         if ($this->modalProvider !== $active->value) {
             $this->modalProvider = $active->value;
             $this->showAutoTaggingModal = true;
+            $this->addError('modalProvider', 'Your AI provider is now '.$active->label().'. Turn on again to accept.');
 
             return;
         }
@@ -155,12 +160,6 @@ class SourceSettings extends Component
             && $this->aiHealthy
             && $user->usesAutoTagging()
             && ! $user->acceptsAiProvider($this->activeProvider);
-    }
-
-    #[Computed]
-    public function modalAiProvider(): AiProvider
-    {
-        return AiProvider::tryFrom((string) $this->modalProvider) ?? $this->activeProvider;
     }
 
     private function persist(?string $consentedAt = null, ?string $consentedProvider = null): void

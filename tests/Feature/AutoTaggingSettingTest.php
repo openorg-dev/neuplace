@@ -113,33 +113,17 @@ it('renders inside the settings page without breaking it', function () {
 });
 
 /*
- * Consent copy must enumerate all four ClassificationInput fields and state that
- * YouTube descriptions are read via the user's Google sign-in.
+ * Consent copy must name all four ClassificationInput fields. Where the
+ * descriptions come from is explained on the linked docs page.
  */
-it('names every field it sends, including the source kind', function () {
+it('names every field sent and what is never sent', function () {
     Livewire::test(SourceSettings::class)
-        ->assertSee('the name shown in Neuplace')
-        ->assertSee('its web domain')
-        ->assertSee('whether it is an email sender, a feed or a YouTube channel')
-        ->assertSee('its public description');
-});
-
-it('says that a YouTube description is read with the user\'s Google sign-in', function () {
-    Livewire::test(SourceSettings::class)
-        ->assertSee('for YouTube channels they come from YouTube, read with your Google sign-in');
-});
-
-/*
- * Consent copy must state that newsletter platform descriptions are resolved from the sender address.
- */
-it('says that a newsletter platform description is found from the sender address', function () {
-    Livewire::test(SourceSettings::class)
-        ->assertSee("for newsletters on Substack or beehiiv, from the publication's page on that platform, found from the sender's address", escape: false);
-});
-
-it('does not claim every description comes from the publisher', function () {
-    Livewire::test(SourceSettings::class)
-        ->assertDontSee('the public description from the publisher\'s own site or feed');
+        ->assertSee('Neuplace will ask an AI model to')
+        ->assertSee("each source's name, web domain, type and public description", escape: false)
+        ->assertSee('YouTube descriptions are read with your Google sign-in')
+        ->assertSee('your messages, their subjects, sender addresses or your account')
+        ->assertSee('Topics are shared with everyone on this install')
+        ->assertSee('https://neuplace.app/docs/auto-tagging/#what-auto-tagging-sends');
 });
 
 /*

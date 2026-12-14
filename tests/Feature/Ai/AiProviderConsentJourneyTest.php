@@ -102,7 +102,7 @@ it('walks through consent across provider switch, paused classification, re-cons
         ->call('openAutoTaggingModal')
         ->assertSet('showAutoTaggingModal', true)
         ->assertSet('modalProvider', 'gemini')
-        ->assertSee("Google's Gemini")
+        ->assertSee('Neuplace will ask an AI model to')
         ->call('confirmAutoTagging')
         ->assertSet('auto_tagging', true)
         ->assertSet('showAutoTaggingModal', false);
@@ -152,8 +152,7 @@ it('walks through consent across provider switch, paused classification, re-cons
         ->call('openAutoTaggingModal')
         ->assertSet('showAutoTaggingModal', true)
         ->assertSet('modalProvider', 'ollama')
-        ->assertSee('the Ollama server your instance owner set up')
-        ->assertSee('for YouTube channels they come from YouTube, read with your Google sign-in')
+        ->assertSee('YouTube descriptions are read with your Google sign-in')
         ->call('confirmAutoTagging')
         ->assertSet('auto_tagging', true)
         ->assertSet('showAutoTaggingModal', false)
@@ -264,7 +263,7 @@ it('records nothing and refreshes the modal when the owner switches provider whi
         ->call('openAutoTaggingModal')
         ->assertSet('showAutoTaggingModal', true)
         ->assertSet('modalProvider', 'gemini')
-        ->assertSee("Google's Gemini");
+        ->assertSee('Neuplace will ask an AI model to');
 
     // Owner switches active provider to Ollama before user confirms
     $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
@@ -276,7 +275,8 @@ it('records nothing and refreshes the modal when the owner switches provider whi
         ->assertSet('showAutoTaggingModal', true)
         ->assertSet('modalProvider', 'ollama')
         ->assertSet('auto_tagging', false)
-        ->assertSee('the Ollama server your instance owner set up');
+        ->assertHasErrors('modalProvider')
+        ->assertSee('Your AI provider is now Ollama. Turn on again to accept.');
 
     expect($user->fresh()->preferences['auto_tagging'] ?? null)->toBeNull()
         ->and($user->fresh()->preferences['auto_tagging_provider'] ?? null)->toBeNull();
@@ -285,6 +285,7 @@ it('records nothing and refreshes the modal when the owner switches provider whi
     // Confirming again now accepts Ollama
     $component
         ->call('confirmAutoTagging')
+        ->assertHasNoErrors()
         ->assertSet('showAutoTaggingModal', false)
         ->assertSet('auto_tagging', true);
 
@@ -324,7 +325,7 @@ it('allows a user to turn auto tagging off after a provider change without accep
     Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
 });
 
-it('explains that data goes to the owner server in the consent modal when Ollama is active', function () {
+it('shows the same consent text when Ollama is active', function () {
     $aiSettings = app(AiSettings::class);
     $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
     app(AiConnectionHealth::class)->record($aiSettings->resolve(), null);
@@ -337,6 +338,5 @@ it('explains that data goes to the owner server in the consent modal when Ollama
         ->call('openAutoTaggingModal')
         ->assertSet('showAutoTaggingModal', true)
         ->assertSet('modalProvider', 'ollama')
-        ->assertSee('the Ollama server your instance owner set up')
-        ->assertSee('for YouTube channels they come from YouTube, read with your Google sign-in');
+        ->assertSee('YouTube descriptions are read with your Google sign-in');
 });
