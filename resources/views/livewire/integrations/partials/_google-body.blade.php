@@ -108,7 +108,12 @@
       </x-ui.settings.row>
       </x-ui.settings.card>
       @if ($youtubeCleanupNote)
-        <flux:text size="sm" variant="subtle" class="mt-3 px-4 md:px-5">{{ $youtubeCleanupNote }}</flux:text>
+        <flux:text size="sm" variant="subtle" class="mt-3 px-4 md:px-5">
+          {{ $youtubeCleanupNote }}
+          @if ($youtubePaused)
+            <flux:link href="#" role="button" x-data x-on:click.prevent="$dispatch('modal-show', { name: 'youtube-remove-channels' })">{{ __('Remove all channels') }}</flux:link>
+          @endif
+        </flux:text>
       @endif
     </section>
 
@@ -185,6 +190,30 @@
       </div>
     </form>
   </flux:modal>
+
+  {{-- Remove channels after YouTube was already paused --}}
+  @if ($youtubePaused && $youtubeCleanupNote)
+    <flux:modal name="youtube-remove-channels" class="max-w-md">
+      <form action="{{ route('integration.pause', ['provider' => 'youtube']) }}" method="POST" target="_top" class="space-y-6">
+        @csrf
+        <input type="hidden" name="mode" value="remove">
+        <div>
+          <flux:heading size="lg">{{ __('Remove all YouTube channels?') }}</flux:heading>
+          <flux:subheading>
+            {{ __('Your YouTube channels and their videos are removed from Neuplace. This can\'t be undone; resuming imports your subscriptions again.') }}
+          </flux:subheading>
+        </div>
+
+        <div class="flex justify-end gap-2">
+          <flux:modal.close>
+            <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+          </flux:modal.close>
+
+          <flux:button type="submit" variant="danger">{{ __('Remove channels') }}</flux:button>
+        </div>
+      </form>
+    </flux:modal>
+  @endif
 
   <style @cspNonce>
     dialog {

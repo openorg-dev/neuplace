@@ -7,6 +7,7 @@ use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use App\Services\AuthorizationService;
+use Illuminate\Support\Facades\Log;
 use Livewire\Volt\Volt;
 use Mockery\MockInterface;
 
@@ -137,4 +138,29 @@ it('shows no cleanup note when the channels were removed on pause', function () 
 
     Volt::test('integrations.google-viewer', ['embedded' => true])
         ->assertDontSee('will be cleared on')->assertDontSee('were cleared after');
+});
+
+it('lets people remove their channels after pausing, through a confirmation', function () {
+    $integration = integrationFor($this->user, 'youtube', Integration::PHASE_DONE);
+    $channel = Source::factory()->create(['origin' => SourceOrigin::YouTube, 'youtube_refreshed_at' => now(), 'description' => 'About']);
+    $other = User::factory()->create();
+    foreach ([$this->user, $other] as $subscriber) {
+        UserSourceSetting::factory()->create(['user_id' => $subscriber->id, 'source_id' => $channel->id]);
+    }
+    $page = fn () => Volt::test('integrations.google-viewer', ['embedded' => true]);
+
+    $page()->assertDontSee('Remove all channels');
+
+    $this->post(route('integration.pause', ['provider' => 'youtube']), ['mode' => 'pause']);
+    $page()->assertSee('Remove all channels')->assertSee('Remove all YouTube channels?');
+    expect(UserSourceSetting::where('user_id', $this->user->id)->count())->toBe(1);
+
+    Log::spy();
+    $this->post(route('integration.pause', ['provider' => 'youtube']), ['mode' => 'remove'])->assertRedirect();
+    Log::shouldNotHaveReceived('error');
+
+    expect($integration->refresh()->phase)->toBe(Integration::PHASE_PAUSED)
+        ->and(UserSourceSetting::withTrashed()->where('user_id', $this->user->id)->count())->toBe(0)
+        ->and(UserSourceSetting::where('user_id', $other->id)->count())->toBe(1);
+    $page()->assertDontSee('Remove all channels')->assertSee('Resume');
 });
