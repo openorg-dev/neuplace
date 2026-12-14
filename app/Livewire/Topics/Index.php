@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Topics;
 
+use App\Services\Tagging\TaggingVocabulary;
 use App\Services\UpdateService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\On;
@@ -26,8 +27,12 @@ class Index extends Component
     {
         $layout = request()->route()?->defaults['layout'] ?? 'viewer';
 
+        $tags = app(UpdateService::class)->allTagsForUser(Auth::user());
+
         return view('livewire.topics.index', [
-            'tags' => app(UpdateService::class)->allTagsForUser(Auth::user()),
+            'tags' => $tags,
+            // Uncategorized is listed but is not a topic.
+            'topicCount' => count(array_filter($tags, fn (array $tag) => $tag['key'] !== TaggingVocabulary::UNCATEGORIZED)),
         ])->layout("components.layouts.{$layout}");
     }
 }

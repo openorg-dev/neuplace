@@ -40,7 +40,6 @@ it('lists every followed topic by name, with or without updates this week', func
     ($this->follow)('sports', daysAgo: 1);
     ($this->follow)('design', daysAgo: 30);
     ($this->follow)('gaming');
-    ($this->follow)(null);
     ($this->follow)('travel', setting: ['status' => 'disabled']);
     ($this->follow)('automotive', user: User::factory()->create());
 
@@ -53,6 +52,30 @@ it('lists every followed topic by name, with or without updates this week', func
         ->and($labels)->toBe($sorted)
         ->and(array_column($tags, 'unread', 'key'))->toMatchArray(['sports' => 1, 'design' => 0, 'gaming' => 0])
         ->and(app(UpdateService::class)->countTagsForUser($this->user))->toBe(3);
+});
+
+it('lists Uncategorized last, only while a followed source has no topic', function () {
+    ($this->follow)('travel', daysAgo: 1);
+    ($this->follow)(null, setting: ['status' => 'disabled']);
+    ($this->follow)(null, user: User::factory()->create());
+    ($this->follow)(null)->update(['status_tagging' => Source::STATUS_PENDING]);
+
+    Livewire::test(TopicsIndex::class)->assertDontSee('Uncategorized')->assertViewHas('topicCount', 1);
+
+    $source = ($this->follow)(null, daysAgo: 1);
+    ($this->follow)(null, daysAgo: 30);
+
+    Livewire::test(TopicsIndex::class)
+        ->assertSeeInOrder(['Travel', 'Uncategorized'])
+        ->assertViewHas('topicCount', 1)
+        ->assertViewHas('tags', fn (array $tags) => end($tags)['sources'] === 2 && end($tags)['unread'] === 1);
+    expect(app(UpdateService::class)->countTagsForUser($this->user))->toBe(2);
+    $this->get(route('topics.viewer', 'uncategorized'))->assertOk();
+
+    // Top topics stays topics only, and leaves once every source has a topic.
+    expect(array_column(app(UpdateService::class)->getActiveTags($this->user->id), 'key'))->toBe(['travel']);
+    Source::whereNull('topic')->update(['topic' => 'design']);
+    Livewire::test(TopicsIndex::class)->assertDontSee('Uncategorized')->assertViewHas('topicCount', 2);
 });
 
 it('shows More only while some topics are not on the Sources page', function () {

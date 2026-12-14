@@ -2,7 +2,7 @@
 
   <x-ui.page.header title="Topics">
     <x-slot:actions>
-      <x-ui.total-count :count="count($tags)" entity="topic" />
+      <x-ui.total-count :count="$topicCount" entity="topic" />
     </x-slot:actions>
   </x-ui.page.header>
 

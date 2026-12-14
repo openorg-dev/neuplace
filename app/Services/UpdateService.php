@@ -381,6 +381,7 @@ class UpdateService implements UpdateQueryService
     /**
      * Every tag carried by the sources the user follows, by name, including tags
      * without updates this week. Same shape and unread numbers as getActiveTags().
+     * Uncategorized comes last, when some described sources have no tag.
      *
      * @return array<int, array{key: string, label: string, sources: int, unread: int, faces: array<int, array{name: string, domain: ?string, avatar: ?string}>}>
      */
@@ -414,8 +415,34 @@ class UpdateService implements UpdateQueryService
 
         return collect($tags)->concat($this->withFaces(array_values($quiet)))
             ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
+            ->concat($this->uncategorizedTag($user->id))
             ->values()
             ->all();
+    }
+
+    /**
+     * The Uncategorized entry in the same shape as the other tags, or an empty list.
+     */
+    private function uncategorizedTag(int $userId): array
+    {
+        $ids = $this->followedUncategorizedSources($userId)->orderByDesc('sources.last_activity_at')->pluck('sources.id');
+
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        return $this->withFaces([[
+            'key' => TaggingVocabulary::UNCATEGORIZED,
+            'label' => TaggingVocabulary::UNCATEGORIZED_LABEL,
+            'sources' => $ids->count(),
+            'unread' => ExtractedEmail::query()
+                ->where('user_id', $userId)
+                ->whereIn('source_id', $ids)
+                ->where('sent_at', '>=', now()->subDays(7))
+                ->whereNull('read_at')
+                ->count(),
+            'faces' => $ids->take(12)->all(),
+        ]]);
     }
 
     /**
@@ -434,16 +461,28 @@ class UpdateService implements UpdateQueryService
             ->map(fn ($row) => $vocabulary->displayTag($row->topic, $row->purpose))
             ->filter()
             ->unique()
-            ->count();
+            ->count() + (int) $this->followedUncategorizedSources($user->id)->exists();
     }
 
     private function followedTaggedSources(int $userId): \Illuminate\Database\Query\Builder
     {
-        return Source::query()
-            ->whereHas('userSettings', fn ($q) => $q->where('user_id', $userId)
-                ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'disabled')))
+        return $this->followedActiveSources($userId)
             ->where(fn ($q) => $q->whereNotNull('sources.topic')->orWhereNotNull('sources.purpose'))
             ->toBase();
+    }
+
+    private function followedUncategorizedSources(int $userId): \Illuminate\Database\Query\Builder
+    {
+        return $this->followedActiveSources($userId)
+            ->shownUnderTag(TaggingVocabulary::UNCATEGORIZED)
+            ->toBase();
+    }
+
+    private function followedActiveSources(int $userId): Builder
+    {
+        return Source::query()
+            ->whereHas('userSettings', fn ($q) => $q->where('user_id', $userId)
+                ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'disabled')));
     }
 
     /**
