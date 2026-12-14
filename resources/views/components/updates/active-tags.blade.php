@@ -36,22 +36,18 @@
             url: {{ Js::from(route('topics.viewer', $tag['key'])) }}
           })">
           <x-ui.list-card class="w-full">
-            <div class="flex items-center justify-between gap-4 w-full min-w-0">
-              {{-- Show recent active source avatars on the left, falling back to the topic icon if none have avatars. --}}
-              <div class="flex items-center gap-2 min-w-0">
-                @if (! empty($tag['faces']))
-                  <x-updates.source-faces :faces="$tag['faces']" size="lg" class="shrink-0" />
-                @else
-                  <x-topics.avatar :topic="$tag['key']" />
-                @endif
-                <flux:heading size="md" class="truncate !leading-tight !text-base md:!text-lg">{{ $tag['label'] }}</flux:heading>
-              </div>
-
-              <div class="flex items-center gap-4 shrink-0">
-                @if ($tag['unread'] > 0)
-                  <flux:text variant="subtle" class="tabular-nums">{{ $tag['unread'] }}</flux:text>
-                @endif
-              </div>
+            {{-- Same parts and sizes as a source row: avatar, name, unread badge. --}}
+            <div class="flex items-center gap-2 w-full min-w-0">
+              {{-- Show recent active source avatars, falling back to the topic icon if none have avatars. --}}
+              @if (! empty($tag['faces']))
+                <x-updates.source-faces :faces="$tag['faces']" size="lg" class="shrink-0" />
+              @else
+                <x-topics.avatar :topic="$tag['key']" />
+              @endif
+              <flux:heading size="md" class="truncate !leading-tight !text-base md:!text-lg">{{ $tag['label'] }}</flux:heading>
+              @if ($tag['unread'] > 0)
+                <flux:badge variant="outline" color="blue" size="sm" class="shrink-0">{{ $tag['unread'] }}</flux:badge>
+              @endif
             </div>
           </x-ui.list-card>
         </button>
