@@ -93,6 +93,15 @@ beforeEach(function () {
 });
 
 // Journey 1: First use
+it('lists Ollama before Google Gemini', function () {
+    $owner = User::factory()->create(['email' => 'owner@example.com', 'preferences' => []]);
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    Livewire::test(AiSettingsComponent::class)
+        ->assertSeeInOrder(['Models on your own server.', "Google's models, with your API key."]);
+});
+
 it('journey 1: handles first use from empty state through failed connect, successful connect, and reload', function () {
     $owner = User::factory()->create(['email' => 'owner@example.com', 'preferences' => []]);
     allowCeUser($owner);

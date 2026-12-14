@@ -8,8 +8,9 @@ use Prism\Prism\Enums\Provider;
 
 enum AiProvider: string
 {
-    case Gemini = 'gemini';
+    // Settings lists the providers in this order: the free, local one comes first.
     case Ollama = 'ollama';
+    case Gemini = 'gemini';
 
     public function label(): string
     {
