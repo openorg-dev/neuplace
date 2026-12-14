@@ -151,7 +151,7 @@
     @endphp
 
     @if (! $isSetUp)
-      <flux:modal name="ai-connect-{{ $value }}" class="max-w-md" wire:key="ai-connect-modal-{{ $value }}">
+      <flux:modal name="ai-connect-{{ $value }}" class="w-[calc(100vw-2rem)] max-w-md" wire:key="ai-connect-modal-{{ $value }}">
         <form
           class="space-y-6"
           x-data="{
@@ -168,7 +168,7 @@
             }
           }"
           x-on:close.window.capture="if ($event.target?.dataset?.modal === 'ai-connect-{{ $value }}') reset()"
-          x-on:submit.prevent="busy = true; $wire.connect('{{ $value }}', apiKey, url, model).finally(() => { busy = false; })"
+          x-on:submit.prevent="busy = true; $wire.connect('{{ $value }}', apiKey, url, model).finally(() => { busy = false; if (! $el.closest('dialog')?.open) reset(); })"
         >
           <div>
             <flux:heading size="lg">Connect {{ $label }}</flux:heading>
@@ -247,7 +247,7 @@
     @else
       <flux:modal
         name="ai-edit-{{ $value }}"
-        class="max-w-md"
+        class="w-[calc(100vw-2rem)] max-w-md"
         wire:key="ai-edit-modal-{{ $value }}-{{ md5($storedUrl.'|'.$storedModel.'|'.($state['lastFour'] ?? '').'|'.($state['undecryptable'] ? '1' : '0')) }}"
       >
         <form
@@ -266,7 +266,7 @@
             }
           }"
           x-on:close.window.capture="if ($event.target?.dataset?.modal === 'ai-edit-{{ $value }}') reset()"
-          x-on:submit.prevent="busy = true; $wire.updateConnection('{{ $value }}', apiKey, url, model).finally(() => { busy = false; })"
+          x-on:submit.prevent="busy = true; $wire.updateConnection('{{ $value }}', apiKey, url, model).finally(() => { busy = false; if (! $el.closest('dialog')?.open) reset(); })"
         >
           <div>
             <flux:heading size="lg">Edit {{ $label }}</flux:heading>
@@ -346,7 +346,7 @@
       </flux:modal>
 
       @if (! $state['active'] || ! $hasUsableActive)
-        <flux:modal name="ai-use-{{ $value }}" class="max-w-md" wire:key="ai-use-modal-{{ $value }}">
+        <flux:modal name="ai-use-{{ $value }}" class="w-[calc(100vw-2rem)] max-w-md" wire:key="ai-use-modal-{{ $value }}">
           <div
             class="space-y-6"
             x-data
@@ -390,7 +390,7 @@
       @endif
 
       @if ($state['origin'] === 'settings' || $state['undecryptable'])
-        <flux:modal name="ai-disconnect-{{ $value }}" class="max-w-md" wire:key="ai-disconnect-modal-{{ $value }}">
+        <flux:modal name="ai-disconnect-{{ $value }}" class="w-[calc(100vw-2rem)] max-w-md" wire:key="ai-disconnect-modal-{{ $value }}">
           <div class="space-y-6">
             <div>
               <flux:heading size="lg">

@@ -720,6 +720,14 @@ document.addEventListener("alpine:init", () => {
                 }
             });
 
+            // An open menu closes itself on Escape before the listener below runs,
+            // so whether one was open is noted on the way down.
+            window.addEventListener("keydown", (e) => {
+                if (e.key === "Escape") {
+                    this._menuWasOpen = document.querySelector("[data-flux-menu]:popover-open, [data-flux-navmenu]:popover-open") !== null;
+                }
+            }, true);
+
             // 1. MAIN WINDOW ESC LISTENER
             window.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") {
@@ -1316,6 +1324,11 @@ document.addEventListener("alpine:init", () => {
 
             // Let an open Flux modal / HTML dialog handle Escape itself
             if (document.querySelector('dialog[open]')) {
+                return;
+            }
+
+            // Escape in an open menu closes only the menu
+            if (this._menuWasOpen) {
                 return;
             }
 
