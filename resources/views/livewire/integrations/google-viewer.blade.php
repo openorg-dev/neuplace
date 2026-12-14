@@ -1,7 +1,10 @@
 <?php
 use function Livewire\Volt\{state, on, with, layout};
+use App\Console\Commands\PruneStaleYouTubeChannelsCommand;
+use App\Enums\SourceOrigin;
 use App\Models\GoogleToken;
 use App\Models\Integration;
+use App\Models\Source;
 use App\Jobs\ProcessYouTubeImport;
 use Illuminate\Support\Facades\Log;
 
@@ -31,6 +34,26 @@ with(function () {
     $youtubeNeedsAccess = ($youtubeActive || $youtubePaused)
         && GoogleToken::where('user_id', auth()->id())->first()?->lacksYouTubeAccess();
 
+    // While YouTube is not refreshing, say when the cleanup will reach the channels.
+    $youtubeCleanupNote = null;
+    if ($youtubePaused || $youtubeNeedsAccess) {
+        $channels = Source::where('origin', SourceOrigin::YouTube)
+            ->whereHas('userSettings', fn ($q) => $q->where('user_id', auth()->id()));
+        $lastRefresh = (clone $channels)
+            ->where(fn ($q) => $q->whereNotNull('source_icon')->orWhereNotNull('description'))
+            ->max('youtube_refreshed_at');
+        $action = $youtubeNeedsAccess ? 'reconnect' : 'resume';
+
+        if ($lastRefresh) {
+            $date = PruneStaleYouTubeChannelsCommand::clearsAt(\Carbon\CarbonImmutable::parse($lastRefresh))
+                ->timezone(auth()->user()->timezone ?? 'UTC')
+                ->format('F j');
+            $youtubeCleanupNote = "Channel icons and descriptions will be cleared on {$date} unless you {$action}.";
+        } elseif ($channels->exists()) {
+            $youtubeCleanupNote = "Channel icons and descriptions were cleared after 30 days. They come back when you {$action}.";
+        }
+    }
+
     return [
         'gmailIntegration' => $gmailIntegration,
         'youtubeIntegration' => $youtubeIntegration,
@@ -40,6 +63,7 @@ with(function () {
         'youtubePending' => $youtubePending,
         'youtubePaused' => $youtubePaused,
         'youtubeNeedsAccess' => $youtubeNeedsAccess,
+        'youtubeCleanupNote' => $youtubeCleanupNote,
     ];
 });
 

@@ -35,7 +35,7 @@ Schedule::job(new \App\Jobs\SyncYouTubeSubscriptionsDispatchJob)
 
 // YouTube API data cannot be kept unrefreshed beyond 30 days; runs after sync so refreshed channels are kept.
 Schedule::command('youtube:prune-stale-channels')
-    ->dailyAt('05:00')
+    ->dailyAt(\App\Console\Commands\PruneStaleYouTubeChannelsCommand::RUNS_AT)
     ->name('youtube.prune-stale-channels')
     ->withoutOverlapping();
 

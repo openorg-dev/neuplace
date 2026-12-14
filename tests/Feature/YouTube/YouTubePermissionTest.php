@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\SourceOrigin;
 use App\Models\GoogleToken;
 use App\Models\Integration;
+use App\Models\Source;
 use App\Models\User;
+use App\Models\UserSourceSetting;
 use App\Services\AuthorizationService;
 use Livewire\Volt\Volt;
 use Mockery\MockInterface;
@@ -97,4 +100,41 @@ it('tells people in the pause dialog what happens after 30 days', function () {
     integrationFor($this->user, 'youtube', Integration::PHASE_DONE);
 
     Volt::test('integrations.google-viewer', ['embedded' => true])->assertSee('After 30 days, channel icons and descriptions are cleared');
+});
+
+it('says when icons will be cleared while paused, that they were cleared, and nothing once resumed', function () {
+    $this->travelTo('2026-12-14 10:00:00');
+    $integration = integrationFor($this->user, 'youtube', Integration::PHASE_DONE);
+    $channel = Source::factory()->create([
+        'origin' => SourceOrigin::YouTube,
+        'source_icon' => '/source-icons/1.jpg',
+        'description' => 'About',
+        'youtube_refreshed_at' => now(),
+    ]);
+    UserSourceSetting::factory()->create(['user_id' => $this->user->id, 'source_id' => $channel->id]);
+    $page = fn () => Volt::test('integrations.google-viewer', ['embedded' => true]);
+
+    $page()->assertDontSee('will be cleared on')->assertDontSee('were cleared after');
+
+    $integration->update(['phase' => Integration::PHASE_PAUSED]);
+    $page()->assertSee('will be cleared on January 14 unless you resume.');
+
+    // The promised day is the day the cleanup really happens.
+    $this->travelTo('2027-01-13 05:00:00');
+    $this->artisan('youtube:prune-stale-channels');
+    $page()->assertSee('will be cleared on January 14 unless you resume.');
+    $this->travelTo('2027-01-14 05:00:00');
+    $this->artisan('youtube:prune-stale-channels');
+    $page()->assertDontSee('will be cleared on')->assertSee('were cleared after 30 days. They come back when you resume.');
+
+    $channel->refresh()->update(['source_icon' => '/source-icons/1.jpg', 'youtube_refreshed_at' => now()]);
+    $integration->update(['phase' => Integration::PHASE_DONE]);
+    $page()->assertDontSee('will be cleared on')->assertDontSee('were cleared after');
+});
+
+it('shows no cleanup note when the channels were removed on pause', function () {
+    integrationFor($this->user, 'youtube', Integration::PHASE_PAUSED);
+
+    Volt::test('integrations.google-viewer', ['embedded' => true])
+        ->assertDontSee('will be cleared on')->assertDontSee('were cleared after');
 });

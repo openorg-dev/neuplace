@@ -107,6 +107,9 @@
         </x-slot:action>
       </x-ui.settings.row>
       </x-ui.settings.card>
+      @if ($youtubeCleanupNote)
+        <flux:text size="sm" variant="subtle" class="mt-3 px-4 md:px-5">{{ $youtubeCleanupNote }}</flux:text>
+      @endif
     </section>
 
     {{-- Danger Zone / Account Access --}}
