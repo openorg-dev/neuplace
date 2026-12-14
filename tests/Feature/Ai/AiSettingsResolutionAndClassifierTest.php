@@ -399,7 +399,9 @@ it('sends the expected URL, auth header, model, schema, and temperature rules fo
             && array_key_exists('temperature', data_get($body, 'options', []))
             && data_get($body, 'options.temperature') == 0
             && is_array(data_get($body, 'format.properties.topic'))
-            && is_array(data_get($body, 'format.properties.purpose'));
+            && is_array(data_get($body, 'format.properties.purpose'))
+            // The merged option only shows in the body that is really sent.
+            && data_get(json_decode($request->body(), true), 'think') === false;
     });
 });
 

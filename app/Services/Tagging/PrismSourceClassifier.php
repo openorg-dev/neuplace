@@ -96,6 +96,9 @@ class PrismSourceClassifier implements SourceClassifier
 
         if ($config->provider === AiProvider::Ollama) {
             $clientOptions['timeout'] = self::OLLAMA_TIMEOUT_SECONDS;
+            // Reasoning models can think past the timeout before picking from a closed list.
+            // Prism cannot turn this off on structured requests, so it is merged into the body.
+            $clientOptions['json'] = ['think' => false];
         }
 
         return $request
