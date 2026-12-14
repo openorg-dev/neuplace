@@ -1,5 +1,16 @@
 [
   {
+    "version": "v0.9.0",
+    "date": "2026-12-14",
+    "audience": "all",
+    "features": [
+      "ai_providers",
+      "describe_sources_again",
+      "topics_page"
+    ],
+    "highlight": true
+  },
+  {
     "version": "v0.8.0",
     "date": "2026-12-05",
     "audience": "all",
