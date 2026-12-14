@@ -9,7 +9,17 @@ Auto-tagging assigns at most one `topic` and one `purpose` from closed lists def
    - The source has not already been successfully classified (`status_tagging !== 'success'`).
    - A triggering or subscribing user has opted in (`preferences['auto_tagging'] === true`) and accepted the active provider (`preferences['auto_tagging_provider']`).
 2. **Classification:** `App\Services\Tagging\PrismSourceClassifier` uses Prism structured output (`EnumSchema` built from `TaggingVocabulary`) with the active provider and model configured in **Settings > AI** (or `config/tagging.php` `TAGGING_MODEL` for Gemini). If evidence is insufficient, the model returns `unknown` rather than guessing.
-3. **Configuration & Consent Check at Execution:** `ClassifySourceJob` resolves the active provider configuration once and re-checks the triggering user's opt-in and accepted provider before making any external request. Switching providers pauses new classifications for a user until they accept the new provider in **Settings > Sources**.
+3. **Configuration & Consent Check at Execution:** `ClassifySourceJob` resolves the active provider configuration once and re-checks the triggering user's opt-in and accepted provider before making any external request. Switching providers pauses new classifications for a user until they accept the new provider in **Settings > Content**.
+
+## Describing Sources Again
+
+A described source is not sent again by itself. The owner (`ce-admin`) can start a new run with **Describe again** in **Settings > Content**, or with a box while accepting a new provider. `App\Services\Tagging\SourceRedescription` runs it as one job batch (`describe-sources-again`) over the described sources the owner follows:
+
+- One run at a time on an install; a run with no end after 6 hours no longer blocks a new one.
+- The current topic, kind and status stay until a new answer is stored, also when a request fails. An answer without a topic replaces the old topic.
+- If the provider is switched during a run, the remaining jobs end without sending anything.
+
+`php artisan tagging:reclassify --user=` does the same from the command line, without the batch.
 
 ## Privacy Guardrails
 
