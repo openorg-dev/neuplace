@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Livewire\Settings;
 
+use App\Enums\AiConnectionProblem;
+use App\Enums\AiConnectionStatus;
 use App\Enums\AiProvider;
 use App\Exceptions\RateLimitException;
 use App\Services\Ai\AiConnectionHealth;
@@ -344,6 +346,16 @@ class AiSettings extends Component
 
     public function render()
     {
-        return view('livewire.settings.ai-settings');
+        $health = app(AiConnectionHealth::class);
+
+        // The status describes the connection in use, so it is left out while another provider is viewed.
+        $status = $this->aiState['active'] ? $health->status() : null;
+
+        return view('livewire.settings.ai-settings', [
+            'connectionStatus' => $status,
+            'connectionProblem' => $status === AiConnectionStatus::Failed
+                ? ($health->problem() ?? AiConnectionProblem::Unknown)
+                : null,
+        ]);
     }
 }

@@ -8,6 +8,9 @@
   $providerDescription = $state['active']
       ? 'Used for automatic source classification.'
       : 'Active: ' . $this->activeProvider->label() . '. Save to switch.';
+  if ($connectionProblem) {
+      $providerDescription = $connectionProblem->message($selected);
+  }
   $removeConfirm = $state['active'] && $hasEnvFallback
       ? 'Remove the saved settings? The GEMINI_API_KEY from .env will take over.'
       : 'Remove the saved settings for ' . $selected->label() . '?';
@@ -17,6 +20,11 @@
   <x-ui.settings.card>
     <form wire:submit="save" class="w-full divide-y divide-white/5">
       <x-ui.settings.row title="Provider" :description="$providerDescription">
+        <x-slot:titleSuffix>
+          @if ($connectionStatus)
+            <flux:badge size="sm" :color="$connectionStatus->color()" inset="top bottom">{{ $connectionStatus->label() }}</flux:badge>
+          @endif
+        </x-slot:titleSuffix>
         <x-slot:action>
           <div class="w-full lg:w-80 space-y-1">
             <flux:select size="sm" wire:model.live="provider" class="w-full">
