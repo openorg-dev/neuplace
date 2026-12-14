@@ -213,7 +213,7 @@
                   x-on:input="onUrlInput()"
                   x-on:change="onUrlChange()"
                   x-bind:disabled="busy"
-                  placeholder="http://localhost:11434"
+                  placeholder="http://host.docker.internal:11434"
                 />
                 <flux:error name="url" />
               </flux:field>
@@ -346,7 +346,7 @@
                   x-on:input="onUrlInput()"
                   x-on:change="onUrlChange()"
                   x-bind:disabled="busy"
-                  placeholder="http://localhost:11434"
+                  placeholder="http://host.docker.internal:11434"
                 />
                 <flux:error name="url" />
               </flux:field>

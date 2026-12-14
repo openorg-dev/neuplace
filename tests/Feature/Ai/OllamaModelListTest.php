@@ -618,7 +618,7 @@ it('points Docker users to the right address when localhost cannot be reached', 
     $advice = 'If Neuplace runs in Docker, use http://host.docker.internal:11434.';
 
     $page = Livewire::test(AiSettingsComponent::class)
-        ->assertSee('http://localhost:11434')
+        ->assertSee('http://host.docker.internal:11434')
         ->assertDontSee('llama3.2:3b');
     $listed = $page->call('listModels', $url)->effects['returns'][0]['message'];
     $page->call('connect', 'ollama', null, $url, 'llama3.2:3b')->assertHasErrors('url');
