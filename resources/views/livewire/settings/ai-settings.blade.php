@@ -281,7 +281,7 @@
                 </flux:button>
               </flux:modal.close>
 
-              <flux:button size="sm" variant="primary" type="submit" x-bind:disabled="busy || incomplete">
+              <flux:button size="sm" variant="primary" type="submit" :loading="false" x-bind:disabled="busy || incomplete">
                 <span x-text="busy ? 'Connecting...' : 'Connect'">Connect</span>
               </flux:button>
             </div>
@@ -418,7 +418,7 @@
                 </flux:button>
               </flux:modal.close>
 
-              <flux:button size="sm" variant="primary" type="submit" x-bind:disabled="busy || incomplete">
+              <flux:button size="sm" variant="primary" type="submit" :loading="false" x-bind:disabled="busy || incomplete">
                 <span x-text="busy ? 'Saving...' : 'Save'">Save</span>
               </flux:button>
             </div>
