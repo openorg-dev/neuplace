@@ -11,8 +11,6 @@
   $padding = $padding ?? match ($density) {
       'comfortable' => 'px-5 py-5 md:px-4 md:py-4',
       'spacious' => 'px-6 py-6 md:px-4 md:py-4',
-      // roomy: spacious at all widths for standalone cards (e.g. Active this week).
-      'roomy' => 'px-6 py-6',
       default => 'px-4 py-4',
   };
 

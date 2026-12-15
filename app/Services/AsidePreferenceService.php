@@ -120,6 +120,30 @@ class AsidePreferenceService
     }
 
     /**
+     * Switches one widget on in a stored preferences array, leaving order and other widgets alone.
+     * Without stored widgets the defaults apply, so there is nothing to change.
+     *
+     * @param  array<string, mixed>  $preferences
+     * @return array<string, mixed>
+     */
+    public function withWidgetEnabled(array $preferences, string $type): array
+    {
+        $widgets = $preferences['aside']['widgets'] ?? null;
+
+        if (! is_array($widgets)) {
+            return $preferences;
+        }
+
+        foreach ($widgets as $index => $widget) {
+            if (is_array($widget) && ($widget['type'] ?? null) === $type) {
+                $preferences['aside']['widgets'][$index]['enabled'] = true;
+            }
+        }
+
+        return $preferences;
+    }
+
+    /**
      * @param  array<int, mixed>  $widgets
      * @return array<int, array{type: string, enabled: bool, topics?: array<int, string>, title?: ?string}>
      */

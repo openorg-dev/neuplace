@@ -5,6 +5,32 @@ use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
 
+// The feature is shelved and off by default; these tests keep it working for its return.
+beforeEach(fn () => config(['neuplace.media_screen' => true]));
+
+it('is hidden everywhere while it is switched off', function () {
+    expect((require config_path('neuplace.php'))['media_screen'])->toBeFalse();
+    config(['neuplace.media_screen' => false]);
+    Event::fake([MediaPlayRequested::class]);
+    $this->actingAs(User::factory()->create());
+
+    $this->get('/media')->assertNotFound();
+    $this->post('/media/play', ['video_id' => 'dQw4w9WgXcQ', 'request_id' => 'request-1234'])->assertNotFound();
+    Event::assertNotDispatched(MediaPlayRequested::class);
+
+    $this->get(route('settings.viewer', ['page' => 'media-screen']))
+        ->assertOk()
+        ->assertDontSee('Media screen')
+        ->assertDontSee('Send videos to media screen')
+        ->assertSee("active: 'profile'", false)
+        ->assertSee('Keyboard shortcuts');
+
+    $this->get('/settings/media-screen')
+        ->assertOk()
+        ->assertDontSee('>Media screen<', false)
+        ->assertSee('<meta name="media-screen" content="0">', false);
+});
+
 it('shows the media screen to a user on trial', function () {
     $this->actingAs(User::factory()->create())
         ->get('/media')

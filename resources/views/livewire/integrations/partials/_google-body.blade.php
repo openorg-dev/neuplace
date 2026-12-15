@@ -8,12 +8,17 @@
       <x-ui.settings.card>
         @php
           $gmailDesc = 'Connect your Google account to enable email synchronization.';
-          if ($gmailActive) $gmailDesc = 'Your Gmail account is actively syncing emails.';
+          if ($gmailProblem) $gmailDesc = $gmailProblem->description('gmail');
+          elseif ($gmailActive) $gmailDesc = 'Your Gmail account is actively syncing emails.';
           elseif ($gmailPending) $gmailDesc = 'Your Gmail setup is incomplete. Please finish the process to start syncing.';
         @endphp
         <x-ui.settings.row title="Account connection" :description="$gmailDesc" :hideTitleOnMobile="true">
         <x-slot:titleSuffix>
-          @if ($gmailActive)
+          @if ($gmailProblem)
+            <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
+              <x-phosphor-warning-fill class="size-3" /> {{ $gmailProblem->label() }}
+            </flux:badge>
+          @elseif ($gmailActive)
             <flux:badge size="sm" color="emerald" inset="top bottom">Connected</flux:badge>
           @elseif ($gmailPending)
             <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
@@ -25,15 +30,18 @@
         </x-slot:titleSuffix>
         <x-slot:action>
           <div class="flex items-center gap-3">
+            @if ($gmailProblem)
+              <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'basic']) }}" variant="primary" target="_top">Reconnect</flux:button>
+            @endif
             @if ($gmailActive || $gmailPending)
-              @if ($gmailPending)
+              @if ($gmailPending && ! $gmailProblem)
                 <flux:button size="sm" href="{{ route('integrations.gmail') }}" variant="primary" target="_top">Complete Setup</flux:button>
               @endif
               <form action="{{ route('integration.pause', ['provider' => 'gmail']) }}" method="POST" target="_top">
                 @csrf
                 <flux:button type="submit" size="sm" variant="ghost" class="!text-red-400 hover:!bg-red-900/20">Disconnect</flux:button>
               </form>
-            @else
+            @elseif (! $gmailProblem)
               <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'basic']) }}" variant="primary" target="_top">Connect</flux:button>
             @endif
           </div>
@@ -55,13 +63,18 @@
       <x-ui.settings.card>
         @php
           $ytDesc = 'Connect your YouTube account to import your subscriptions as RSS sources.';
-          if ($youtubeActive) $ytDesc = 'Your YouTube subscriptions are actively synced as RSS sources.';
+          if ($youtubeProblem) $ytDesc = $youtubeProblem->description('youtube');
+          elseif ($youtubeActive) $ytDesc = 'Your YouTube subscriptions are actively synced as RSS sources.';
           elseif ($youtubePending) $ytDesc = 'Your YouTube setup is incomplete. Please finish the process to import subscriptions.';
           elseif ($youtubePaused) $ytDesc = 'YouTube is paused. No new videos arrive until you resume.';
         @endphp
         <x-ui.settings.row title="Account connection" :description="$ytDesc" :hideTitleOnMobile="true">
         <x-slot:titleSuffix>
-          @if ($youtubeActive)
+          @if ($youtubeProblem)
+            <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
+              <x-phosphor-warning-fill class="size-3" /> {{ $youtubeProblem->label() }}
+            </flux:badge>
+          @elseif ($youtubeActive)
             <flux:badge size="sm" color="emerald" inset="top bottom">Connected</flux:badge>
           @elseif ($youtubePending)
             <flux:badge size="sm" color="orange" inset="top bottom" class="flex items-center gap-1">
@@ -75,7 +88,14 @@
         </x-slot:titleSuffix>
         <x-slot:action>
           <div class="flex items-center gap-3">
-            @if ($youtubePaused)
+            @if ($youtubeProblem)
+              <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'youtube']) }}" variant="primary" target="_top">Reconnect</flux:button>
+              @if ($youtubeActive || $youtubePending)
+                <flux:modal.trigger name="youtube-disconnect">
+                  <flux:button size="sm" variant="ghost">Pause</flux:button>
+                </flux:modal.trigger>
+              @endif
+            @elseif ($youtubePaused)
               {{-- Pause preserves the token; Resume restarts the import without going through OAuth. --}}
               <form action="{{ route('integration.resume', ['provider' => 'youtube']) }}" method="POST" target="_top">
                 @csrf
@@ -95,6 +115,15 @@
         </x-slot:action>
       </x-ui.settings.row>
       </x-ui.settings.card>
+      @if ($youtubeCleanupNote)
+        <flux:text size="sm" variant="subtle" class="mt-3 px-4 md:px-5">
+          {{ $youtubeCleanupNote }}
+          @if ($youtubePaused)
+            {{-- Inline flux:text does not set data-color itself; the link needs it to take the colour. --}}
+            <flux:text inline size="sm" color="red" data-color="red"><flux:link href="#" role="button" x-data x-on:click.prevent="$dispatch('modal-show', { name: 'youtube-remove-channels' })">{{ __('Remove all channels') }}</flux:link></flux:text>
+          @endif
+        </flux:text>
+      @endif
     </section>
 
     {{-- Danger Zone / Account Access --}}
@@ -156,7 +185,7 @@
       <input type="hidden" name="mode" x-bind:value="mode">
       <flux:radio.group x-model="mode" class="flex-col">
         <flux:radio value="pause" :label="__('Pause')"
-          :description="__('Keep your channels and past videos. No new videos arrive until you resume.')" />
+          :description="__('Keep your channels and past videos. No new videos arrive until you resume. After 30 days, channel icons and descriptions are cleared; they come back when you resume.')" />
         <flux:radio value="remove" :label="__('Remove channels')"
           :description="__('Your YouTube channels and their videos are removed from Neuplace. This can\'t be undone; resuming imports your subscriptions again.')" />
       </flux:radio.group>
@@ -170,6 +199,30 @@
       </div>
     </form>
   </flux:modal>
+
+  {{-- Remove channels after YouTube was already paused --}}
+  @if ($youtubePaused && $youtubeCleanupNote)
+    <flux:modal name="youtube-remove-channels" class="max-w-md">
+      <form action="{{ route('integration.pause', ['provider' => 'youtube']) }}" method="POST" target="_top" class="space-y-6">
+        @csrf
+        <input type="hidden" name="mode" value="remove">
+        <div>
+          <flux:heading size="lg">{{ __('Remove all YouTube channels?') }}</flux:heading>
+          <flux:subheading>
+            {{ __('Your YouTube channels and their videos are removed from Neuplace. This can\'t be undone; resuming imports your subscriptions again.') }}
+          </flux:subheading>
+        </div>
+
+        <div class="flex justify-end gap-2">
+          <flux:modal.close>
+            <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+          </flux:modal.close>
+
+          <flux:button type="submit" variant="danger">{{ __('Remove channels') }}</flux:button>
+        </div>
+      </form>
+    </flux:modal>
+  @endif
 
   <style @cspNonce>
     dialog {

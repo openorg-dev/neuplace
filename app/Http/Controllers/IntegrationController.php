@@ -107,7 +107,10 @@ class IntegrationController extends Controller
             ->where('provider', $provider)
             ->first();
 
-        if ($integration) {
+        // Channels can also be removed later, while the integration is already paused.
+        $alreadyPaused = $integration?->phase === \App\Models\Integration::PHASE_PAUSED;
+
+        if ($integration && ! $alreadyPaused) {
             try {
                 $integration->transitionTo(\App\Models\Integration::PHASE_PAUSED);
             } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
@@ -121,7 +124,7 @@ class IntegrationController extends Controller
             app(\App\Services\NotificationService::class)->notify(
                 userId: Auth::id(),
                 type: 'integration.'.$provider.'.paused',
-                message: 'YouTube paused',
+                message: $alreadyPaused ? 'Removing YouTube channels' : 'YouTube paused',
                 meta: ['description' => 'Your YouTube channels and their videos are being removed.'],
                 dedupKey: $provider.'_auth_disconnect',
                 displayMode: 'notice',

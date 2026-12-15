@@ -101,4 +101,16 @@ class GoogleToken extends Model
     {
         return in_array($scope, $this->granted_scopes ?? []);
     }
+
+    /**
+     * Whether the grant is known to lack any of the given scopes. Tokens saved
+     * before scopes were recorded have none stored, which says nothing either way.
+     *
+     * @param  array<string>  $scopes
+     */
+    public function lacksScopes(array $scopes): bool
+    {
+        return ! empty($this->granted_scopes)
+            && array_diff($scopes, $this->granted_scopes) !== [];
+    }
 }

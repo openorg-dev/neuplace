@@ -665,7 +665,7 @@ class UserUpdates extends BaseUpdates
     }
 
     /**
-     * "Active this week" strip between Spotlight and Watchlist.
+     * "Top topics" strip between Spotlight and Watchlist.
      * Cached briefly for polling; cleared under the user's tag when a source is disabled.
      *
      * @return array<int, array{key: string, label: string, sources: int, unread: int, faces: array<int, array{name: string, domain: ?string, avatar: ?string}>}>

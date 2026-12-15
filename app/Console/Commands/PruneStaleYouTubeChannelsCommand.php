@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\SourceOrigin;
 use App\Models\Source;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -20,6 +21,20 @@ class PruneStaleYouTubeChannelsCommand extends Command
     protected $description = 'Clear YouTube channel data that no connected user has refreshed in 30 days';
 
     public const MAX_AGE_DAYS = 30;
+
+    /** Daily run time (app time zone), also used by the schedule. */
+    public const RUNS_AT = '05:00';
+
+    /**
+     * The first daily run that clears a channel last refreshed at the given time.
+     */
+    public static function clearsAt(CarbonImmutable $lastRefresh): CarbonImmutable
+    {
+        $staleFrom = $lastRefresh->addDays(self::MAX_AGE_DAYS);
+        $run = $staleFrom->setTimeFromTimeString(self::RUNS_AT);
+
+        return $run->greaterThan($staleFrom) ? $run : $run->addDay();
+    }
 
     public function handle(): int
     {

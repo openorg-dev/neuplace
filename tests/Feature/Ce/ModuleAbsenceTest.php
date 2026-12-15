@@ -112,6 +112,7 @@ it('ignores a leftover NEUPLACE_EDITION=cloud env value across config, code, and
 it('allows a logged-in user with null email_verified_at to access verified-middleware routes without 500', function () {
     $user = User::factory()->unverified()->create();
     allowCeUser($user);
+    config(['neuplace.media_screen' => true]);
 
     $this->actingAs($user)
         ->get('/media')

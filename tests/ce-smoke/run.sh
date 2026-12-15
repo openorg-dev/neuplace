@@ -64,7 +64,7 @@ ZERO_SHA="0000000000000000000000000000000000000000000000000000000000000000"
 REF="${TARGET_TAG}@sha256:${ZERO_SHA}"
 (
   cd "$WORK_DIR"
-  printf 'http://localhost\n%s\nsmoke-client-id\nsmoke-client-secret\nowner@example.com\n\n' "$SMOKE_PORT" \
+  printf 'http://localhost\n%s\nsmoke-client-id\nsmoke-client-secret\nowner@example.com\n' "$SMOKE_PORT" \
     | ./install.sh --version-ref "$REF" --updater-ref "$REF" >/dev/null
 )
 
@@ -92,7 +92,7 @@ assert_eq "$REF" "$(grep '^NEUPLACE_UPDATER_VERSION=' "$WORK_DIR/.env" | cut -d=
 env_hash_before="$(shasum -a 256 "$WORK_DIR/.env" | awk '{print $1}')"
 if (
   cd "$WORK_DIR"
-  printf 'http://localhost:%s\n%s\ncid\ncsec\nowner@example.com\n\n' "$SMOKE_PORT" "$SMOKE_PORT" \
+  printf 'http://localhost:%s\n%s\ncid\ncsec\nowner@example.com\n' "$SMOKE_PORT" "$SMOKE_PORT" \
     | ./install.sh --version-ref "$REF" --updater-ref "$REF" >/dev/null 2>&1
 ); then
   fail "Second run of install.sh must exit non-zero"

@@ -278,11 +278,11 @@ class Source extends Model
         }
 
         return $query->addSelect([
-            'last_email_sent' => ExtractedEmail::select('sent_at')
+            // MAX() lets MySQL use the (user, source, sent_at) index. With ORDER BY sent_at LIMIT 1
+            // it walked the index of all emails by date, once per source.
+            'last_email_sent' => ExtractedEmail::selectRaw('MAX(sent_at)')
                 ->whereColumn('source_id', 'sources.id')
-                ->where('user_id', $userId)
-                ->orderByDesc('sent_at')
-                ->limit(1),
+                ->where('user_id', $userId),
         ]);
     }
 

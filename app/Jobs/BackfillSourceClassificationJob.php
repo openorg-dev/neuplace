@@ -6,6 +6,8 @@ namespace App\Jobs;
 
 use App\Models\Source;
 use App\Models\User;
+use App\Services\Ai\AiConnectionHealth;
+use App\Services\Ai\AiSettings;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -35,19 +37,34 @@ class BackfillSourceClassificationJob implements ShouldBeUnique, ShouldQueue
         return 'backfill-classification-'.$this->userId;
     }
 
-    public function handle(): void
+    public function handle(AiSettings $aiSettings, ?AiConnectionHealth $health = null): void
     {
+        $health ??= app(AiConnectionHealth::class);
+
         if (! \App\Services\Tagging\SourceClassificationDispatcher::isConfigured()) {
-            Log::info('Classification backfill skipped: Gemini API key is not configured', ['user_id' => $this->userId]);
+            Log::info('Classification backfill skipped: AI is not configured', ['user_id' => $this->userId]);
 
             return;
         }
 
         $user = User::find($this->userId);
+        $provider = $aiSettings->activeProvider();
 
-        // Feature may have been disabled while this job was queued.
-        if (! $user || ! ($user->preferences['auto_tagging'] ?? false)) {
-            Log::info('Classification backfill skipped: no opt-in', ['user_id' => $this->userId]);
+        // Feature may have been disabled or provider changed while this job was queued.
+        if (! $user || ! $user->acceptsAiProvider($provider)) {
+            Log::info('Classification backfill skipped: no opt-in for active provider', [
+                'user_id' => $this->userId,
+                'provider' => $provider->value,
+            ]);
+
+            return;
+        }
+
+        if ($health->blocksJobs()) {
+            Log::info('Classification backfill skipped: AI connection is blocked', [
+                'user_id' => $this->userId,
+                'provider' => $provider->value,
+            ]);
 
             return;
         }

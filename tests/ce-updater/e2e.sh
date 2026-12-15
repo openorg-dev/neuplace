@@ -193,7 +193,7 @@ chmod +x "$WORK_DIR/project/install.sh"
 
 (
   cd "$WORK_DIR/project"
-  printf 'http://localhost:%s\n%s\ne2e-cid\ne2e-csec\nowner@example.com\n\n' "$APP_PORT" "$APP_PORT" \
+  printf 'http://localhost:%s\n%s\ne2e-cid\ne2e-csec\nowner@example.com\n' "$APP_PORT" "$APP_PORT" \
     | ./install.sh --version-ref "v99.0.0@${D_99_0_0}" --updater-ref "v99.0.0@${UPDATER_DIGEST}" >/dev/null
 )
 

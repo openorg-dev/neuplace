@@ -9,10 +9,13 @@ use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\Ai\AiConnectionHealth;
+use App\Services\Ai\AiSettings;
 use App\Services\Tagging\Contracts\SourceClassifier;
 use App\Services\Tagging\DTO\ClassificationInput;
 use App\Services\Tagging\NewsletterPlatformPage;
 use App\Services\Tagging\TaggingVocabulary;
+use Illuminate\Bus\Batchable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -30,15 +33,19 @@ use Illuminate\Support\Facades\Log;
  */
 class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Batchable, Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
+    public int $tries = 0;
+
+    public int $maxExceptions = 3;
+
+    public bool $failOnTimeout = true;
 
     /**
      * Self-expiring uniqueness lock: a lock without a TTL would permanently silence
      * a source if a job is lost. Set well above worst-case execution time.
      */
-    public int $uniqueFor = 900;
+    public int $uniqueFor = 21600;
 
     public int $timeout = 60;
 
@@ -72,19 +79,33 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
         return [new Middleware\AiRateLimitMiddleware];
     }
 
-    public function handle(SourceClassifier $classifier, NewsletterPlatformPage $platformPage): void
-    {
+    public function handle(
+        SourceClassifier $classifier,
+        NewsletterPlatformPage $platformPage,
+        AiSettings $aiSettings,
+        ?AiConnectionHealth $health = null,
+    ): void {
+        $health ??= app(AiConnectionHealth::class);
+
+        if ($this->batch()?->cancelled()) {
+            return;
+        }
+
         $source = Source::find($this->sourceId);
 
         if (! $source) {
             return;
         }
 
-        // Opt-in is checked at runtime so disabling the feature while queued prevents the AI call.
-        if (! $this->triggeringUserHasOptedIn()) {
-            Log::info('Classification skipped: opt-in withdrawn', [
+        // Resolve settings once so the consent check and the request use the exact same provider.
+        $config = $aiSettings->resolve();
+
+        // Opt-in and provider consent are checked at runtime so disabling or switching providers while queued prevents the AI call.
+        if (! $this->triggeringUserAcceptsProvider($config->provider)) {
+            Log::info('Classification skipped: opt-in withdrawn or provider not accepted', [
                 'source_id' => $this->sourceId,
                 'user_id' => $this->triggeredByUserId,
+                'provider' => $config->provider->value,
             ]);
 
             return;
@@ -94,35 +115,80 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        if (config('services.source_classifier', 'gemini') === 'gemini' && ! $config->isConfigured()) {
+            Log::info('Classification skipped: AI is not configured', [
+                'source_id' => $this->sourceId,
+                'provider' => $config->provider->value,
+            ]);
+
+            return;
+        }
+
+        if ($health->blocksJobs()) {
+            Log::info('Classification skipped: AI connection is blocked', [
+                'source_id' => $this->sourceId,
+                'provider' => $config->provider->value,
+            ]);
+
+            return;
+        }
+
+        $preserveExisting = $this->force && $source->status_tagging === Source::STATUS_SUCCESS;
+
         // Newsletter platforms store the platform bio rather than the publication's;
         // fetch the publication's own page here only when an opted-in user runs the job.
         if ($platformPage->isPlatformDomain($source->primary_domain)) {
             $description = $this->platformDescription($platformPage);
-            $source->update(['description' => $description]);
 
             // If the page is unavailable, do not fall back or guess; leave unclassified.
             // Never log the username.
             if ($description === null) {
+                if (! $preserveExisting) {
+                    $source->update(['description' => null]);
+                }
+
                 Log::info('Classification skipped: no description on platform page', [
                     'source_id' => $source->id,
                 ]);
 
                 return;
             }
+
+            $source->update(['description' => $description]);
         }
 
-        $source->update(['status_tagging' => Source::STATUS_PROCESSING]);
+        if (! $preserveExisting) {
+            $source->update(['status_tagging' => Source::STATUS_PROCESSING]);
+        }
 
-        $result = $classifier->classify(ClassificationInput::fromSource($source));
+        $result = $classifier->classify(ClassificationInput::fromSource($source), $config);
 
         if ($result->isFailure()) {
-            $source->update([
-                'status_tagging' => Source::STATUS_FAILED,
-                'last_processed_tagging_at' => now(),
-            ]);
+            if ($result->problem?->isConnectionWide()) {
+                $health->record($config, $result->problem);
+            }
+
+            if (! $preserveExisting) {
+                $source->update([
+                    'status_tagging' => Source::STATUS_FAILED,
+                    'last_processed_tagging_at' => now(),
+                ]);
+            }
+
+            $exception = new \RuntimeException("Source {$this->sourceId} could not be classified: {$result->error}");
+
+            if ($result->problem?->isRejection()) {
+                $this->fail($exception);
+
+                return;
+            }
 
             // Let failures bubble to the queue so they are recorded rather than silently swallowed.
-            throw new \RuntimeException("Source {$this->sourceId} could not be classified: {$result->error}");
+            throw $exception;
+        }
+
+        if ($result->providerAnswered) {
+            $health->record($config, null);
         }
 
         $source->update([
@@ -145,7 +211,7 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
             'source_id' => $source->id,
             'topic' => $result->topic,
             'purpose' => $result->purpose,
-            'classifier' => $classifier->identifier(),
+            'classifier' => $classifier->identifier($config),
             'latency_ms' => $result->latencyMs,
         ]);
     }
@@ -166,11 +232,11 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
         return $senderEmail ? $platformPage->fetchDescription($senderEmail) : null;
     }
 
-    private function triggeringUserHasOptedIn(): bool
+    private function triggeringUserAcceptsProvider(\App\Enums\AiProvider $provider): bool
     {
         $user = User::find($this->triggeredByUserId);
 
-        return (bool) ($user?->preferences['auto_tagging'] ?? false);
+        return $user !== null && $user->acceptsAiProvider($provider);
     }
 
     /**

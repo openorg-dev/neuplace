@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Tagging\DTO;
 
+use App\Enums\AiConnectionProblem;
+
 /**
  * Classification outcome; null topic or purpose is valid when evidence is insufficient.
  */
@@ -16,11 +18,13 @@ class ClassificationResult
         public readonly ?int $promptTokens = null,
         public readonly ?int $completionTokens = null,
         public readonly ?string $error = null,
+        public readonly ?AiConnectionProblem $problem = null,
+        public readonly bool $providerAnswered = false,
     ) {}
 
-    public static function failed(string $error, int $latencyMs = 0): self
+    public static function failed(string $error, int $latencyMs = 0, ?AiConnectionProblem $problem = null): self
     {
-        return new self(topic: null, purpose: null, latencyMs: $latencyMs, error: $error);
+        return new self(topic: null, purpose: null, latencyMs: $latencyMs, error: $error, problem: $problem);
     }
 
     public function isFailure(): bool

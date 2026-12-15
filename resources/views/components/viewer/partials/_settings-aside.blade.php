@@ -1,5 +1,7 @@
 @php
   $settingsNavGroups = require resource_path('views/settings/partials/_nav-groups.php');
+  $integrationsNeedAttention = auth()->check() && app(\App\Services\IntegrationHealthService::class)->needsAttention(auth()->user());
+  $aiNeedsAttention = auth()->user()?->can('ce-admin') && app(\App\Services\Ai\AiConnectionHealth::class)->needsAttention();
 @endphp
 
 @foreach ($settingsNavGroups as $group)
@@ -10,6 +12,16 @@
         click="const idx = $store.stackViewer.stack.findLastIndex((l) => l?.type === 'list' && l?.context === 'settings'); if (idx !== -1 && idx !== $store.stackViewer.stack.length - 1) $store.stackViewer.jumpTo(idx); window.dispatchEvent(new CustomEvent('settings-select', { detail: '{{ $item['id'] }}' }))"
       >
         {{ $item['label'] }}
+        @if ($item['id'] === 'integrations' && $integrationsNeedAttention)
+          <x-slot:trailing>
+            <x-ui.settings.attention-mark />
+          </x-slot:trailing>
+        @endif
+        @if ($item['id'] === 'ai')
+          <x-slot:trailing>
+            <x-ui.settings.attention-mark :show="$aiNeedsAttention" event="ai-attention-changed" />
+          </x-slot:trailing>
+        @endif
         @if ($item['id'] === 'media-screen')
           <x-slot:trailing>
             <flux:badge size="sm" color="zinc">Beta</flux:badge>

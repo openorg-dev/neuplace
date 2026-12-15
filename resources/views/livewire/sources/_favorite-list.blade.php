@@ -56,7 +56,14 @@ if ($shouldGroup) {
             empty($s['latest_sent_at']) ||
             Carbon::parse($s['latest_sent_at'])->lt($threshold)
         )
-        ->sortByDesc($sortByLatest);
+        // Sources that never sent anything go last, whatever their updated_at says.
+        ->sortByDesc(fn ($s) => (string) ($s['latest_sent_at'] ?? ''))
+        ->values();
+
+    // On a quiet day the list must not look empty: top it up with the latest sources.
+    $topUp = max(0, 5 - $activeSources->count());
+    $activeSources = $activeSources->concat($hiddenActiveSources->take($topUp));
+    $hiddenActiveSources = $hiddenActiveSources->skip($topUp);
 } else {
     $activeSources = $activeBaseSources->sortByDesc($sortByLatest);
     $hiddenActiveSources = collect();

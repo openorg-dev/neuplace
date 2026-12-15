@@ -15,7 +15,7 @@ class AiRateLimitMiddleware
      */
     public function handle($job, $next)
     {
-        // Max 30 AI requests per minute (Gemini quota protection)
+        // Max 30 AI requests per minute (provider quota protection)
         Redis::throttle('ai-api')
             ->allow(30)
             ->every(60)

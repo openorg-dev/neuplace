@@ -6,6 +6,8 @@ use App\Jobs\BackfillSourceClassificationJob;
 use App\Livewire\Settings\SourceSettings;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\Ai\AiConnectionHealth;
+use App\Services\Ai\AiSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Livewire\Livewire;
@@ -16,6 +18,7 @@ beforeEach(function () {
     $this->user = User::factory()->create(['preferences' => []]);
     $this->actingAs($this->user);
     Bus::fake([BackfillSourceClassificationJob::class]);
+    app(AiConnectionHealth::class)->record(app(AiSettings::class)->resolve(), null);
 });
 
 it('starts switched off for a user who has never seen the setting', function () {
@@ -83,6 +86,23 @@ it('turns off without asking anything', function () {
     expect($this->user->fresh()->preferences['auto_tagging'])->toBeFalse();
 });
 
+it('says what happens on every step of turning on, off, on and off again', function () {
+    $page = Livewire::test(SourceSettings::class);
+
+    $latest = fn () => UserNotification::where('user_id', $this->user->id)
+        ->where('dedup_key', 'sources.auto_tagging.'.$this->user->id)
+        ->sole();
+
+    foreach ([1, 2] as $round) {
+        $page->set('auto_tagging', true)->call('confirmAutoTagging')->assertDispatched('toast-created');
+        expect($latest()->type)->toBe('sources.auto_tagging.started');
+
+        $page->set('auto_tagging', false)->assertDispatched('toast-created');
+        expect($latest()->type)->toBe('sources.auto_tagging.stopped')
+            ->and($latest()->message)->toContain('Topics are now hidden');
+    }
+});
+
 /*
  * Render the full settings page to catch any Blade/Flux compilation errors.
  */
@@ -93,33 +113,17 @@ it('renders inside the settings page without breaking it', function () {
 });
 
 /*
- * Consent copy must enumerate all four ClassificationInput fields and state that
- * YouTube descriptions are read via the user's Google sign-in.
+ * Consent copy must name all four ClassificationInput fields. Where the
+ * descriptions come from is explained on the linked docs page.
  */
-it('names every field it sends, including the source kind', function () {
+it('names every field sent and what is never sent', function () {
     Livewire::test(SourceSettings::class)
-        ->assertSee('the name shown in Neuplace')
-        ->assertSee('its web domain')
-        ->assertSee('whether it is an email sender, a feed or a YouTube channel')
-        ->assertSee('its public description');
-});
-
-it('says that a YouTube description is read with the user\'s Google sign-in', function () {
-    Livewire::test(SourceSettings::class)
-        ->assertSee('for YouTube channels they come from YouTube, read with your Google sign-in');
-});
-
-/*
- * Consent copy must state that newsletter platform descriptions are resolved from the sender address.
- */
-it('says that a newsletter platform description is found from the sender address', function () {
-    Livewire::test(SourceSettings::class)
-        ->assertSee("for newsletters on Substack or beehiiv, from the publication's page on that platform, found from the sender's address", escape: false);
-});
-
-it('does not claim every description comes from the publisher', function () {
-    Livewire::test(SourceSettings::class)
-        ->assertDontSee('the public description from the publisher\'s own site or feed');
+        ->assertSee('Neuplace will ask an AI model to')
+        ->assertSee("each source's name, web domain, type and public description", escape: false)
+        ->assertSee('YouTube descriptions are read with your Google sign-in')
+        ->assertSee('your messages, their subjects, sender addresses or your account')
+        ->assertSee('Topics are shared with everyone on this install')
+        ->assertSee('https://neuplace.app/docs/auto-tagging/#what-auto-tagging-sends');
 });
 
 /*

@@ -36,19 +36,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Provider
+    | Default Gemini Model
     |--------------------------------------------------------------------------
     |
-    | Token cost is the same between flash-lite and flash; the difference is
-    | latency, which is not critical for a background job that runs once per
-    | source.
+    | Used when Google Gemini is active and the owner has not set a model in
+    | Settings > AI. It must support structured output.
+    | A small model is enough for picking from a closed list; larger models that
+    | think before answering cost many times more per source.
     |
-    | Temperature is zero: classification does not need sampling. This does not
-    | make Gemini deterministic, so reclassifying the same source without
-    | reason only causes unnecessary tag churn.
+    | Temperature is zero where supported: classification does not need
+    | sampling. This does not make models fully deterministic, so reclassifying
+    | the same source without reason only causes unnecessary tag churn.
     |
     */
-    'model' => env('TAGGING_MODEL', 'gemini-3.8-flash'),
+    'model' => env('TAGGING_MODEL', 'gemini-3.5-flash-lite'),
 
     /*
     |--------------------------------------------------------------------------

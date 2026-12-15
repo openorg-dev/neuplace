@@ -15,8 +15,14 @@ class SocialLoginController extends Controller
     /**
      * Redirect the user to the Google authentication page.
      */
-    public function redirect()
+    public function redirect(Request $request)
     {
+        $callbackOrigin = $this->callbackOriginIfDifferentHost($request);
+
+        if ($callbackOrigin !== null) {
+            return redirect()->away($callbackOrigin.route('google.login', ['host_checked' => 1], absolute: false));
+        }
+
         return Socialite::driver('google')->redirect();
     }
 
@@ -174,6 +180,33 @@ class SocialLoginController extends Controller
                 'email' => __('Failed to authenticate with Google. Please try again.'),
             ]);
         }
+    }
+
+    /**
+     * Google returns to the configured callback address. If sign-in starts on another host
+     * (127.0.0.1 instead of localhost), the session cookie is not sent back and sign-in fails,
+     * so it has to start on the callback's host.
+     *
+     * Only hosts are compared, because cookies ignore ports and a proxy may hide the scheme.
+     * The host_checked flag stops a loop when a proxy does not pass on the original host.
+     */
+    private function callbackOriginIfDifferentHost(Request $request): ?string
+    {
+        if ($request->boolean('host_checked')) {
+            return null;
+        }
+
+        $callback = parse_url((string) config('services.google.redirect'));
+
+        if (! is_array($callback) || empty($callback['scheme']) || empty($callback['host'])) {
+            return null;
+        }
+
+        if (strcasecmp($callback['host'], $request->getHost()) === 0) {
+            return null;
+        }
+
+        return $callback['scheme'].'://'.$callback['host'].(isset($callback['port']) ? ':'.$callback['port'] : '');
     }
 
     private function isAllowedInCe(?string $email): bool

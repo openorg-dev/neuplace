@@ -14,14 +14,14 @@ class MediaScreenController extends Controller
 
     public function show(Request $request): View
     {
-        abort_unless($this->entitlements->canUseMediaScreen($request->user()), 403);
+        abort_unless($this->entitlements->canUseMediaScreen($request->user()), 404);
 
         return view('media.screen');
     }
 
     public function play(Request $request): Response
     {
-        abort_unless($this->entitlements->canUseMediaScreen($request->user()), 403);
+        abort_unless($this->entitlements->canUseMediaScreen($request->user()), 404);
 
         $validated = $request->validate([
             'video_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{11}$/'],

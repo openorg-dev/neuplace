@@ -8,6 +8,7 @@ use App\Jobs\ClassifySourceJob;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\Ai\AiSettings;
 
 /**
  * Single entry point for triggering source classification.
@@ -21,7 +22,7 @@ final class SourceClassificationDispatcher
     public static function isConfigured(): bool
     {
         return config('services.source_classifier', 'gemini') !== 'gemini'
-            || filled(config('prism.providers.gemini.api_key'));
+            || app(AiSettings::class)->isConfigured();
     }
 
     public static function dispatchFor(Source $source, int $userId): bool
@@ -107,7 +108,11 @@ final class SourceClassificationDispatcher
     {
         $user = User::find($userId);
 
-        return (bool) ($user?->preferences['auto_tagging'] ?? false);
+        if (! $user) {
+            return false;
+        }
+
+        return $user->acceptsAiProvider(app(AiSettings::class)->activeProvider());
     }
 
     /**
@@ -127,8 +132,10 @@ final class SourceClassificationDispatcher
             return null;
         }
 
+        $provider = app(AiSettings::class)->activeProvider();
+
         foreach (User::whereIn('id', $subscriberIds)->get() as $user) {
-            if ($user->preferences['auto_tagging'] ?? false) {
+            if ($user->acceptsAiProvider($provider)) {
                 return (int) $user->id;
             }
         }

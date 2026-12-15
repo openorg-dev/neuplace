@@ -306,7 +306,7 @@ class UpdateService implements UpdateQueryService
     }
 
     /**
-     * Returns cached "Active this week" data, or empty if auto-tagging is disabled.
+     * Returns cached "Top topics" data, or empty if auto-tagging is disabled.
      *
      * @return array<int, array{key: string, label: string, sources: int, unread: int, faces: array<int, array{name: string, domain: ?string, avatar: ?string}>}>
      */
@@ -374,8 +374,122 @@ class UpdateService implements UpdateQueryService
         }
 
         usort($tags, fn ($a, $b) => [$b['sources'], $b['unread'], $a['label']] <=> [$a['sources'], $a['unread'], $b['label']]);
-        $tags = array_slice($tags, 0, $limit);
 
+        return $this->withFaces(array_slice($tags, 0, $limit));
+    }
+
+    /**
+     * Every tag carried by the sources the user follows, by name, including tags
+     * without updates this week. Same shape and unread numbers as getActiveTags().
+     * Uncategorized comes last, when some described sources have no tag.
+     *
+     * @return array<int, array{key: string, label: string, sources: int, unread: int, faces: array<int, array{name: string, domain: ?string, avatar: ?string}>}>
+     */
+    public function allTagsForUser(?User $user): array
+    {
+        if (! $user || ! $user->usesAutoTagging()) {
+            return [];
+        }
+
+        $vocabulary = app(TaggingVocabulary::class);
+        $tags = array_column($this->getActiveTags($user->id, limit: PHP_INT_MAX), null, 'key');
+        $quiet = [];
+
+        $sources = $this->followedTaggedSources($user->id)->orderByDesc('sources.last_activity_at')
+            ->get(['sources.id', 'sources.topic', 'sources.purpose']);
+
+        foreach ($sources as $source) {
+            $key = $vocabulary->displayTag($source->topic, $source->purpose);
+
+            if ($key === null || isset($tags[$key])) {
+                continue;
+            }
+
+            $quiet[$key] ??= ['key' => $key, 'label' => $vocabulary->tagLabel($key), 'sources' => 0, 'unread' => 0, 'faces' => []];
+            $quiet[$key]['sources']++;
+
+            if (count($quiet[$key]['faces']) < 12) {
+                $quiet[$key]['faces'][] = $source->id;
+            }
+        }
+
+        return collect($tags)->concat($this->withFaces(array_values($quiet)))
+            ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
+            ->concat($this->uncategorizedTag($user->id))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The Uncategorized entry in the same shape as the other tags, or an empty list.
+     */
+    private function uncategorizedTag(int $userId): array
+    {
+        $ids = $this->followedUncategorizedSources($userId)->orderByDesc('sources.last_activity_at')->pluck('sources.id');
+
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        return $this->withFaces([[
+            'key' => TaggingVocabulary::UNCATEGORIZED,
+            'label' => TaggingVocabulary::UNCATEGORIZED_LABEL,
+            'sources' => $ids->count(),
+            'unread' => ExtractedEmail::query()
+                ->where('user_id', $userId)
+                ->whereIn('source_id', $ids)
+                ->where('sent_at', '>=', now()->subDays(7))
+                ->whereNull('read_at')
+                ->count(),
+            'faces' => $ids->take(12)->all(),
+        ]]);
+    }
+
+    /**
+     * Number of tags allTagsForUser() would return, without loading them.
+     */
+    public function countTagsForUser(?User $user): int
+    {
+        if (! $user || ! $user->usesAutoTagging()) {
+            return 0;
+        }
+
+        $vocabulary = app(TaggingVocabulary::class);
+
+        return $this->followedTaggedSources($user->id)->distinct()
+            ->get(['sources.topic', 'sources.purpose'])
+            ->map(fn ($row) => $vocabulary->displayTag($row->topic, $row->purpose))
+            ->filter()
+            ->unique()
+            ->count() + (int) $this->followedUncategorizedSources($user->id)->exists();
+    }
+
+    private function followedTaggedSources(int $userId): \Illuminate\Database\Query\Builder
+    {
+        return $this->followedActiveSources($userId)
+            ->where(fn ($q) => $q->whereNotNull('sources.topic')->orWhereNotNull('sources.purpose'))
+            ->toBase();
+    }
+
+    private function followedUncategorizedSources(int $userId): \Illuminate\Database\Query\Builder
+    {
+        return $this->followedActiveSources($userId)
+            ->shownUnderTag(TaggingVocabulary::UNCATEGORIZED)
+            ->toBase();
+    }
+
+    private function followedActiveSources(int $userId): Builder
+    {
+        return Source::query()
+            ->whereHas('userSettings', fn ($q) => $q->where('user_id', $userId)
+                ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'disabled')));
+    }
+
+    /**
+     * Replace the candidate source ids in `faces` with up to three displayable avatars.
+     */
+    private function withFaces(array $tags): array
+    {
         // Load only sources for visible tags; avatar_url resolves channel icon first, then favicon.
         $sources = Source::whereIn('id', array_merge(...array_column($tags, 'faces')) ?: [0])->get()->keyBy('id');
 

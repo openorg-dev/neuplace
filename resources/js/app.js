@@ -29,6 +29,7 @@ import favoritesSidebar from "./stores/favoritesSidebar";
 import SourceStateStore from "./stores/SourceStateStore.js";
 import pageHeader from "./components/pageHeader.js";
 import saveToggle from "./components/saveToggle";
+import aiConnectionForm from "./components/aiConnectionForm";
 import toastCenter from "./components/toastCenter.js";
 import mediaScreenStore from "./stores/mediaScreenStore.js";
 import { syncUserTimezone } from "./utils/userTimezone.js";
@@ -414,7 +415,7 @@ document.addEventListener("livewire:initialized", () => {
     }
 });
 
-const VALID_SETTINGS_SECTIONS = ['profile', 'integrations', 'retention', 'appearance', 'content', 'aside', 'media-screen', 'shortcuts', 'system'];
+const VALID_SETTINGS_SECTIONS = ['profile', 'integrations', 'retention', 'appearance', 'content', 'aside', 'media-screen', 'shortcuts', 'ai', 'system'];
 
 document.addEventListener("alpine:init", () => {
     const userId = document.querySelector('meta[name="user-id"]')?.content;
@@ -425,6 +426,7 @@ document.addEventListener("alpine:init", () => {
     pageHeader(Alpine);
 
     Alpine.data("saveToggle", saveToggle);
+    Alpine.data("aiConnectionForm", aiConnectionForm);
 
     // Global UI State
     Alpine.store("ui", {
@@ -720,6 +722,14 @@ document.addEventListener("alpine:init", () => {
                 }
             });
 
+            // An open menu closes itself on Escape before the listener below runs,
+            // so whether one was open is noted on the way down.
+            window.addEventListener("keydown", (e) => {
+                if (e.key === "Escape") {
+                    this._menuWasOpen = document.querySelector("[data-flux-menu]:popover-open, [data-flux-navmenu]:popover-open") !== null;
+                }
+            }, true);
+
             // 1. MAIN WINDOW ESC LISTENER
             window.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") {
@@ -933,12 +943,12 @@ document.addEventListener("alpine:init", () => {
                             : `/sources/${currentItem.sourceSlug}/view/${currentItem.publicId}`;
                         break;
 
-                    // Without a topic key, fall back to /updates (there is no /topics index route).
+                    // Without a topic key this is the list of all topics.
                     // topicView 'sources' lists sources under the topic rather than /sources/{x}.
                     case "topics":
                         newPath = currentItem.topic
                             ? `/topics/${currentItem.topic}${currentItem.topicView === 'sources' ? '/sources' : ''}`
-                            : "/updates";
+                            : "/topics";
                         break;
 
                     default:
@@ -1316,6 +1326,11 @@ document.addEventListener("alpine:init", () => {
 
             // Let an open Flux modal / HTML dialog handle Escape itself
             if (document.querySelector('dialog[open]')) {
+                return;
+            }
+
+            // Escape in an open menu closes only the menu
+            if (this._menuWasOpen) {
                 return;
             }
 

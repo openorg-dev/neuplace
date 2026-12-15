@@ -46,26 +46,30 @@ it('dispatches zero classification jobs and guards SourceSettings when GEMINI_AP
         ->and(SourceClassificationDispatcher::dispatchFor($source, $user->id))->toBeFalse()
         ->and(SourceClassificationDispatcher::dispatchForNewDescription($source, $user->id))->toBeFalse();
 
-    (new BackfillSourceClassificationJob($user->id))->handle();
+    (new BackfillSourceClassificationJob($user->id))->handle(app(\App\Services\Ai\AiSettings::class));
     $this->artisan('tagging:reclassify', ['--user' => $user->id])->assertSuccessful();
 
     Bus::assertNotDispatched(ClassifySourceJob::class);
 
     $this->actingAs($user);
     Livewire::test(SourceSettings::class)
-        ->assertSee('GEMINI_API_KEY')
-        ->assertSet('auto_tagging', false)
+        ->assertDontSee('GEMINI_API_KEY')
+        ->assertSee('Settings')
+        ->assertSet('auto_tagging', true)
+        ->call('openAutoTaggingModal')
+        ->assertSet('showAutoTaggingModal', false)
+        ->assertSet('auto_tagging', true);
+
+    // Mount and blocked modal open did not overwrite stored preference
+    expect($user->fresh()->preferences['auto_tagging'])->toBeTrue();
+
+    // Turning auto_tagging off remains possible even without an API key, and re-enabling stays blocked
+    Livewire::test(SourceSettings::class)
+        ->set('auto_tagging', false)
+        ->assertSet('showAutoTaggingModal', false)
         ->set('auto_tagging', true)
         ->assertSet('showAutoTaggingModal', false)
         ->assertSet('auto_tagging', false);
-
-    // Mount and blocked enable did not overwrite stored preference
-    expect($user->fresh()->preferences['auto_tagging'])->toBeTrue();
-
-    // Turning auto_tagging off remains possible even without an API key
-    Livewire::test(SourceSettings::class)
-        ->set('auto_tagging', false)
-        ->assertSet('showAutoTaggingModal', false);
 
     expect($user->fresh()->preferences['auto_tagging'])->toBeFalse();
     Bus::assertNotDispatched(BackfillSourceClassificationJob::class);

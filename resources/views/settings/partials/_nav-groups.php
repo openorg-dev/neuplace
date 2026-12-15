@@ -16,17 +16,18 @@ return array_values(array_filter([
     ],
     [
         'label' => 'Preferences',
-        'items' => [
+        'items' => array_values(array_filter([
             ['id' => 'appearance', 'label' => 'Appearance'],
             ['id' => 'content', 'label' => 'Content'],
             ['id' => 'aside', 'label' => 'Home'],
-            ['id' => 'media-screen', 'label' => 'Media screen'],
+            config('neuplace.media_screen') ? ['id' => 'media-screen', 'label' => 'Media screen'] : null,
             ['id' => 'shortcuts', 'label' => 'Keyboard shortcuts'],
-        ],
+        ])),
     ],
     auth()->user()?->can('ce-admin') ? [
         'label' => 'System',
         'items' => [
+            ['id' => 'ai', 'label' => 'AI'],
             ['id' => 'system', 'label' => 'Updates'],
         ],
     ] : null,

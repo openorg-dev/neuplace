@@ -4,6 +4,8 @@
     $user = auth()->user();
 
     $navGroups = require resource_path('views/settings/partials/_nav-groups.php');
+    $integrationsNeedAttention = $user && app(\App\Services\IntegrationHealthService::class)->needsAttention($user);
+    $aiNeedsAttention = auth()->user()?->can('ce-admin') && app(\App\Services\Ai\AiConnectionHealth::class)->needsAttention();
 
     // Each section has its own URL (/settings/{section}); unknown or empty opens Profile.
     $sectionSlugs = collect($navGroups)->pluck('items')->flatten(1)->pluck('id')->all();
@@ -81,6 +83,12 @@
                     x-on:click="open = false; select('{{ $item['id'] }}')">
                     <span>{{ $item['label'] }}</span>
                     <span class="flex items-center gap-2">
+                      @if ($item['id'] === 'integrations' && $integrationsNeedAttention)
+                        <x-ui.settings.attention-mark />
+                      @endif
+                      @if ($item['id'] === 'ai')
+                        <x-ui.settings.attention-mark :show="$aiNeedsAttention" event="ai-attention-changed" />
+                      @endif
                       @if ($item['id'] === 'media-screen')
                         <flux:badge size="sm" color="zinc">Beta</flux:badge>
                       @endif
@@ -144,10 +152,12 @@
         <livewire:settings.aside-settings />
       </section>
 
-      <!-- Section: Media screen -->
-      <section id="media-screen" x-show="active === 'media-screen'" @if ($initialSection !== 'media-screen') style="display: none" @endif>
-        <x-settings.media-screen />
-      </section>
+      @if (config('neuplace.media_screen'))
+        <!-- Section: Media screen -->
+        <section id="media-screen" x-show="active === 'media-screen'" @if ($initialSection !== 'media-screen') style="display: none" @endif>
+          <x-settings.media-screen />
+        </section>
+      @endif
 
       <!-- Section: Keyboard shortcuts -->
       <section id="shortcuts" x-show="active === 'shortcuts'" @if ($initialSection !== 'shortcuts') style="display: none" @endif>
@@ -155,6 +165,11 @@
       </section>
 
       @if (auth()->user()?->can('ce-admin'))
+      <!-- Section: AI (CE Admin) -->
+      <section id="ai" x-show="active === 'ai'" @if ($initialSection !== 'ai') style="display: none" @endif>
+        <livewire:settings.ai-settings />
+      </section>
+
       <!-- Section: System Updates (CE Admin) -->
       <section id="system" x-show="active === 'system'" @if ($initialSection !== 'system') style="display: none" @endif>
         <livewire:settings.system-update />
