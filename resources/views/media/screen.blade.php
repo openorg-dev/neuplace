@@ -1,4 +1,4 @@
-<x-layouts.blank title="Media screen">
+<x-layouts.blank>
   <div class="fixed inset-0 bg-black text-zinc-400 flex items-center justify-center"
     x-data="{
       started: false,

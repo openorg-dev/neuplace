@@ -1,4 +1,4 @@
-<x-layouts.app title="Pulse Intelligence - All Scenarios">
+<x-layouts.app>
   <div class="max-w-4xl mx-auto py-12 px-4">
     <div class="mb-12">
       <h1 class="text-3xl font-bold mb-2">Pulse Intelligence (v2.9)</h1>

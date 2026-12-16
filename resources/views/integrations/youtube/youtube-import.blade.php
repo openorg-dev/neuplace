@@ -1,6 +1,6 @@
 <x-integrations.retro-styles />
 
-<x-layouts.blank :title="__('Integrations')">
+<x-layouts.blank>
   <div class="flex items-center justify-center min-h-screen bg-zinc-50 dark:bg-black px-6">
     <div class="flex w-full max-w-md flex-col gap-2">
         <div id="animation-container" class="flex justify-center items-center overflow-visible">

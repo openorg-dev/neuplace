@@ -5,9 +5,7 @@ namespace App\Livewire\Lists;
 use App\Livewire\BaseUpdates;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
-use Livewire\Attributes\Title;
 
-#[Title('Favorites')]
 class FavoritesLists extends BaseUpdates
 {
     public function mount(): void
