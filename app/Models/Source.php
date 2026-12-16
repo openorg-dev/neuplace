@@ -28,6 +28,8 @@ class Source extends Model
 
     protected $appends = ['is_favorited', 'is_penalized'];
 
+    protected $hidden = ['email_name'];
+
     protected $fillable = [
         'source_type',
         'origin',
