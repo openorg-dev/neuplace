@@ -9,6 +9,7 @@ use App\Services\Tagging\TaggingVocabulary;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Livewire\Attributes\On;
 
 /**
  * All updates for a topic in a single list.
@@ -73,6 +74,14 @@ class TopicList extends BaseUpdates
             'sources' => $week['sources'] ?? 0,
             'faces' => $week['faces'] ?? [],
         ];
+    }
+
+    #[On('business.list.status.changed')]
+    public function handleListStatusChanged(?string $action = null): void
+    {
+        if (in_array($action, ['items_mute_toggled', 'items_disable_toggled'], true)) {
+            $this->loadInitialUpdates();
+        }
     }
 
     protected function loadUpdates(int $page = 1, int $perPage = 20): Collection

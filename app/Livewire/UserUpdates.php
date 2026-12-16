@@ -80,6 +80,10 @@ class UserUpdates extends BaseUpdates
             }
             $this->watchlistLoaded = false;
 
+            if (in_array($action, ['items_mute_toggled', 'items_disable_toggled'], true)) {
+                $this->spotlightLoaded = false;
+            }
+
             $this->loadFeeds();
 
             $this->navigationIds = $savedNavIds;
