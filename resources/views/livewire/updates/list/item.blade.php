@@ -13,6 +13,7 @@
   $listContext = $collectionItemType ?? 'updates';
   $hideWatchlistIndicator = $sectionName === 'watchlist' || $listContext === 'watchlist';
   $hideFavoriteIndicator = $sectionName === 'favorites' || $listContext === 'favorites';
+  $hideSavedIndicator = $sectionName === 'saved' || $listContext === 'saved';
   $isRead = ($update['read_at'] ?? null) !== null ? 'true' : 'false';
   $isEngaged = ($update['engaged_at'] ?? null) !== null ? 'true' : 'false';
   $forceRead = ($forceRead ?? true) ? 'true' : 'false';
@@ -82,6 +83,7 @@
     actionsOpen: false,
     _pendingDisableToastId: null,
     _disableFailedCleanup: null,
+    _saveFailedCleanup: null,
     isSelected: false,
     isDisabled: false,
     isRead: {{ $isRead }},
@@ -93,6 +95,7 @@
     context: '{{ $collectionItemType ?? 'updates' }}',
     hideWatchlistIndicator: {{ $hideWatchlistIndicator ? 'true' : 'false' }},
     hideFavoriteIndicator: {{ $hideFavoriteIndicator ? 'true' : 'false' }},
+    hideSavedIndicator: {{ $hideSavedIndicator ? 'true' : 'false' }},
 
     get isSourceFavorite() {
         return this.sourceId ? Alpine.store('sourceState').get(this.sourceId).isSourceFavorited : false;
@@ -103,8 +106,9 @@
     get isSourceDisabled() {
         return this.sourceId ? Alpine.store('sourceState').get(this.sourceId).isSourceDisabled : false;
     },
-    get hasActiveSourceIndicator() {
-        return (this.isSourceWatched && !this.hideWatchlistIndicator)
+    get hasActiveIndicator() {
+        return (this.isSaved && !this.hideSavedIndicator)
+            || (this.isSourceWatched && !this.hideWatchlistIndicator)
             || (this.isSourceFavorite && !this.hideFavoriteIndicator)
             || this.isSourceDisabled;
     },
@@ -197,6 +201,15 @@
             }
         });
 
+        if (!this._saveFailedCleanup) {
+            this._saveFailedCleanup = Livewire.on('save-toggle-failed', (d) => {
+                const p = Array.isArray(d) ? d[0] : d;
+                if (String(p?.updateId) === String(this.id)) {
+                    this.isSaved = !this.isSaved;
+                }
+            });
+        }
+
         if (this.sourceId) {
             Alpine.store('sourceState').init(this.sourceId, {
                 isSourceFavorited: {{ ($sourceData['is_favorite'] ?? false) ? 'true' : 'false' }},
@@ -216,6 +229,11 @@
                 });
             }
         }
+    },
+
+    toggleSave() {
+        this.isSaved = !this.isSaved;
+        Livewire.dispatch('toggle-save', { updateId: this.id });
     },
 
     toggleWatchlist() {
@@ -272,6 +290,8 @@
         }
         this._disableFailedCleanup?.();
         this._disableFailedCleanup = null;
+        this._saveFailedCleanup?.();
+        this._saveFailedCleanup = null;
     }
 
 }" x-init="init()" x-show="isVisible" x-transition.opacity.duration.300ms @destroy.window="destroy()">
@@ -349,8 +369,7 @@
     <div class="{{ $sourceId ? 'flex' : 'hidden md:flex' }} md:static items-center justify-end md:min-w-56 md:self-stretch shrink-0 md:min-h-[2rem] gap-4">
 
       <div class="hidden md:flex items-center justify-end w-full transition-opacity duration-200"
-        x-show="!actionsOpen"
-        :class="(isSelected || isSaved || isPenalized) ? '' : ''">
+        x-show="!actionsOpen">
         <div>
           {{-- Keep on a single line so action buttons do not wrap the date. --}}
           <flux:text variant="subtle" class="whitespace-nowrap">
@@ -359,7 +378,7 @@
         </div>
       </div>
 
-      <!-- Desktop Action Menu (Play/Save visible on hover/focus or if selected/saved/open/penalized; source indicators & trigger also visible when an indicator is active) -->
+      <!-- Desktop Action Menu (Play/Spotlight thumbs-down visible on hover/focus or if selected/open/penalized; active indicators & trigger also visible when an indicator is active) -->
       <div class="flex items-center justify-end transition-opacity duration-200 cursor-default">
         <div class="flex items-center gap-2">
 
@@ -368,56 +387,57 @@
             $youtubeVideoId = $update['youtube_video_id'] ?? null;
           @endphp
 
-          <div class="hidden md:flex items-center gap-2 md:group-hover:not-sr-only md:focus-within:not-sr-only"
-            x-show="!actionsOpen"
-            x-bind:class="(isSelected || isSaved || actionsOpen || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
-            <div class="flex items-center gap-2">
+          @if (($showPlay && $youtubeVideoId) || ($section ?? '') === 'spotlight')
+            <div class="hidden md:flex items-center gap-2 md:group-hover:not-sr-only md:focus-within:not-sr-only"
+              x-show="!actionsOpen"
+              x-bind:class="(isSelected || actionsOpen || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
               @if ($showPlay && $youtubeVideoId)
-                <flux:button
-                  variant="filled"
-                  size="sm"
-                  square
-                  tooltip="Play"
-                  aria-label="Play"
-                  x-on:click.stop="
-                    const ms = $store.mediaScreen;
-                    if (ms && ms.available && ms.enabled && !ms.override && ms.screenOnline) {
-                      ms.send({{ Js::from($youtubeVideoId) }});
-                    } else {
-                      window.open('https://www.youtube.com/watch?v=' + {{ Js::from($youtubeVideoId) }}, '_blank', 'noopener');
-                    }
-                    $wire.markPlayed({{ Js::from($itemId) }});
-                  "
-                >
-                  <x-phosphor-play class="size-5 text-zinc-300" />
-                </flux:button>
+                <div class="flex items-center gap-2">
+                  <flux:button
+                    variant="filled"
+                    size="sm"
+                    square
+                    tooltip="Play"
+                    aria-label="Play"
+                    x-on:click.stop="
+                      const ms = $store.mediaScreen;
+                      if (ms && ms.available && ms.enabled && !ms.override && ms.screenOnline) {
+                        ms.send({{ Js::from($youtubeVideoId) }});
+                      } else {
+                        window.open('https://www.youtube.com/watch?v=' + {{ Js::from($youtubeVideoId) }}, '_blank', 'noopener');
+                      }
+                      $wire.markPlayed({{ Js::from($itemId) }});
+                    "
+                  >
+                    <x-phosphor-play class="size-5 text-zinc-300" />
+                  </flux:button>
+                </div>
               @endif
-              <x-updates.save-toggle :id="$itemId" :isSaved="($update['saved_at'] ?? null) ? true : false" />
+
+              @if(($section ?? '') === 'spotlight')
+                <div class="flex items-center gap-2">
+                  <flux:button variant="filled" size="sm" square
+                    tooltip="Less from this source" aria-label="Less from this source"
+                    wire:click.stop="lessFromSource({{ $update['source']['id'] ?? 0 }})"
+                    x-on:click="isPenalized = !isPenalized" class="transition-colors"
+                    x-bind:class="isPenalized ? 'text-orange-500 bg-orange-500/10 hover:bg-orange-500/20' : ''">
+
+                    <template x-if="!isPenalized">
+                      <x-phosphor-thumbs-down-bold class="size-5 text-zinc-400" />
+                    </template>
+                    <template x-if="isPenalized">
+                      <x-phosphor-thumbs-down-fill class="size-5 text-red-400" />
+                    </template>
+
+                  </flux:button>
+                </div>
+              @endif
             </div>
-
-            @if(($section ?? '') === 'spotlight')
-              <div class="flex items-center gap-2">
-                <flux:button variant="filled" size="sm" square
-                  tooltip="Less from this source" aria-label="Less from this source"
-                  wire:click.stop="lessFromSource({{ $update['source']['id'] ?? 0 }})"
-                  x-on:click="isPenalized = !isPenalized" class="transition-colors"
-                  x-bind:class="isPenalized ? 'text-orange-500 bg-orange-500/10 hover:bg-orange-500/20' : ''">
-
-                  <template x-if="!isPenalized">
-                    <x-phosphor-thumbs-down-bold class="size-5 text-zinc-400" />
-                  </template>
-                  <template x-if="isPenalized">
-                    <x-phosphor-thumbs-down-fill class="size-5 text-red-400" />
-                  </template>
-
-                </flux:button>
-              </div>
-            @endif
-          </div>
+          @endif
 
           @if ($sourceId)
             <div class="flex flex-row-reverse items-center gap-2 md:group-hover:not-sr-only md:focus-within:not-sr-only"
-              x-bind:class="(isSelected || isSaved || actionsOpen || hasActiveSourceIndicator || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
+              x-bind:class="(isSelected || actionsOpen || hasActiveIndicator || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
               <flux:button
                 variant="filled"
                 size="sm"
@@ -447,7 +467,21 @@
               </flux:button>
 
               {{-- Active Indicators (mobile & desktop while tray is closed) --}}
-              <div x-show="!actionsOpen && hasActiveSourceIndicator" x-cloak class="flex items-center gap-2">
+              <div x-show="!actionsOpen && hasActiveIndicator" x-cloak class="flex items-center gap-2">
+                @if (!$hideSavedIndicator)
+                  <div x-show="isSaved" x-cloak>
+                    <flux:button size="sm" square variant="filled" class="transition-colors"
+                      data-testid="update-row-indicator-saved"
+                      x-on:click.stop="toggleSave()"
+                      x-bind:title="isSaved ? 'Unsave' : 'Save'"
+                      x-bind:aria-label="isSaved ? 'Unsave' : 'Save'"
+                      x-bind:class="isSaved ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                      <x-phosphor-bookmark-simple-fill class="size-5 text-amber-500" x-show="isSaved" x-cloak />
+                      <x-phosphor-bookmark-simple class="size-5 text-zinc-400" x-show="!isSaved" x-cloak />
+                    </flux:button>
+                  </div>
+                @endif
+
                 @if (!$hideWatchlistIndicator)
                   <div x-show="isSourceWatched" x-cloak>
                     <flux:button size="sm" square variant="filled" class="transition-colors"
@@ -490,6 +524,16 @@
               </div>
 
               <div x-show="actionsOpen" x-cloak x-transition.opacity.duration.150ms x-on:click.stop class="flex items-center gap-2">
+                <flux:button size="sm" square variant="filled" class="transition-colors"
+                  data-testid="save-toggle"
+                  x-on:click.stop="toggleSave()"
+                  x-bind:title="isSaved ? 'Unsave' : 'Save'"
+                  x-bind:aria-label="isSaved ? 'Unsave' : 'Save'"
+                  x-bind:class="isSaved ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                  <x-phosphor-bookmark-simple-fill class="size-5 text-amber-500" x-show="isSaved" x-cloak />
+                  <x-phosphor-bookmark-simple class="size-5 text-zinc-400" x-show="!isSaved" x-cloak />
+                </flux:button>
+
                 <flux:button size="sm" square variant="filled" class="transition-colors"
                   x-on:click.stop="toggleWatchlist()"
                   x-bind:title="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'"
