@@ -83,7 +83,7 @@ function parseUpdateRows(string $html): array
             'isSourceDisabled' => false,
             'isSelected' => false,
             'isSaved' => false,
-            'isPenalized' => false,
+            'isSourcePenalized' => false,
         ];
 
         // Extract all top-level boolean and single-quoted string properties from x-data.
@@ -108,12 +108,15 @@ function parseUpdateRows(string $html): array
         if (preg_match('/isSourceDisabled:\s*(true|false)/', $xData, $m)) {
             $state['isSourceDisabled'] = $m[1] === 'true';
         }
+        if (preg_match('/isSourcePenalized:\s*(true|false)/', $xData, $m)) {
+            $state['isSourcePenalized'] = $m[1] === 'true';
+        }
 
         $getters = [];
         if (preg_match_all('/get\s+([a-zA-Z_$][\w$]*)\s*\(\s*\)\s*\{\s*return\s+([^;}]+)/s', $xData, $matches, PREG_SET_ORDER)) {
             foreach ($matches as $match) {
                 $name = $match[1];
-                if (in_array($name, ['isSourceFavorite', 'isSourceWatched', 'isSourceDisabled'], true)) {
+                if (in_array($name, ['isSourceFavorite', 'isSourceWatched', 'isSourceDisabled', 'isSourcePenalized'], true)) {
                     continue;
                 }
                 $getters[$name] = trim($match[2]);
@@ -978,14 +981,16 @@ it('updates active indicators across user toggle journeys (on, off, on again) fo
     $saved->dispatch('business.list.status.changed', action: 'items_watchlist_toggled', ids: [$source->id], data: ['isWatchlistActive' => false]);
     expect(rowShowsActiveIndicator(findUpdateRow($saved->html(), 'Zeta Journey Article'), 'watchlist'))->toBeFalse();
 
-    // --- Disable journey: off -> on -> off (undo) ---
+    // --- Disable journey: off -> on -> off (undo), verified on reload since saved mode does not reload on mute ---
     Livewire::test(GlobalDisableHandler::class)->dispatch('toggle-disable', sourceId: $source->id);
     $saved->dispatch('business.list.status.changed', action: 'items_mute_toggled', ids: [$source->id], data: ['isSourceDisabled' => true]);
-    assertIndicatorVisibleOnMobileAndDesktop(findUpdateRow($saved->html(), 'Zeta Journey Article'), 'disable');
+    $savedReloadedDisabled = Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds');
+    assertIndicatorVisibleOnMobileAndDesktop(findUpdateRow($savedReloadedDisabled->html(), 'Zeta Journey Article'), 'disable');
 
     Livewire::test(GlobalDisableHandler::class)->dispatch('toggle-disable', sourceId: $source->id);
     $saved->dispatch('business.list.status.changed', action: 'items_mute_toggled', ids: [$source->id], data: ['isSourceDisabled' => false]);
-    expect(rowShowsActiveIndicator(findUpdateRow($saved->html(), 'Zeta Journey Article'), 'disable'))->toBeFalse();
+    $savedReloadedEnabled = Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds');
+    expect(rowShowsActiveIndicator(findUpdateRow($savedReloadedEnabled->html(), 'Zeta Journey Article'), 'disable'))->toBeFalse();
 });
 
 it('keeps date, Play, Save, and actions triggers intact alongside active indicators', function (): void {

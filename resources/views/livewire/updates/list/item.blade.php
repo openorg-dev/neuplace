@@ -94,7 +94,6 @@
     isRead: {{ $isRead }},
     isEngaged: {{ $isEngaged }},
     isSaved: {{ ($update['saved_at'] ?? null) ? 'true' : 'false' }},
-    isPenalized: {{ ($update['source']['is_penalized'] ?? false) ? 'true' : 'false' }},
     isVisible: true,
     forceRead: {{ $forceRead }},
     context: '{{ $collectionItemType ?? 'updates' }}',
@@ -112,17 +111,20 @@
     get isSourceDisabled() {
         return this.sourceId ? Alpine.store('sourceState').get(this.sourceId).isSourceDisabled : false;
     },
+    get isSourcePenalized() {
+        return this.sourceId ? Alpine.store('sourceState').get(this.sourceId).isSourcePenalized : false;
+    },
     get hasActiveIndicator() {
         return (this.isSaved && !this.hideSavedIndicator)
             || (this.isSourceWatched && !this.hideWatchlistIndicator)
             || (this.isSourceFavorite && !this.hideFavoriteIndicator)
             || this.isSourceDisabled
-            || (this.section === 'spotlight' && this.isPenalized);
+            || (this.section === 'spotlight' && this.isSourcePenalized);
     },
 
     toggleLess() {
         if (!this.sourceId) return;
-        this.isPenalized = !this.isPenalized;
+        Alpine.store('sourceState').toggle(this.sourceId, 'isSourcePenalized');
         this.$wire.lessFromSource(this.sourceId);
     },
 
@@ -228,6 +230,7 @@
                 isSourceFavorited: {{ ($sourceData['is_favorite'] ?? false) ? 'true' : 'false' }},
                 isSourceWatched: {{ ($sourceData['watchlist_type'] ?? null) !== null ? 'true' : 'false' }},
                 isSourceDisabled: {{ ($sourceData['is_disabled'] ?? false) ? 'true' : 'false' }},
+                isSourcePenalized: {{ ($sourceData['is_penalized'] ?? false) ? 'true' : 'false' }},
                 sourceName: {{ \Illuminate\Support\Js::from((string) ($sourceData['name'] ?? ($sourceData['source_name'] ?? ''))) }},
                 sourceDomain: {{ \Illuminate\Support\Js::from((string) ($sourceData['domain'] ?? ($sourceData['primary_domain'] ?? ''))) }},
             });
@@ -333,7 +336,8 @@
       </div>
 
       <div class="flex flex-row flex-1 min-w-0 cursor-pointer md:items-center transition-opacity" :class="{
-            'opacity-50 pointer-events-none': isDisabled,
+            'opacity-50': isDisabled || isSourceDisabled || (section === 'spotlight' && isSourcePenalized),
+            'pointer-events-none': isDisabled,
             'opacity-40': (isRead && forceRead)
         }">
 
@@ -506,7 +510,7 @@
                 </div>
 
                 @if (($section ?? '') === 'spotlight')
-                  <div x-show="isPenalized" x-cloak>
+                  <div x-show="isSourcePenalized" x-cloak>
                     <flux:button size="sm" square variant="ghost" class="transition-colors"
                       data-testid="update-row-indicator-less"
                       x-on:click.stop="toggleLess()"
@@ -560,9 +564,9 @@
                     data-testid="update-row-less"
                     x-on:click.stop="toggleLess(); actionsOpen = false"
                     title="Less from this source" aria-label="Less from this source"
-                    x-bind:class="isPenalized ? 'text-red-400 bg-red-500/10 hover:bg-red-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
-                    <x-phosphor-thumbs-down-fill class="size-5 text-red-400" x-show="isPenalized" x-cloak />
-                    <x-phosphor-thumbs-down-bold class="size-5 text-zinc-400" x-show="!isPenalized" x-cloak />
+                    x-bind:class="isSourcePenalized ? 'text-red-400 bg-red-500/10 hover:bg-red-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                    <x-phosphor-thumbs-down-fill class="size-5 text-red-400" x-show="isSourcePenalized" x-cloak />
+                    <x-phosphor-thumbs-down-bold class="size-5 text-zinc-400" x-show="!isSourcePenalized" x-cloak />
                   </flux:button>
                 @endif
               </div>

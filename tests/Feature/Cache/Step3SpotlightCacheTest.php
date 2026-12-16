@@ -271,7 +271,13 @@ it('invalidates SpotlightSettingsCache on UserUpdates::lessFromSource while pres
     $this->actingAs($user);
 
     Livewire::test(UserUpdates::class)
-        ->call('lessFromSource', $source->id);
+        ->call('lessFromSource', $source->id)
+        ->assertDispatched(
+            'business.list.status.changed',
+            action: 'items_penalized_toggled',
+            ids: [$source->id],
+            data: ['isSourcePenalized' => true]
+        );
 
     $refreshedWeights = SpotlightSettingsCache::remember($user->id, function () use (&$weightComputations, $source) {
         $weightComputations++;
@@ -284,6 +290,5 @@ it('invalidates SpotlightSettingsCache on UserUpdates::lessFromSource while pres
     expect($weightComputations)->toBe(2)
         ->and($refreshedWeights[$source->id])->toBe(0.5)
         ->and($snap)->not->toBeNull()
-        ->and($snap['items'])->toHaveCount(1)
-        ->and($snap['items'][0]['source_id'])->toBe($otherSource->id);
+        ->and($snap['items'])->toHaveCount(2);
 });

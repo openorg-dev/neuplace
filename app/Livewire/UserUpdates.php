@@ -72,9 +72,21 @@ class UserUpdates extends BaseUpdates
             'items_watchlist_toggled',
             'items_mute_toggled',
             'items_disable_toggled',
+            'items_penalized_toggled',
         ];
 
-        if (in_array($action, $toggleActions)) {
+        if (in_array($action, $toggleActions, true)) {
+            if (in_array($action, ['items_mute_toggled', 'items_disable_toggled', 'items_penalized_toggled'], true)) {
+                if (in_array($action, ['items_mute_toggled', 'items_disable_toggled'], true)) {
+                    if ($userId = Auth::id()) {
+                        app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
+                    }
+                    $this->watchlistLoaded = false;
+                }
+
+                return;
+            }
+
             $savedNavIds = $this->navigationIds;
             $savedIndex = $this->currentIndex;
             $savedItem = $this->update_item;
@@ -83,10 +95,6 @@ class UserUpdates extends BaseUpdates
                 app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
             }
             $this->watchlistLoaded = false;
-
-            if (in_array($action, ['items_mute_toggled', 'items_disable_toggled'], true)) {
-                $this->spotlightLoaded = false;
-            }
 
             $this->loadFeeds();
 
@@ -459,43 +467,39 @@ class UserUpdates extends BaseUpdates
     public function lessFromSource(int $sourceId): void
     {
         $userId = Auth::id();
-        $setting = \App\Models\UserSourceSetting::firstOrCreate(
-            ['user_id' => $userId, 'source_id' => $sourceId]
-        );
-
-        // Toggle logic: If already penalized (weight < 1), restore to 1. Else, penalize to 0.5.
-        if ($setting->intelligence_weight < 1.0) {
-            $setting->update(['intelligence_weight' => 1.0]);
-            $this->dispatchCompleted('Source preferences restored to normal', [], 'source.preference');
-        } else {
-            $setting->update(['intelligence_weight' => 0.5]);
-            $this->dispatchCompleted('We will show you less from this source', [], 'source.preference');
+        if (! $userId) {
+            return;
         }
 
-        // 🧠 Remove source from Spotlight cache without resetting the snapshot
-        app(\App\Domain\Updates\SpotlightEngine::class)->removeSourceFromCache($userId, $sourceId);
-        \App\Cache\SpotlightSettingsCache::invalidate($userId);
+        try {
+            $setting = \App\Models\UserSourceSetting::firstOrCreate(
+                ['user_id' => $userId, 'source_id' => $sourceId]
+            );
 
-        // In-memory removal for the UI
-        $this->spotlight = collect($this->spotlight)
-            ->map(function ($item) use ($sourceId) {
-                if (($item['type'] ?? '') === 'burst') {
-                    $item['items'] = collect($item['items'] ?? [])
-                        ->filter(fn ($sub) => ($sub['source_id'] ?? null) != $sourceId)
-                        ->values()->toArray();
-                    $item['count'] = count($item['items']);
-                }
+            // Toggle logic: If already penalized (weight < 1), restore to 1. Else, penalize to 0.5.
+            if ($setting->intelligence_weight < 1.0) {
+                $setting->update(['intelligence_weight' => 1.0]);
+                $isPenalized = false;
+                $this->dispatchCompleted('Source preferences restored to normal', [], 'source.preference');
+            } else {
+                $setting->update(['intelligence_weight' => 0.5]);
+                $isPenalized = true;
+                $this->dispatchCompleted('We will show you less from this source', [], 'source.preference');
+            }
 
-                return $item;
-            })->filter(function ($item) use ($sourceId) {
-                if (($item['type'] ?? '') === 'burst') {
-                    return $item['count'] > 0;
-                }
+            \App\Cache\SpotlightSettingsCache::invalidate($userId);
 
-                return ($item['source_id'] ?? null) != $sourceId;
-            })->values()->toArray();
-
-        $this->loadFeeds();
+            $this->dispatch(
+                'business.list.status.changed',
+                action: 'items_penalized_toggled',
+                ids: [$sourceId],
+                data: ['isSourcePenalized' => $isPenalized]
+            );
+        } catch (\Throwable $e) {
+            report($e);
+            $this->dispatch('less-toggle-failed', sourceId: $sourceId);
+            $this->dispatchFailed('Could not update source preferences');
+        }
     }
 
     public function toggleUnread(): void

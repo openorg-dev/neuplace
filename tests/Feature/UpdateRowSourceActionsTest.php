@@ -542,7 +542,7 @@ it('handles the first-time disable modal cancel, confirm, and re-enable undo flo
     expect($setting->fresh()->status)->toBe('active');
 });
 
-it('removes disabled source updates from both Today updates and Spotlight in UserUpdates', function (): void {
+it('keeps disabled source updates in place in Today updates and Spotlight until reload in UserUpdates', function (): void {
     $user = User::factory()->create([
         'created_at' => now()->subDays(60),
         'preferences' => [
@@ -594,11 +594,17 @@ it('removes disabled source updates from both Today updates and Spotlight in Use
         ->map($extractSourceId)
         ->all();
 
-    expect($remainingTodaySourceIds)->not->toContain($targetSourceId)
-        ->and($remainingSpotlightSourceIds)->not->toContain($targetSourceId);
+    expect($remainingTodaySourceIds)->toContain($targetSourceId)
+        ->and($remainingSpotlightSourceIds)->toContain($targetSourceId);
+
+    $reloaded = Livewire::test(UserUpdates::class, ['mode' => 'updates'])
+        ->call('loadFeeds');
+
+    expect(collect($reloaded->get('updates'))->map($extractSourceId)->all())->not->toContain($targetSourceId)
+        ->and(collect($reloaded->get('spotlight'))->map($extractSourceId)->all())->not->toContain($targetSourceId);
 });
 
-it('removes disabled source updates live from Topics\\TopicList on business.list.status.changed', function (): void {
+it('keeps disabled source updates in place in Topics\\TopicList until reload', function (): void {
     $user = User::factory()->create([
         'preferences' => [
             'auto_tagging' => true,
@@ -638,13 +644,13 @@ it('removes disabled source updates live from Topics\\TopicList on business.list
     ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $disabledSource->id,
-        'subject' => 'Removed On Disable',
+        'subject' => 'Kept Until Reload On Disable',
         'sent_at' => now()->subMinutes(5),
     ]);
 
     $topicList = Livewire::test(TopicList::class, ['topic' => 'design'])
         ->assertSee('Still Wanted On Design')
-        ->assertSee('Removed On Disable');
+        ->assertSee('Kept Until Reload On Disable');
 
     Livewire::test(GlobalDisableHandler::class)
         ->dispatch('toggle-disable', sourceId: $disabledSource->id);
@@ -657,10 +663,14 @@ it('removes disabled source updates live from Topics\\TopicList on business.list
             data: ['isSourceDisabled' => true]
         )
         ->assertSee('Still Wanted On Design')
-        ->assertDontSee('Removed On Disable');
+        ->assertSee('Kept Until Reload On Disable');
+
+    Livewire::test(TopicList::class, ['topic' => 'design'])
+        ->assertSee('Still Wanted On Design')
+        ->assertDontSee('Kept Until Reload On Disable');
 });
 
-it('keeps saved items visible after disabling their source with is_disabled set to true for undo', function (): void {
+it('keeps saved items visible after disabling their source without reloading and reflects is_disabled on reload', function (): void {
     $user = User::factory()->create([
         'preferences' => [
             'has_seen_disable_modal' => true,
@@ -669,7 +679,7 @@ it('keeps saved items visible after disabling their source with is_disabled set 
     $this->actingAs($user);
 
     $source = Source::factory()->create(['source_name' => 'Saved Archive Source']);
-    UserSourceSetting::create([
+    $setting = UserSourceSetting::create([
         'user_id' => $user->id,
         'source_id' => $source->id,
         'status' => 'active',
@@ -701,7 +711,13 @@ it('keeps saved items visible after disabling their source with is_disabled set 
         )
         ->assertSee('Saved Reference Post');
 
-    expect($saved->get('updates')[0]['source']['is_disabled'] ?? null)->toBeTrue();
+    // Client SourceStateStore tracks isSourceDisabled in-session; server updates stay stale until reload.
+    expect($setting->fresh()->status)->toBe('disabled')
+        ->and($saved->get('updates')[0]['source']['is_disabled'] ?? null)->toBeFalse();
+
+    $reloadedDisabled = Livewire::test(UserUpdates::class, ['mode' => 'saved'])
+        ->call('loadFeeds');
+    expect($reloadedDisabled->get('updates')[0]['source']['is_disabled'] ?? null)->toBeTrue();
 
     // Undo (re-enable)
     Livewire::test(GlobalDisableHandler::class)
@@ -716,7 +732,11 @@ it('keeps saved items visible after disabling their source with is_disabled set 
         )
         ->assertSee('Saved Reference Post');
 
-    expect($saved->get('updates')[0]['source']['is_disabled'] ?? null)->toBeFalse();
+    expect($setting->fresh()->status)->toBe('active');
+
+    $reloadedEnabled = Livewire::test(UserUpdates::class, ['mode' => 'saved'])
+        ->call('loadFeeds');
+    expect($reloadedEnabled->get('updates')[0]['source']['is_disabled'] ?? null)->toBeFalse();
 });
 
 it('prevents a non-owner from toggling favorite, watchlist, or disable on another user source', function (): void {

@@ -177,3 +177,51 @@ it('removes newly penalized sources from cached snapshot and pending query on ne
     $afterRestore = $engine->spotlight($user->id);
     expect($afterRestore['ids'])->toContain($emailA2->id);
 });
+
+it('allows a penalized source back into Spotlight generation when intelligence_weight is restored to 1.0', function () {
+    $user = User::factory()->create(['created_at' => now()->subDays(60)]);
+
+    $source = Source::factory()->create([
+        'source_name' => 'Restorable Source',
+        'source_type' => SourceType::Email,
+        'created_at' => now()->subDays(10),
+    ]);
+
+    $setting = UserSourceSetting::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+        'intelligence_weight' => 0.5,
+        'watchlist_type' => null,
+        'created_at' => now()->subDays(10),
+    ]);
+
+    $email = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Restorable Spotlight Email',
+        'sent_at' => now()->subMinutes(10),
+        'read_at' => null,
+    ]);
+
+    $scorerMock = Mockery::mock(UpdateScorer::class);
+    $scorerMock->shouldReceive('score')
+        ->andReturn([
+            'ranking' => 95,
+            'has_spike' => false,
+            'source_age_hours' => 240,
+        ]);
+    app()->instance(UpdateScorer::class, $scorerMock);
+
+    $engine = app(SpotlightEngine::class);
+
+    // Initially penalized -> excluded
+    expect($engine->spotlight($user->id)['ids'])->not->toContain($email->id);
+
+    // Restore weight to 1.0 and regenerate -> included
+    $setting->update(['intelligence_weight' => 1.0]);
+    SpotlightSettingsCache::invalidate($user->id);
+    SpotlightSnapshotCache::invalidate($user->id);
+
+    expect($engine->spotlight($user->id)['ids'])->toContain($email->id);
+});

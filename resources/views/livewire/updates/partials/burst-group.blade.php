@@ -3,8 +3,13 @@
   $showSenderName = $showSenderName ?? true;
   $previewLastUpdate = $previewLastUpdate ?? false;
   $showSourceMeta = $showSourceMeta ?? true;
-
-
+  $sectionName = $section ?? 'all';
+  $listContext = $collectionItemType ?? 'updates';
+  $softFeedback = in_array($listContext, ['favorites', 'watchlist', 'saved'], true)
+      || in_array($sectionName, ['favorites', 'watchlist', 'saved'], true)
+      || (($showAvatar ?? true) && ! ($showSenderName ?? true));
+  $burstSource = $burst['source'] ?? [];
+  $burstSourceId = $burstSource['id'] ?? ($burst['items'][0]['source_id'] ?? null);
 @endphp
 
 @php
@@ -19,11 +24,38 @@
 <div x-data="{
     open: false,
     showAll: false,
+    section: '{{ $sectionName }}',
+    sourceId: {{ $burstSourceId ? (int) $burstSourceId : 'null' }},
+    softFeedback: {{ $softFeedback ? 'true' : 'false' }},
     items: {{ $burstItemsData }},
     get localUnreadCount() {
         return this.items.filter(i => !i.isRead).length;
     },
+    get isSourceDisabled() {
+        return this.sourceId ? Alpine.store('sourceState').get(this.sourceId).isSourceDisabled : false;
+    },
+    get isSourcePenalized() {
+        return this.sourceId ? Alpine.store('sourceState').get(this.sourceId).isSourcePenalized : false;
+    },
+    toggleDisable() {
+        if (!this.sourceId) return;
+        Alpine.store('sourceState').toggle(this.sourceId, 'isSourceDisabled');
+        Livewire.dispatch('toggle-disable', { sourceId: this.sourceId });
+    },
+    toggleLess() {
+        if (!this.sourceId) return;
+        Alpine.store('sourceState').toggle(this.sourceId, 'isSourcePenalized');
+        this.$wire.lessFromSource(this.sourceId);
+    },
     init() {
+        if (this.sourceId) {
+            Alpine.store('sourceState').init(this.sourceId, {
+                isSourceDisabled: {{ ($burstSource['is_disabled'] ?? false) ? 'true' : 'false' }},
+                isSourcePenalized: {{ ($burstSource['is_penalized'] ?? false) ? 'true' : 'false' }},
+                sourceName: {{ \Illuminate\Support\Js::from((string) ($burstSource['name'] ?? ($burstSource['source_name'] ?? ''))) }},
+                sourceDomain: {{ \Illuminate\Support\Js::from((string) ($burstSource['domain'] ?? ($burstSource['primary_domain'] ?? ''))) }},
+            });
+        }
         const processPayload = (payload) => {
             if (!payload) return;
             if (Array.isArray(payload)) {
@@ -51,7 +83,7 @@
   <x-ui.list-card density="spacious" @click="open = !open"
     class="md:flex-row md:items-center justify-between gap-1 mb-2 cursor-pointer">
     <div class="flex flex-col md:flex-row md:items-center flex-1 min-w-0 self-stretch">
-      <div class="flex flex-row flex-1 min-w-0 md:items-center transition-opacity duration-200" :class="localUnreadCount === 0 ? 'opacity-40' : ''">
+      <div class="flex flex-row flex-1 min-w-0 md:items-center transition-opacity duration-200" :class="(isSourceDisabled || (section === 'spotlight' && isSourcePenalized)) ? 'opacity-50' : (localUnreadCount === 0 ? 'opacity-40' : '')">
         @if (($showAvatar && !$showSenderName))
         <div class="shrink-0 mr-5 md:w-16 md:mr-0 md:pr-4">            
           <x-sources.meta :source="$burst['source']" size="md" showDomain="false" toggleViewer="true"
@@ -125,7 +157,29 @@
       </div>
     </div>
 
-    <div class="hidden md:flex items-center gap-4 shrink-0 md:min-h-[2rem] transition-opacity duration-200" :class="localUnreadCount === 0 ? 'opacity-40' : ''">
+    <div class="hidden md:flex items-center gap-4 shrink-0 md:min-h-[2rem] transition-opacity duration-200" :class="(isSourceDisabled || (section === 'spotlight' && isSourcePenalized)) ? 'opacity-50' : (localUnreadCount === 0 ? 'opacity-40' : '')">
+      @if (! $softFeedback)
+        <div class="flex items-center gap-1">
+          <div x-show="isSourceDisabled" x-cloak>
+            <flux:button size="sm" square variant="ghost" class="transition-colors"
+              data-testid="burst-indicator-disable"
+              x-on:click.stop="toggleDisable()"
+              title="Enable Source" aria-label="Enable Source">
+              <x-phosphor-prohibit-fill class="size-5 text-red-500" />
+            </flux:button>
+          </div>
+          @if ($sectionName === 'spotlight')
+            <div x-show="isSourcePenalized" x-cloak>
+              <flux:button size="sm" square variant="ghost" class="transition-colors"
+                data-testid="burst-indicator-less"
+                x-on:click.stop="toggleLess()"
+                title="Restore source preference" aria-label="Restore source preference">
+                <x-phosphor-thumbs-down-fill class="size-5 text-red-400" />
+              </flux:button>
+            </div>
+          @endif
+        </div>
+      @endif
       <div class="">
          <flux:text class="flex items-center gap-1">
             {{-- <x-phosphor-lightning-fill class="size-4 text-blue-400" x-show="localUnreadCount > 0" x-cloak /> --}}

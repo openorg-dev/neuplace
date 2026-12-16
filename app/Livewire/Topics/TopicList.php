@@ -80,7 +80,7 @@ class TopicList extends BaseUpdates
     public function handleListStatusChanged(?string $action = null): void
     {
         if (in_array($action, ['items_mute_toggled', 'items_disable_toggled'], true)) {
-            $this->loadInitialUpdates();
+            return;
         }
     }
 
