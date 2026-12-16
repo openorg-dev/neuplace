@@ -23,7 +23,7 @@ Neuplace Community Edition runs on your own server.
 ## YouTube Integration
 
 - **Scope:** Read-only (`https://www.googleapis.com/auth/youtube.readonly`).
-- **Authorized API data:** Only subscription channel ID, title, description, and thumbnail (`YouTubeService::listSubscriptions`), refreshed daily. Channels not refreshed for 30 days have their description, thumbnail URL, and cached icon cleared daily at 05:00 (`youtube:prune-stale-channels`).
+- **Authorized API data:** Only subscription channel ID, title, description, and thumbnail (`YouTubeService::fetchSubscriptions`), refreshed daily. Channels not refreshed for 30 days have their description, thumbnail URL, and cached icon cleared daily at 05:00 (`youtube:prune-stale-channels`).
 - **Videos:** Fetched from public YouTube Atom feeds and subject to the RSS lifecycle below.
 
 ## RSS & Podcast Sources
