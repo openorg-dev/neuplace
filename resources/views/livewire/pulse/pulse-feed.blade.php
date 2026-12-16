@@ -114,7 +114,7 @@
       }
     </style>
 
-    <x-ui.list-card :hoverable="false" density="spacious" class="w-full">
+    <x-ui.list-card variant="outline" :hoverable="false" density="spacious" class="w-full">
       <div class="flex flex-row items-center gap-4 md:gap-6 w-full">
         <svg viewBox="0 0 160 48" class="w-36 md:w-44 h-12 shrink-0 text-zinc-400 dark:text-zinc-500 fill-current overflow-hidden" aria-hidden="true">
           <defs>

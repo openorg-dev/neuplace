@@ -22,7 +22,10 @@
 
   $bgClasses = '';
   
-  if ($variant === 'light') {
+  if ($variant === 'outline') {
+      // Border only, no fill: for placeholder rows such as an empty section.
+      $bgClasses = 'border border-white/10' . ($hoverable ? ' hover:border-white/20' : '');
+  } elseif ($variant === 'light') {
       $bgClasses = 'bg-zinc-800/50' . ($hoverable ? ' hover:bg-zinc-700/50' : '');
   } elseif ($isPrimary) {
       $bgClasses = 'bg-blue-400/15' . ($hoverable ? ' hover:bg-blue-400/25' : '');
