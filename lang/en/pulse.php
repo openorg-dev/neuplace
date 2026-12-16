@@ -33,6 +33,7 @@ return [
     'source' => [
         'comeback' => 'is back after :days days',
         'ghost' => 'has been quiet for :days days',
+        'ghosting' => 'is rarely opened lately',
         'morning' => 'shared their first post today',
         'inactive' => 'has been inactive for over 3 weeks',
         'new_source' => 'was just added and has :count updates ready',
@@ -46,6 +47,7 @@ return [
             ],
             'behavior' => [
                 'overload' => 'High unread volume (:count items)',
+                'ghosting' => 'Low engagement (:rate% read)',
             ],
         ],
     ],
