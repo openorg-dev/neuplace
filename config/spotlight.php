@@ -32,7 +32,7 @@ return [
     |--------------------------------------------------------------------------
     */
     'limits' => [
-        'default' => 6,
+        'default' => 4,
         'thresholds' => [
             14 => 0,   // < 15 unread -> hide spotlight (avoids Today duplication)
             30 => 2,
