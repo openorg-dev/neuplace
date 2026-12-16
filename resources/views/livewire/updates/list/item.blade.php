@@ -470,12 +470,11 @@
               <div x-show="!actionsOpen && hasActiveIndicator" x-cloak class="flex items-center gap-2">
                 @if (!$hideSavedIndicator)
                   <div x-show="isSaved" x-cloak>
-                    <flux:button size="sm" square variant="filled" class="transition-colors"
+                    <flux:button size="sm" square variant="ghost" class="transition-colors"
                       data-testid="update-row-indicator-saved"
                       x-on:click.stop="toggleSave()"
                       x-bind:title="isSaved ? 'Unsave' : 'Save'"
-                      x-bind:aria-label="isSaved ? 'Unsave' : 'Save'"
-                      x-bind:class="isSaved ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                      x-bind:aria-label="isSaved ? 'Unsave' : 'Save'">
                       <x-phosphor-bookmark-simple-fill class="size-5 text-amber-500" x-show="isSaved" x-cloak />
                       <x-phosphor-bookmark-simple class="size-5 text-zinc-400" x-show="!isSaved" x-cloak />
                     </flux:button>
@@ -484,12 +483,11 @@
 
                 @if (!$hideWatchlistIndicator)
                   <div x-show="isSourceWatched" x-cloak>
-                    <flux:button size="sm" square variant="filled" class="transition-colors"
+                    <flux:button size="sm" square variant="ghost" class="transition-colors"
                       data-testid="update-row-indicator-watchlist"
                       x-on:click.stop="toggleWatchlist()"
                       x-bind:title="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'"
-                      x-bind:aria-label="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'"
-                      x-bind:class="isSourceWatched ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                      x-bind:aria-label="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'">
                       <x-phosphor-eye class="size-5 text-zinc-400" x-show="!isSourceWatched" x-cloak />
                       <x-phosphor-eye-fill class="size-5 text-amber-500" x-show="isSourceWatched" x-cloak />
                     </flux:button>
@@ -498,12 +496,11 @@
 
                 @if (!$hideFavoriteIndicator)
                   <div x-show="isSourceFavorite" x-cloak>
-                    <flux:button size="sm" square variant="filled" class="transition-colors"
+                    <flux:button size="sm" square variant="ghost" class="transition-colors"
                       data-testid="update-row-indicator-favorite"
                       x-on:click.stop="toggleFavorite()"
                       x-bind:title="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
-                      x-bind:aria-label="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
-                      x-bind:class="isSourceFavorite ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                      x-bind:aria-label="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'">
                       <x-phosphor-star-fill class="size-5 text-amber-500" x-show="isSourceFavorite" x-cloak />
                       <x-phosphor-star-bold class="size-5 text-zinc-400" x-show="!isSourceFavorite" x-cloak />
                     </flux:button>
@@ -511,12 +508,11 @@
                 @endif
 
                 <div x-show="isSourceDisabled" x-cloak>
-                  <flux:button size="sm" square variant="filled" class="transition-colors"
+                  <flux:button size="sm" square variant="ghost" class="transition-colors"
                     data-testid="update-row-indicator-disable"
                     x-on:click.stop="toggleDisable()"
                     x-bind:title="isSourceDisabled ? 'Enable Source' : 'Disable Source'"
-                    x-bind:aria-label="isSourceDisabled ? 'Enable Source' : 'Disable Source'"
-                    x-bind:class="isSourceDisabled ? 'text-red-500 bg-red-500/10 hover:bg-red-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                    x-bind:aria-label="isSourceDisabled ? 'Enable Source' : 'Disable Source'">
                     <x-phosphor-prohibit-fill class="size-5 text-red-500" x-show="isSourceDisabled" x-cloak />
                     <x-phosphor-prohibit class="size-5 text-zinc-400" x-show="!isSourceDisabled" x-cloak />
                   </flux:button>
