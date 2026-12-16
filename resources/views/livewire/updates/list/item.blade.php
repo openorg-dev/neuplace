@@ -10,6 +10,9 @@
 
   $itemId = $update['id'];
   $sectionName = $section ?? 'all';
+  $listContext = $collectionItemType ?? 'updates';
+  $hideWatchlistIndicator = $sectionName === 'watchlist' || $listContext === 'watchlist';
+  $hideFavoriteIndicator = $sectionName === 'favorites' || $listContext === 'favorites';
   $isRead = ($update['read_at'] ?? null) !== null ? 'true' : 'false';
   $isEngaged = ($update['engaged_at'] ?? null) !== null ? 'true' : 'false';
   $forceRead = ($forceRead ?? true) ? 'true' : 'false';
@@ -88,6 +91,8 @@
     isVisible: true,
     forceRead: {{ $forceRead }},
     context: '{{ $collectionItemType ?? 'updates' }}',
+    hideWatchlistIndicator: {{ $hideWatchlistIndicator ? 'true' : 'false' }},
+    hideFavoriteIndicator: {{ $hideFavoriteIndicator ? 'true' : 'false' }},
 
     get isSourceFavorite() {
         return this.sourceId ? Alpine.store('sourceState').get(this.sourceId).isSourceFavorited : false;
@@ -97,6 +102,11 @@
     },
     get isSourceDisabled() {
         return this.sourceId ? Alpine.store('sourceState').get(this.sourceId).isSourceDisabled : false;
+    },
+    get hasActiveSourceIndicator() {
+        return (this.isSourceWatched && !this.hideWatchlistIndicator)
+            || (this.isSourceFavorite && !this.hideFavoriteIndicator)
+            || this.isSourceDisabled;
     },
 
     openItem(payload) {
@@ -349,9 +359,9 @@
         </div>
       </div>
 
-      <!-- Desktop Action Menu (Visible on hover or focus-within or if selected/saved/open/penalized) -->
+      <!-- Desktop Action Menu (Visible on hover or focus-within or if selected/saved/open/penalized/active indicator) -->
       <div class="flex items-center justify-end transition-opacity duration-200 cursor-default md:group-hover:not-sr-only md:focus-within:not-sr-only"
-        x-bind:class="(isSelected || isSaved || actionsOpen || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
+        x-bind:class="(isSelected || isSaved || actionsOpen || hasActiveSourceIndicator || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
         <div class="flex items-center gap-2">
 
           @php
@@ -433,6 +443,49 @@
               >
                 <x-phosphor-dots-three-bold class="size-5 text-zinc-300" />
               </flux:button>
+
+              {{-- Active Indicators (mobile & desktop while tray is closed) --}}
+              <div x-show="!actionsOpen && hasActiveSourceIndicator" x-cloak class="flex items-center gap-2">
+                @if (!$hideWatchlistIndicator)
+                  <div x-show="isSourceWatched" x-cloak>
+                    <flux:button size="sm" square variant="filled" class="transition-colors"
+                      data-testid="update-row-indicator-watchlist"
+                      x-on:click.stop="toggleWatchlist()"
+                      x-bind:title="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'"
+                      x-bind:aria-label="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'"
+                      x-bind:class="isSourceWatched ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                      <x-phosphor-eye class="size-5 text-zinc-400" x-show="!isSourceWatched" x-cloak />
+                      <x-phosphor-eye-fill class="size-5 text-amber-500" x-show="isSourceWatched" x-cloak />
+                    </flux:button>
+                  </div>
+                @endif
+
+                @if (!$hideFavoriteIndicator)
+                  <div x-show="isSourceFavorite" x-cloak>
+                    <flux:button size="sm" square variant="filled" class="transition-colors"
+                      data-testid="update-row-indicator-favorite"
+                      x-on:click.stop="toggleFavorite()"
+                      x-bind:title="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
+                      x-bind:aria-label="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
+                      x-bind:class="isSourceFavorite ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                      <x-phosphor-star-fill class="size-5 text-amber-500" x-show="isSourceFavorite" x-cloak />
+                      <x-phosphor-star-bold class="size-5 text-zinc-400" x-show="!isSourceFavorite" x-cloak />
+                    </flux:button>
+                  </div>
+                @endif
+
+                <div x-show="isSourceDisabled" x-cloak>
+                  <flux:button size="sm" square variant="filled" class="transition-colors"
+                    data-testid="update-row-indicator-disable"
+                    x-on:click.stop="toggleDisable()"
+                    x-bind:title="isSourceDisabled ? 'Enable Source' : 'Disable Source'"
+                    x-bind:aria-label="isSourceDisabled ? 'Enable Source' : 'Disable Source'"
+                    x-bind:class="isSourceDisabled ? 'text-red-500 bg-red-500/10 hover:bg-red-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                    <x-phosphor-prohibit-fill class="size-5 text-red-500" x-show="isSourceDisabled" x-cloak />
+                    <x-phosphor-prohibit class="size-5 text-zinc-400" x-show="!isSourceDisabled" x-cloak />
+                  </flux:button>
+                </div>
+              </div>
 
               <div x-show="actionsOpen" x-cloak x-transition.opacity.duration.150ms x-on:click.stop class="flex items-center gap-2">
                 <flux:button size="sm" square variant="filled" class="transition-colors"
