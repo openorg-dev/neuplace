@@ -359,9 +359,8 @@
         </div>
       </div>
 
-      <!-- Desktop Action Menu (Visible on hover or focus-within or if selected/saved/open/penalized/active indicator) -->
-      <div class="flex items-center justify-end transition-opacity duration-200 cursor-default md:group-hover:not-sr-only md:focus-within:not-sr-only"
-        x-bind:class="(isSelected || isSaved || actionsOpen || hasActiveSourceIndicator || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
+      <!-- Desktop Action Menu (Play/Save visible on hover/focus or if selected/saved/open/penalized; source indicators & trigger also visible when an indicator is active) -->
+      <div class="flex items-center justify-end transition-opacity duration-200 cursor-default">
         <div class="flex items-center gap-2">
 
           @php
@@ -369,7 +368,9 @@
             $youtubeVideoId = $update['youtube_video_id'] ?? null;
           @endphp
 
-          <div class="hidden md:flex items-center gap-2" x-show="!actionsOpen">
+          <div class="hidden md:flex items-center gap-2 md:group-hover:not-sr-only md:focus-within:not-sr-only"
+            x-show="!actionsOpen"
+            x-bind:class="(isSelected || isSaved || actionsOpen || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
             <div class="flex items-center gap-2">
               @if ($showPlay && $youtubeVideoId)
                 <flux:button
@@ -415,7 +416,8 @@
           </div>
 
           @if ($sourceId)
-            <div class="flex flex-row-reverse items-center gap-2">
+            <div class="flex flex-row-reverse items-center gap-2 md:group-hover:not-sr-only md:focus-within:not-sr-only"
+              x-bind:class="(isSelected || isSaved || actionsOpen || hasActiveSourceIndicator || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
               <flux:button
                 variant="filled"
                 size="sm"
