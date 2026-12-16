@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.9.1",
+    "date": "2026-12-16",
+    "audience": "all",
+    "features": [
+      "source_matching_fix"
+    ],
+    "highlight": false
+  },
+  {
     "version": "v0.9.0",
     "date": "2026-12-15",
     "audience": "all",
