@@ -344,6 +344,11 @@ class NotificationService
 
         $expiredIds = \App\Models\PulseEvent::where('user_id', $userId)
             ->whereIn('status', ['unread', 'read'])
+            // Only events the active query above could still show; older rows are already out of view.
+            ->where(function ($q) use ($lifetimeHours, $graceHours) {
+                $q->where('shown_at', '>=', now()->subHours($lifetimeHours))
+                    ->orWhere('acted_at', '>=', now()->subHours($graceHours));
+            })
             ->get(['id', 'insight_key', 'source_id'])
             ->reject(function (\App\Models\PulseEvent $event) use ($visibleNoticeIds) {
                 $sourceIdStr = $event->source_id !== null ? (string) $event->source_id : '';
