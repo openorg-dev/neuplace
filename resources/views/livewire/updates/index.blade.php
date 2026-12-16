@@ -37,13 +37,13 @@
               <x-phosphor-eye-fill class="size-5" />
             </flux:button>
             @endif
-            <flux:button variant="ghost" size="sm" square title="History" aria-label="History"
-              @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'recently-read', title: 'Recently Read', icon: 'clock', url: '{{ route('recently-read.viewer') }}' })">
-              <x-phosphor-clock-fill class="size-5" />
-            </flux:button>
             <flux:button variant="ghost" size="sm" square title="Saved" aria-label="Saved"
               @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'saved', title: 'Saved', icon: 'bookmark-simple', url: '{{ route('saved.viewer') }}' })">
               <x-phosphor-bookmark-simple-fill class="size-5" />
+            </flux:button>
+            <flux:button variant="ghost" size="sm" square title="History" aria-label="History"
+              @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'recently-read', title: 'Recently Read', icon: 'clock', url: '{{ route('recently-read.viewer') }}' })">
+              <x-phosphor-clock-fill class="size-5" />
             </flux:button>
           </div>
         </x-slot:actions>
