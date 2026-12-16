@@ -339,8 +339,27 @@ class NotificationService
         }
 
         $maxVisible = config('pulse.limits.max_visible', 4);
+        $visible = array_slice($notices, 0, $maxVisible);
+        $visibleNoticeIds = array_column($visible, 'id');
 
-        return array_slice($notices, 0, $maxVisible);
+        $expiredIds = \App\Models\PulseEvent::where('user_id', $userId)
+            ->whereIn('status', ['unread', 'read'])
+            ->get(['id', 'insight_key', 'source_id'])
+            ->reject(function (\App\Models\PulseEvent $event) use ($visibleNoticeIds) {
+                $sourceIdStr = $event->source_id !== null ? (string) $event->source_id : '';
+                $noticeId = 'p:'.$event->insight_key.($sourceIdStr !== '' ? ':'.$sourceIdStr : '');
+
+                return in_array($noticeId, $visibleNoticeIds, true);
+            })
+            ->pluck('id')
+            ->all();
+
+        if ($expiredIds !== []) {
+            \App\Models\PulseEvent::whereIn('id', $expiredIds)
+                ->update(['status' => 'expired']);
+        }
+
+        return $visible;
     }
 
     /**

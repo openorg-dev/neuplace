@@ -231,6 +231,7 @@ class SpotlightEngine
         // 2. Initial Generation (if no snapshot exists)
         // [v3.8] STATEFUL PERSISTENCE: Get IDs of sources that have active Pulse events
         $pulseSourceIds = \App\Models\PulseEvent::where('user_id', $userId)
+            ->where('status', '!=', 'expired')
             ->whereNull('acted_at')
             ->whereNull('dismissed_at')
             ->whereNotNull('source_id')
