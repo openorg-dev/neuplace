@@ -1,0 +1,113 @@
+{{-- Empty state for a home section (Pulse, Spotlight): a small desert scene in a dotted row. --}}
+@props(['message'])
+
+  @once
+  <style @cspNonce>
+    .pulse-tumbleweed {
+      transform-box: fill-box;
+      transform-origin: 50% 50%;
+      animation: pulse-tumbleweed-move 8s cubic-bezier(.45, .05, .55, .95) infinite;
+    }
+
+    @keyframes pulse-tumbleweed-move {
+      0% {
+        transform: translateX(-24px) rotate(0deg);
+      }
+
+      30% {
+        transform: translateX(32px) translateY(-2px) rotate(180deg);
+      }
+
+      60% {
+        transform: translateX(88px) translateY(0) rotate(360deg);
+      }
+
+      100% {
+        transform: translateX(176px) rotate(540deg);
+      }
+    }
+
+    .pulse-cactus {
+      transform-box: fill-box;
+      transform-origin: bottom center;
+      animation: pulse-cactus-breathe 4s ease-in-out infinite;
+    }
+
+    @keyframes pulse-cactus-breathe {
+      0%,
+      100% {
+        transform: scaleY(1);
+      }
+
+      50% {
+        transform: scaleY(1.02);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pulse-tumbleweed,
+      .pulse-cactus {
+        animation: none;
+      }
+    }
+  </style>
+  @endonce
+
+  <x-ui.list-card variant="outline" :hoverable="false" density="spacious" class="w-full">
+    <div class="flex flex-col items-center justify-center gap-2 w-full text-center">
+      <svg viewBox="0 0 160 48" class="w-36 md:w-44 h-12 shrink-0 text-zinc-400 dark:text-zinc-500 fill-current overflow-hidden" aria-hidden="true">
+        <defs>
+          <linearGradient id="pulseCactusGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#0d9488" />
+            <stop offset="100%" style="stop-color:#0f766e" />
+          </linearGradient>
+        </defs>
+
+        {{-- ground line --}}
+        <path d="M0 41 L24 41 L30 40 L52 41 L92 41 L104 40 L124 41 L160 41" fill="none"
+          stroke="currentColor" stroke-width="1" stroke-opacity="0.3" stroke-linecap="round" />
+
+        {{-- ground noise --}}
+        <rect x="18" y="44" width="5" height="1.5" rx="0.5" class="opacity-20" />
+        <rect x="58" y="45" width="3" height="1.5" rx="0.5" class="opacity-20" />
+        <rect x="112" y="44" width="4" height="1.5" rx="0.5" class="opacity-20" />
+
+        {{-- small cactus --}}
+        <g class="pulse-cactus">
+          <ellipse cx="128" cy="41.5" rx="8" ry="1.5" class="text-zinc-900/10 dark:text-black/20" />
+          <g transform="translate(124, 14)">
+            <rect x="1" y="0" width="4" height="4" rx="1" style="fill: url(#pulseCactusGrad)" />
+            <rect x="0" y="4" width="6" height="23" rx="1.5" style="fill: url(#pulseCactusGrad)" />
+            <rect x="-6" y="16" width="5" height="4" rx="1" style="fill: url(#pulseCactusGrad)" />
+            <rect x="-6" y="10" width="3" height="6" rx="1" style="fill: url(#pulseCactusGrad)" />
+            <rect x="6" y="12" width="5" height="5" rx="1" style="fill: url(#pulseCactusGrad)" />
+            <rect x="8" y="4" width="3" height="8" rx="1" style="fill: url(#pulseCactusGrad)" />
+          </g>
+        </g>
+
+        {{-- rolling tumbleweed --}}
+        <g class="pulse-tumbleweed text-teal-600/35 dark:text-teal-500/30">
+          <rect x="8.5" y="31.5" width="3" height="3" rx="0.75" />
+          <rect x="5.5" y="31.5" width="3" height="3" rx="0.75" />
+          <rect x="11.5" y="31.5" width="3" height="3" rx="0.75" />
+          <rect x="8.5" y="28.5" width="3" height="3" rx="0.75" />
+          <rect x="8.5" y="34.5" width="3" height="3" rx="0.75" />
+
+          <rect x="3" y="31.5" width="3" height="3" rx="0.75" />
+          <rect x="14" y="31.5" width="3" height="3" rx="0.75" />
+          <rect x="8.5" y="26" width="3" height="3" rx="0.75" />
+          <rect x="8.5" y="37" width="3" height="3" rx="0.75" />
+
+          <rect x="5" y="28" width="3" height="3" rx="0.75" />
+          <rect x="12" y="28" width="3" height="3" rx="0.75" />
+          <rect x="5" y="35" width="3" height="3" rx="0.75" />
+          <rect x="12" y="35" width="3" height="3" rx="0.75" />
+        </g>
+      </svg>
+
+      <flux:text variant="subtle">
+        {{ $message }}
+      </flux:text>
+      {{ $slot }}
+    </div>
+  </x-ui.list-card>

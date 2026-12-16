@@ -117,18 +117,11 @@
 
           {{-- Empty State (Caught Up) --}}
           @if (!$hideEmptySpotlight && $spotlightCount === 0)
-          <div class="w-full flex flex-col opacity-60">
-            <x-ui.skeleton.list count="2" />
-
-            <div class="flex flex-col items-center justify-center mt-6 gap-2">
-              <flux:text variant="subtle" class="font-mono text-center">
-                {{ __('No personalized recommendations right now.') }}
-              </flux:text>
-              <button wire:click="hideEmptySpotlight" class="text-xs text-amber-500/80 hover:text-amber-500 underline decoration-amber-500/30 transition-colors cursor-pointer">
-                {{ __('hide for now') }}
-              </button>
-            </div>
-          </div>
+          <x-ui.section-empty :message="__('No personalized recommendations right now.')">
+            <button wire:click="hideEmptySpotlight" class="text-xs text-amber-500/80 hover:text-amber-500 underline decoration-amber-500/30 transition-colors cursor-pointer">
+              {{ __('hide for now') }}
+            </button>
+          </x-ui.section-empty>
           @endif
 
           @if ($spotlightCount > 0)
