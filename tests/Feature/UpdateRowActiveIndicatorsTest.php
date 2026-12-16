@@ -695,7 +695,8 @@ it('shows the Watchlist indicator outside the tray in normal lists but omits it 
         ->and(rowShowsActiveIndicator($todayRow, 'disable'))->toBeFalse();
 
     $homeWatchlistRow = findUpdateRow($homeHtml, 'Beta Watched Update', section: 'watchlist');
-    expect(rowShowsActiveIndicator($homeWatchlistRow, 'watchlist'))->toBeFalse();
+    // Shown in the Watchlist too (decision 2026-12-16)
+    expect(rowShowsActiveIndicator($homeWatchlistRow, 'watchlist'))->toBeTrue();
 
     // 2. Normal list (Saved): shows Watchlist indicator
     $savedHtml = Livewire::test(UserUpdates::class, ['mode' => 'saved'])
@@ -704,13 +705,13 @@ it('shows the Watchlist indicator outside the tray in normal lists but omits it 
     $savedRow = findUpdateRow($savedHtml, 'Beta Watched Saved Update');
     assertIndicatorVisibleOnMobileAndDesktop($savedRow, 'watchlist');
 
-    // 3. Dedicated Watchlist list: Watchlist indicator must NOT be shown outside the tray
+    // 3. Dedicated Watchlist list: Watchlist indicator is shown too (decision 2026-12-16)
     $watchlistHtml = Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])
         ->call('loadFeeds')
         ->html();
     $watchlistRow = findUpdateRow($watchlistHtml, 'Beta Watched Update');
 
-    expect(rowShowsActiveIndicator($watchlistRow, 'watchlist'))->toBeFalse()
+    expect(rowShowsActiveIndicator($watchlistRow, 'watchlist'))->toBeTrue()
         ->and($watchlistHtml)->toContain('x-show="actionsOpen"')
         ->and($watchlistHtml)->toContain('toggleWatchlist()');
 });
@@ -748,13 +749,13 @@ it('keeps non-redundant indicators visible in Favorites and Watchlist lists when
     expect(rowShowsActiveIndicator($favoritesRow, 'favorite'))->toBeFalse();
     assertIndicatorVisibleOnMobileAndDesktop($favoritesRow, 'watchlist');
 
-    // In Watchlist list: Watchlist is suppressed, Favorite still shows
+    // In Watchlist list: Watchlist and Favorite both show
     $watchlistHtml = Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])
         ->call('loadFeeds')
         ->html();
     $watchlistRow = findUpdateRow($watchlistHtml, 'Gamma Dual Update');
 
-    expect(rowShowsActiveIndicator($watchlistRow, 'watchlist'))->toBeFalse();
+    expect(rowShowsActiveIndicator($watchlistRow, 'watchlist'))->toBeTrue();
     assertIndicatorVisibleOnMobileAndDesktop($watchlistRow, 'favorite');
 });
 

@@ -11,7 +11,7 @@
   $itemId = $update['id'];
   $sectionName = $section ?? 'all';
   $listContext = $collectionItemType ?? 'updates';
-  $hideWatchlistIndicator = $sectionName === 'watchlist' || $listContext === 'watchlist';
+  $hideWatchlistIndicator = false; // shown in the Watchlist too (Kaan, 2026-12-16)
   $hideFavoriteIndicator = $sectionName === 'favorites' || $listContext === 'favorites';
   $hideSavedIndicator = $sectionName === 'saved' || $listContext === 'saved';
   $isRead = ($update['read_at'] ?? null) !== null ? 'true' : 'false';
@@ -110,7 +110,14 @@
         return (this.isSaved && !this.hideSavedIndicator)
             || (this.isSourceWatched && !this.hideWatchlistIndicator)
             || (this.isSourceFavorite && !this.hideFavoriteIndicator)
-            || this.isSourceDisabled;
+            || this.isSourceDisabled
+            || (this.section === 'spotlight' && this.isPenalized);
+    },
+
+    toggleLess() {
+        if (!this.sourceId) return;
+        this.isPenalized = !this.isPenalized;
+        this.$wire.lessFromSource(this.sourceId);
     },
 
     openItem(payload) {
@@ -337,23 +344,33 @@
               <x-sources.meta :source="$update['source'] ?? []" size="sm" avatarSize="md" toggleViewer="true"
                 :showAvatar="$showAvatar" :showName="false" />
             </div>
-            <div class="hidden md:block">
-              <x-sources.meta :source="$update['source'] ?? []" size="sm" avatarSize="md" toggleViewer="true"
-                :showAvatar="$showAvatar" :showName="$showSenderName" :disableCut="true" />
+            <div class="hidden md:flex items-center gap-3 min-w-0">
+              <div class="min-w-0">
+                <x-sources.meta :source="$update['source'] ?? []" size="sm" avatarSize="md" toggleViewer="true"
+                  :showAvatar="$showAvatar" :showName="$showSenderName" :disableCut="true" />
+              </div>
             </div>
           </div>
         @endif
 
         {{-- Mobile: subject on top as the title, source · time underneath. Desktop: subject only (source and time have their own columns). --}}
         <div class="flex flex-col gap-1.5 md:gap-2 relative group/subject flex-1 min-w-0">
-          <div class="flex items-center gap-2 min-w-0">
+          <div class="flex items-center gap-2 min-w-0 md:pr-[8ch]">
             @if (in_array(($update['label'] ?? null), ['important', 'spiking', 'worth_reading']))
             @endif
+
+            @php
+              $showPlay = $showPlay ?? true;
+              $youtubeVideoId = $update['youtube_video_id'] ?? null;
+            @endphp
 
             <flux:text class="truncate {{ $maxSubjectLength ? '' : (($isRead === 'true') ? 'text-zinc-400' : 'text-zinc-200') }} max-md:text-base max-md:font-medium max-md:text-white"
               x-bind:class="isRead ? 'md:text-zinc-400' : 'md:text-zinc-200'">
               {{ $maxSubjectLength ? Str::limit($update['subject'] ?? '—', $maxSubjectLength) : ($update['subject'] ?? '—') }}
             </flux:text>
+            @if ($showAvatar && $showSenderName)
+              <flux:text variant="subtle" class="hidden md:block shrink-0 whitespace-nowrap" title="{{ $humanDate }}">{{ $compactDate }}</flux:text>
+            @endif
           </div>
 
           <div class="flex md:hidden items-baseline gap-1.5 min-w-0">
@@ -366,8 +383,9 @@
     </div>
 
     <!-- Right side (Actions & Time) -->
-    <div class="{{ $sourceId ? 'flex' : 'hidden md:flex' }} md:static items-center justify-end md:min-w-56 md:self-stretch shrink-0 md:min-h-[2rem] gap-4">
+    <div class="{{ $sourceId ? 'flex' : 'hidden md:flex' }} md:static items-center justify-end md:self-stretch shrink-0 md:min-h-[2rem] gap-4">
 
+      @if (!($showAvatar && $showSenderName))
       <div class="hidden md:flex items-center justify-end w-full transition-opacity duration-200"
         x-show="!actionsOpen">
         <div>
@@ -377,6 +395,7 @@
           </flux:text>
         </div>
       </div>
+      @endif
 
       <!-- Desktop Action Menu (Play/Spotlight thumbs-down visible on hover/focus or if selected/open/penalized; active indicators & trigger also visible when an indicator is active) -->
       <div class="flex items-center justify-end transition-opacity duration-200 cursor-default">
@@ -387,13 +406,12 @@
             $youtubeVideoId = $update['youtube_video_id'] ?? null;
           @endphp
 
-          @if (($showPlay && $youtubeVideoId) || ($section ?? '') === 'spotlight')
-            <div class="hidden md:flex items-center gap-2"
-              x-show="!actionsOpen">
-              @if ($showPlay && $youtubeVideoId)
-                <div class="flex items-center gap-2">
-                  <flux:button
-                    variant="ghost"
+
+          @if ($showPlay && $youtubeVideoId)
+            <div class="hidden md:flex md:invisible md:group-hover:visible md:focus-within:visible" x-show="!actionsOpen"
+              x-bind:class="isSelected ? '!visible' : ''">
+              <flux:button
+                    variant="filled" class="shrink-0" data-testid="update-row-play"
                     size="sm"
                     square
                     tooltip="Play"
@@ -408,36 +426,13 @@
                       $wire.markPlayed({{ Js::from($itemId) }});
                     "
                   >
-                    <x-phosphor-play-fill class="size-5 text-zinc-200" />
+                    <x-phosphor-play-fill class="size-4 text-zinc-200" />
                   </flux:button>
-                </div>
-              @endif
-
-              @if(($section ?? '') === 'spotlight')
-                <div class="flex items-center gap-2 md:group-hover:not-sr-only md:focus-within:not-sr-only"
-                  x-bind:class="(isSelected || isPenalized) ? '' : 'md:sr-only'">
-                  <flux:button variant="filled" size="sm" square
-                    tooltip="Less from this source" aria-label="Less from this source"
-                    wire:click.stop="lessFromSource({{ $update['source']['id'] ?? 0 }})"
-                    x-on:click="isPenalized = !isPenalized" class="transition-colors"
-                    x-bind:class="isPenalized ? 'text-orange-500 bg-orange-500/10 hover:bg-orange-500/20' : ''">
-
-                    <template x-if="!isPenalized">
-                      <x-phosphor-thumbs-down-bold class="size-5 text-zinc-400" />
-                    </template>
-                    <template x-if="isPenalized">
-                      <x-phosphor-thumbs-down-fill class="size-5 text-red-400" />
-                    </template>
-
-                  </flux:button>
-                </div>
-              @endif
             </div>
           @endif
-
           @if ($sourceId)
-            <div class="flex flex-row-reverse items-center gap-2 md:group-hover:not-sr-only md:focus-within:not-sr-only"
-              x-bind:class="(isSelected || actionsOpen || hasActiveIndicator || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
+            <div class="flex flex-row-reverse items-center gap-2 md:group-hover:visible md:focus-within:visible"
+              x-bind:class="(isSelected || actionsOpen || hasActiveIndicator || (section === 'spotlight' && isPenalized)) ? '' : 'md:invisible'">
               <flux:button
                 variant="filled"
                 size="sm"
@@ -517,6 +512,17 @@
                     <x-phosphor-prohibit class="size-5 text-zinc-400" x-show="!isSourceDisabled" x-cloak />
                   </flux:button>
                 </div>
+
+                @if (($section ?? '') === 'spotlight')
+                  <div x-show="isPenalized" x-cloak>
+                    <flux:button size="sm" square variant="ghost" class="transition-colors"
+                      data-testid="update-row-indicator-less"
+                      x-on:click.stop="toggleLess()"
+                      title="Less from this source" aria-label="Less from this source">
+                      <x-phosphor-thumbs-down-fill class="size-5 text-red-400" />
+                    </flux:button>
+                  </div>
+                @endif
               </div>
 
               <div x-show="actionsOpen" x-cloak x-transition.opacity.duration.150ms x-on:click.stop class="flex items-center gap-2">
@@ -556,6 +562,17 @@
                   <x-phosphor-prohibit-fill class="size-5 text-red-500" x-show="isSourceDisabled" x-cloak />
                   <x-phosphor-prohibit class="size-5 text-zinc-400" x-show="!isSourceDisabled" x-cloak />
                 </flux:button>
+
+                @if (($section ?? '') === 'spotlight')
+                  <flux:button size="sm" square variant="filled" class="transition-colors"
+                    data-testid="update-row-less"
+                    x-on:click.stop="toggleLess(); actionsOpen = false"
+                    title="Less from this source" aria-label="Less from this source"
+                    x-bind:class="isPenalized ? 'text-red-400 bg-red-500/10 hover:bg-red-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
+                    <x-phosphor-thumbs-down-fill class="size-5 text-red-400" x-show="isPenalized" x-cloak />
+                    <x-phosphor-thumbs-down-bold class="size-5 text-zinc-400" x-show="!isPenalized" x-cloak />
+                  </flux:button>
+                @endif
               </div>
             </div>
           @endif

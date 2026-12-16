@@ -65,9 +65,11 @@
               <x-sources.meta :source="$burst['source']" size="sm" avatarSize="md" showDomain="false" toggleViewer="true"
                 :showAvatar="$showAvatar" :showName="false" />
             </div>
-            <div class="hidden md:block">
-              <x-sources.meta :source="$burst['source']" size="sm" avatarSize="md" showDomain="false" toggleViewer="true"
-                :showAvatar="$showAvatar" :showName="$showSenderName" :disableCut="true" />
+            <div class="hidden md:flex items-center gap-3 min-w-0">
+              <div class="min-w-0">
+                <x-sources.meta :source="$burst['source']" size="sm" avatarSize="md" showDomain="false" toggleViewer="true"
+                  :showAvatar="$showAvatar" :showName="$showSenderName" :disableCut="true" />
+              </div>
             </div>
           </div>
         @endif
@@ -88,10 +90,15 @@
         <div class="flex items-center gap-3 min-w-0 flex-1">
           <div class="flex flex-col gap-1.5 md:gap-2 min-w-0 flex-1">
             @if($hasPreview)
-              <div class="truncate text-sm {{ $isBurstItemUnread ? 'text-zinc-200' : 'text-zinc-400/80' }} md:group-hover:text-zinc-300 transition-colors max-md:text-base max-md:font-medium max-md:text-white"
-                :class="localUnreadCount > 0 ? 'md:text-zinc-200' : 'md:text-zinc-400/80'">
-                <span class="opacity-50 mr-2 hidden">&mdash;</span>
-                {{ $previewItem['subject'] ?? '' }}
+              <div class="flex items-center gap-2 min-w-0 md:pr-[8ch]">
+                <div class="truncate min-w-0 text-sm {{ $isBurstItemUnread ? 'text-zinc-200' : 'text-zinc-400/80' }} md:group-hover:text-zinc-300 transition-colors max-md:text-base max-md:font-medium max-md:text-white"
+                  :class="localUnreadCount > 0 ? 'md:text-zinc-200' : 'md:text-zinc-400/80'">
+                    <span class="opacity-50 mr-2 hidden">&mdash;</span>
+                  {{ $previewItem['subject'] ?? '' }}
+                </div>
+                @if ($showAvatar && $showSenderName)
+                  <flux:badge size="sm" class="hidden md:inline-flex shrink-0" x-show="localUnreadCount > 0" x-text="localUnreadCount" x-cloak></flux:badge>
+                @endif
               </div>
             @else
               <flux:heading size="lg" class="truncate md:hidden">{{ $burstSourceName }}</flux:heading>
@@ -122,7 +129,9 @@
       <div class="">
          <flux:text class="flex items-center gap-1">
             {{-- <x-phosphor-lightning-fill class="size-4 text-blue-400" x-show="localUnreadCount > 0" x-cloak /> --}}
+            @if (!($showAvatar && $showSenderName))
             <flux:badge variant="solid" color="blue" size="sm" x-show="localUnreadCount > 0" class="" x-text="localUnreadCount" x-cloak></flux:badge>
+            @endif
             <span class="opacity-75 text-sm" x-show="localUnreadCount === 0" x-cloak>No new updates</span>
         </flux:text>
 
