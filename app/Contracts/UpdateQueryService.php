@@ -56,4 +56,9 @@ interface UpdateQueryService
      * Total unread count for a user (excluding muted/disabled sources).
      */
     public function getUnreadCount(int $userId): int;
+
+    /**
+     * Weekly unread count delta (now minus 7 days ago), or null if no data older than 7 days.
+     */
+    public function getUnreadWeeklyDelta(int $userId): ?int;
 }

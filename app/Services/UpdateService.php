@@ -46,6 +46,32 @@ class UpdateService implements UpdateQueryService
         return self::memoizedUnreadCount($userId);
     }
 
+    public function getUnreadWeeklyDelta(int $userId): ?int
+    {
+        $cutoff = now()->subDays(7);
+
+        $query = $this->queryForUpdates($userId)
+            ->reorder()
+            ->where('sent_at', '<=', $cutoff)
+            ->toBase();
+
+        $query->columns = [];
+
+        $stats = $query
+            ->selectRaw('COUNT(*) as total_then')
+            ->selectRaw('SUM(CASE WHEN read_at IS NULL OR read_at > ? THEN 1 ELSE 0 END) as unread_then', [$cutoff])
+            ->first();
+
+        $totalThen = (int) ($stats->total_then ?? 0);
+        if ($totalThen === 0) {
+            return null;
+        }
+
+        $unreadThen = (int) ($stats->unread_then ?? 0);
+
+        return $this->getUnreadCount($userId) - $unreadThen;
+    }
+
     private static function memoizedUnreadCount(int $userId): int
     {
         return once(fn () => app(self::class)->queryForUpdates($userId)

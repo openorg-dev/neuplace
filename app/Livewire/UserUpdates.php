@@ -28,6 +28,10 @@ class UserUpdates extends BaseUpdates
 
     public bool $watchlistLoaded = false;
 
+    public bool $weeklyDeltaLoaded = false;
+
+    public ?int $unreadWeeklyDelta = null;
+
     public int $spotlightPendingCount = 0;
 
     public function getListeners()
@@ -332,6 +336,11 @@ class UserUpdates extends BaseUpdates
         $queryService = app(\App\Contracts\UpdateQueryService::class);
         $unreadCount = $queryService->getUnreadCount($userId);
         $this->unreadCount = $unreadCount;
+
+        if (! $this->weeklyDeltaLoaded && $this->mode === 'updates') {
+            $this->unreadWeeklyDelta = $queryService->getUnreadWeeklyDelta($userId);
+            $this->weeklyDeltaLoaded = true;
+        }
 
         if (! $this->watchlistLoaded) {
             $this->watchlist = app(\App\Domain\Updates\WatchlistService::class)->getItems($userId);
@@ -695,6 +704,11 @@ class UserUpdates extends BaseUpdates
         $unreadCount = $queryService->getUnreadCount($userId);
         $this->unreadCount = $unreadCount;
 
+        if (! $this->weeklyDeltaLoaded && $this->mode === 'updates') {
+            $this->unreadWeeklyDelta = $queryService->getUnreadWeeklyDelta($userId);
+            $this->weeklyDeltaLoaded = true;
+        }
+
         $context = new \App\Recon\DTO\ReconContext(user: $user, unreadCount: $unreadCount);
         $result = app(\App\Recon\ReconEngine::class)->runModule('spotlight', $user, $context);
 
@@ -830,6 +844,7 @@ class UserUpdates extends BaseUpdates
             'collectionItemType' => $config['collectionItemType'],
             'infiniteScrollEnabled' => $infiniteScrollEnabled,
             'unreadCount' => $this->unreadCount,
+            'unreadWeeklyDelta' => $this->unreadWeeklyDelta,
         ];
 
         if ($this->mode === 'updates') {
