@@ -315,3 +315,25 @@ it('persists empty snapshot, keeps worth_reading pending items across two polls 
     expect($afterRead['pending_count'] ?? 0)->toBe(0)
         ->and($afterRead['pending_items'] ?? [])->toBe([]);
 });
+
+it('keeps only the visible Spotlight cards in the snapshot so held-back cards never surface later', function () {
+    $userId = \App\Models\User::factory()->create()->id;
+    $items = collect(range(1, 4))->map(fn ($i) => ['id' => (string) $i, 'type' => 'single', 'source_id' => $i])->all();
+    \App\Cache\SpotlightSnapshotCache::put($userId, [
+        'items' => $items,
+        'ids' => ['1', '2', '3', '4'],
+        'initial_count' => 4,
+        'generated_at' => now()->toIso8601String(),
+    ]);
+
+    app(\App\Domain\Updates\SpotlightEngine::class)->trimSnapshot($userId, 2);
+
+    $snap = \App\Cache\SpotlightSnapshotCache::get($userId);
+    expect(collect($snap['items'])->pluck('id')->all())->toBe(['1', '2'])
+        ->and($snap['ids'])->toBe(['1', '2'])
+        ->and($snap['initial_count'])->toBe(2);
+
+    // A limit at or above the stored count changes nothing.
+    app(\App\Domain\Updates\SpotlightEngine::class)->trimSnapshot($userId, 4);
+    expect(\App\Cache\SpotlightSnapshotCache::get($userId)['ids'])->toBe(['1', '2']);
+});

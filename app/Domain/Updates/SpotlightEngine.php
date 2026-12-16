@@ -95,6 +95,29 @@ class SpotlightEngine
             ->toArray();
     }
 
+    /**
+     * Keep only the cards that are on screen, so cards held back by the dynamic
+     * limit do not surface later once the visible ones are cleared.
+     */
+    public function trimSnapshot(int $userId, int $limit): void
+    {
+        $snap = SpotlightSnapshotCache::get($userId);
+        if (! $snap || $limit < 1 || count($snap['items'] ?? []) <= $limit) {
+            return;
+        }
+
+        $snap['items'] = array_values(array_slice($snap['items'], 0, $limit));
+        $snap['ids'] = collect($snap['items'])
+            ->flatMap(fn ($i) => ($i['type'] ?? 'single') === 'burst' ? collect($i['items'] ?? [])->pluck('id') : [$i['id']])
+            ->values()
+            ->toArray();
+        if (isset($snap['initial_count'])) {
+            $snap['initial_count'] = min((int) $snap['initial_count'], $limit);
+        }
+
+        SpotlightSnapshotCache::put($userId, $snap);
+    }
+
     public static function clearCache(int $userId): void
     {
         SpotlightSnapshotCache::invalidate($userId);

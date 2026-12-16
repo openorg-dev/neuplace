@@ -392,6 +392,10 @@ class UserUpdates extends BaseUpdates
                     ->map(fn ($item) => (array) $item)
                     ->take($spotlightLimit);
 
+                if ($this->type === 'all') {
+                    $engine->trimSnapshot($user->id, $spotlightLimit);
+                }
+
                 if ($this->type !== 'all') {
                     $this->spotlight = $allSpotlight->filter(fn ($item) => ($item['source_type'] ?? 'email') === $this->type)->toArray();
                 } else {
