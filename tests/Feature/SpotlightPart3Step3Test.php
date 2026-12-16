@@ -50,28 +50,28 @@ it('stays empty without 30-day refill after emptying Spotlight via disable, less
         'user_id' => $user->id,
         'source_id' => $sourceA->id,
         'subject' => 'Spotlight A',
-        'sent_at' => now()->subMinutes(5),
+        'sent_at' => now()->subHours(25),
         'read_at' => null,
     ]);
     $emailB = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $sourceB->id,
         'subject' => 'Spotlight B',
-        'sent_at' => now()->subMinutes(10),
+        'sent_at' => now()->subHours(26),
         'read_at' => null,
     ]);
     $emailC = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $sourceC->id,
         'subject' => 'Spotlight C',
-        'sent_at' => now()->subMinutes(15),
+        'sent_at' => now()->subHours(27),
         'read_at' => null,
     ]);
     $emailD = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $sourceD->id,
         'subject' => 'Spotlight D',
-        'sent_at' => now()->subMinutes(20),
+        'sent_at' => now()->subHours(28),
         'read_at' => null,
     ]);
 
@@ -89,8 +89,11 @@ it('stays empty without 30-day refill after emptying Spotlight via disable, less
 
     $scorerMock = Mockery::mock(UpdateScorer::class);
     $scorerMock->shouldReceive('score')->andReturnUsing(function ($item) use ($backfillSource) {
+        $score = $item->source_id === $backfillSource->id ? 70 : 95;
+
         return [
-            'ranking' => $item->source_id === $backfillSource->id ? 70 : 95,
+            'ranking' => $score,
+            'label' => $score,
             'has_spike' => false,
             'source_age_hours' => 240,
         ];
@@ -243,14 +246,15 @@ it('persists empty snapshot, keeps worth_reading pending items across two polls 
     expect($initial['items'])->toBe([])
         ->and(SpotlightSnapshotCache::get($user->id))->not->toBeNull();
 
-    // New worth_reading item arrives (score 66)
+    // New worth_reading item arrives by crossing the 24h boundary (score 66)
     $newEmail = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
         'subject' => 'Worth Reading Pending Item',
-        'sent_at' => now()->addMinute(),
+        'sent_at' => now()->subHours(24)->addSeconds(30),
         'read_at' => null,
     ]);
+    $this->travel(1)->minutes();
 
     // Ensure unread > 14 if dynamic limit is checked on refresh
     for ($i = 0; $i < 15; $i++) {
@@ -266,6 +270,7 @@ it('persists empty snapshot, keeps worth_reading pending items across two polls 
     $scorerMock = Mockery::mock(UpdateScorer::class);
     $scorerMock->shouldReceive('score')->andReturn([
         'ranking' => 66,
+        'label' => 66,
         'has_spike' => false,
         'source_age_hours' => 240,
     ]);
@@ -297,9 +302,11 @@ it('persists empty snapshot, keeps worth_reading pending items across two polls 
         'user_id' => $user->id,
         'source_id' => $source->id,
         'subject' => 'Will Be Read Before Poll',
-        'sent_at' => now()->addMinutes(2),
+        'sent_at' => now()->subHours(24)->addSeconds(30),
         'read_at' => null,
     ]);
+    $this->travel(1)->minutes();
+    $engine = app(SpotlightEngine::class);
     $engine->spotlight($user->id);
     expect(SpotlightSnapshotCache::get($user->id)['pending_count'] ?? 0)->toBe(1);
 

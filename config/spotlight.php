@@ -85,12 +85,10 @@ return [
         ],
         'bonuses' => [
             'discovery' => 15, // Bonus for sources < 7 days old
-            'spike' => 10,     // Bonus for qualified spikes
         ],
         'decay' => [
-            'cutoff_hours' => 168,      // Items older than this get 0 freshness score
-            'half_life_hours' => 48,    // Exponential decay half-life
-            'spike_validity_hours' => 12, // How long a spike bonus remains valid
+            'cutoff_hours' => 336,      // Items older than this (14 days) get 0 freshness score
+            'half_life_hours' => 96,    // Exponential decay half-life (from 24h entry point)
         ],
         'thresholds' => [
             // Normal user (≥ early_user_days)

@@ -803,40 +803,6 @@ class UpdateService implements UpdateQueryService
         return $count;
     }
 
-    public function spotlightCandidates(int $userId): Builder
-    {
-        return ExtractedEmail::query()
-            ->select([
-                'id',
-                'public_id',
-                'user_id',
-                'source_id',
-                'sender_name',
-                'sender_email',
-                'subject',
-                'sent_at',
-                'read_at',
-                'engaged_at',
-                'saved_at',
-                'deleted_at',
-                'original_url',
-            ])
-            ->with([
-                'source' => fn ($q) => $q->withEngagementCounts($userId)->with([
-                    'userSettings' => fn ($q2) => $q2->where('user_id', $userId)->whereNull('deleted_at'),
-                ]),
-            ])
-            ->where('user_id', $userId)
-            ->whereNull('read_at')
-            ->whereNull('deleted_at')
-            ->whereDate('sent_at', '>=', now()->subDays(3))
-            ->whereDoesntHave('source.userSettings', function ($query) use ($userId) {
-                $query->where('user_id', $userId)
-                    ->where('status', 'disabled')
-                    ->whereNull('deleted_at');
-            });
-    }
-
     public function today(int $userId, string $mode = 'updates', string $timestampField = 'sent_at', ?string $sourceType = null): Builder
     {
         $query = ExtractedEmail::query()

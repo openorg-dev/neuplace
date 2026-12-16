@@ -56,7 +56,7 @@ it('excludes penalized favorite sources from initial Spotlight generation', func
         'user_id' => $user->id,
         'source_id' => $penalizedFavorite->id,
         'subject' => 'Penalized Favorite Update',
-        'sent_at' => now()->subMinutes(10),
+        'sent_at' => now()->subHours(25),
         'read_at' => null,
     ]);
 
@@ -64,7 +64,7 @@ it('excludes penalized favorite sources from initial Spotlight generation', func
         'user_id' => $user->id,
         'source_id' => $normalSource->id,
         'subject' => 'Normal Update',
-        'sent_at' => now()->subMinutes(15),
+        'sent_at' => now()->subHours(26),
         'read_at' => null,
     ]);
 
@@ -72,6 +72,7 @@ it('excludes penalized favorite sources from initial Spotlight generation', func
     $scorerMock->shouldReceive('score')
         ->andReturn([
             'ranking' => 95,
+            'label' => 95,
             'has_spike' => false,
             'source_age_hours' => 240,
         ]);
@@ -120,7 +121,7 @@ it('removes newly penalized sources from cached snapshot and pending query on ne
         'user_id' => $user->id,
         'source_id' => $sourceA->id,
         'subject' => 'Source A Initial',
-        'sent_at' => now()->subMinutes(20),
+        'sent_at' => now()->subHours(25),
         'read_at' => null,
     ]);
 
@@ -128,7 +129,7 @@ it('removes newly penalized sources from cached snapshot and pending query on ne
         'user_id' => $user->id,
         'source_id' => $sourceB->id,
         'subject' => 'Source B Initial',
-        'sent_at' => now()->subMinutes(25),
+        'sent_at' => now()->subHours(26),
         'read_at' => null,
     ]);
 
@@ -136,6 +137,7 @@ it('removes newly penalized sources from cached snapshot and pending query on ne
     $scorerMock->shouldReceive('score')
         ->andReturn([
             'ranking' => 92,
+            'label' => 92,
             'has_spike' => false,
             'source_age_hours' => 240,
         ]);
@@ -155,9 +157,10 @@ it('removes newly penalized sources from cached snapshot and pending query on ne
         'user_id' => $user->id,
         'source_id' => $sourceA->id,
         'subject' => 'Source A New After Penalty',
-        'sent_at' => now()->addMinute(),
+        'sent_at' => now()->subHours(24)->addSeconds(30),
         'read_at' => null,
     ]);
+    $this->travel(1)->minutes();
 
     // Next spotlight() call re-filters cached snapshot and excludes Source A from pending items.
     $afterPenalty = $engine->spotlight($user->id);
@@ -200,7 +203,7 @@ it('allows a penalized source back into Spotlight generation when intelligence_w
         'user_id' => $user->id,
         'source_id' => $source->id,
         'subject' => 'Restorable Spotlight Email',
-        'sent_at' => now()->subMinutes(10),
+        'sent_at' => now()->subHours(25),
         'read_at' => null,
     ]);
 
@@ -208,6 +211,7 @@ it('allows a penalized source back into Spotlight generation when intelligence_w
     $scorerMock->shouldReceive('score')
         ->andReturn([
             'ranking' => 95,
+            'label' => 95,
             'has_spike' => false,
             'source_age_hours' => 240,
         ]);

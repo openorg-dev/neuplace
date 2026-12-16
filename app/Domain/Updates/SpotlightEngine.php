@@ -194,7 +194,7 @@ class SpotlightEngine
                 }
             }
 
-            // Check for "Super Fresh" candidates
+            // Check for candidates that crossed the 24h threshold since last generation
             $newCandidates = ExtractedEmail::query()
                 ->with([
                     'source.userSettings' => fn ($q) => $q->where('user_id', $userId)
@@ -203,7 +203,8 @@ class SpotlightEngine
                 ->where('user_id', $userId)
                 ->whereNull('read_at')
                 ->whereNull('deleted_at')
-                ->where('sent_at', '>', $lastGenerated)
+                ->where('sent_at', '<=', now()->subHours(24))
+                ->where('sent_at', '>', $lastGenerated->copy()->subHours(24))
                 ->where('sent_at', '>=', now()->subDays(30))
                 ->when(! empty($excludedIds), fn ($q) => $q->whereNotIn('source_id', $excludedIds))
                 ->limit(10)
@@ -218,7 +219,6 @@ class SpotlightEngine
             $injected = [];
 
             $sfSourceIds = $newCandidates->pluck('source_id')->unique()->filter()->toArray();
-            $sfSpikingIds = app(\App\Services\SpikeDetectionService::class)->getSpikingSourceIds($sfSourceIds);
             $user = (auth()->id() === $userId ? auth()->user() : null) ?? \App\Models\User::find($userId);
             $userAgeDays = $user ? (int) now()->diffInDays($user->created_at) : 30;
 
@@ -235,8 +235,6 @@ class SpotlightEngine
                     continue;
                 }
 
-                $item->has_spike = in_array($item->source_id, $sfSpikingIds);
-
                 $source = $sfSourceMetas->get($item->source_id);
                 $totalCount = (int) ($source?->total_emails_count ?? 0);
                 $readCount = (int) ($source?->read_emails_count ?? 0);
@@ -252,7 +250,6 @@ class SpotlightEngine
                     'affinity_boost' => $affinityBoost,
                     'total_count' => $totalCount,
                     'user_age_days' => $userAgeDays,
-                    'has_spike' => $item->has_spike,
                 ]);
 
                 $onboardingDelay = config('spotlight.guardrails.onboarding_delay_hours', 24);
@@ -265,7 +262,7 @@ class SpotlightEngine
                 $finalScore = $scoreData['ranking'] * $sourceWeight;
 
                 $item->intelligence_score = $finalScore;
-                $item->has_spike = $scoreData['has_spike'] ?? $item->has_spike;
+                $item->label_score = $scoreData['label'];
 
                 $label = $this->resolveLabel($item, $userAgeDays);
                 if ($label !== null) {
@@ -332,6 +329,7 @@ class SpotlightEngine
                     ->whereNull('deleted_at');
             })
             ->whereNull('deleted_at')
+            ->where('sent_at', '<=', now()->subHours(24))
             ->where('sent_at', '>=', now()->subDays(30))
             ->where(function ($q) use ($pulseSourceIds) {
                 $q->whereNull('read_at')
@@ -382,7 +380,7 @@ class SpotlightEngine
             $finalScore = $scoreData['ranking'] * ($weights[$item->source_id] ?? 1.0);
 
             $item->intelligence_score = $finalScore;
-            $item->has_spike = $scoreData['has_spike'];
+            $item->label_score = $scoreData['label'];
             $item->source_age_hours = $scoreData['source_age_hours'] ?? 720;
 
             return $item;
@@ -536,8 +534,7 @@ class SpotlightEngine
 
     protected function resolveLabel($item, int $userAgeDays = 365): ?string
     {
-        $score = $item->intelligence_score;
-        $spike = $item->has_spike ?? false;
+        $score = $item->label_score;
 
         $earlyUserDays = config('spotlight.scoring.thresholds.early_user_days', 30);
         $isEarlyUser = $userAgeDays < $earlyUserDays;
@@ -552,9 +549,6 @@ class SpotlightEngine
 
         if ($score >= $importantThreshold) {
             return 'important';
-        }
-        if ($spike) {
-            return 'spiking';
         }
         if ($score >= $worthReadingThreshold) {
             return 'worth_reading';

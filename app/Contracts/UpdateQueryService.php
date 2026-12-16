@@ -38,11 +38,6 @@ interface UpdateQueryService
     public function emptyTrash(int $userId): int;
 
     /**
-     * Candidates for the spotlight engine
-     */
-    public function spotlightCandidates(int $userId): Builder;
-
-    /**
      * Updates from today
      */
     public function today(int $userId, string $mode = 'updates', string $timestampField = 'sent_at', ?string $sourceType = null): Builder;

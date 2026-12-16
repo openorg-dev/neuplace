@@ -45,13 +45,14 @@ it('keeps disabled rows in place, allows opening reader, and restores on undo be
         'user_id' => $user->id,
         'source_id' => $source->id,
         'subject' => 'Disable Journey Email',
-        'sent_at' => now()->subMinutes(10),
+        'sent_at' => now()->subHours(25),
         'read_at' => null,
     ]);
 
     $scorerMock = Mockery::mock(UpdateScorer::class);
     $scorerMock->shouldReceive('score')->andReturn([
         'ranking' => 92,
+        'label' => 92,
         'has_spike' => false,
         'source_age_hours' => 240,
     ]);
@@ -130,7 +131,7 @@ it('syncs lessFromSource across multiple Spotlight cards of the same source, all
         'user_id' => $user->id,
         'source_id' => $source->id,
         'subject' => 'Spotlight Card One',
-        'sent_at' => now()->subMinutes(10),
+        'sent_at' => now()->subDays(3),
         'read_at' => null,
     ]);
 
@@ -168,6 +169,7 @@ it('syncs lessFromSource across multiple Spotlight cards of the same source, all
     $scorerMock->shouldReceive('score')->andReturnUsing(function ($item) use ($source) {
         return [
             'ranking' => $item->source_id === $source->id ? 95 : 72,
+            'label' => $item->source_id === $source->id ? 95 : 72,
             'has_spike' => false,
             'source_age_hours' => 240,
         ];

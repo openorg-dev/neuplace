@@ -38,7 +38,7 @@ it('does not pull read emails into Spotlight candidates when their Pulse event i
         'user_id' => $user->id,
         'source_id' => $expiredPulseSource->id,
         'subject' => 'Already Read Update',
-        'sent_at' => now()->subHours(2),
+        'sent_at' => now()->subHours(26),
         'read_at' => now()->subHour(),
     ]);
 
@@ -73,7 +73,7 @@ it('does not pull read emails into Spotlight candidates when their Pulse event i
             'user_id' => $user->id,
             'source_id' => $unreadSource->id,
             'subject' => "Unread Candidate {$i}",
-            'sent_at' => now()->subMinutes(10 + $i),
+            'sent_at' => now()->subHours(25 + $i),
             'read_at' => null,
         ]);
     }
@@ -82,6 +82,7 @@ it('does not pull read emails into Spotlight candidates when their Pulse event i
     $scorerMock->shouldReceive('score')
         ->andReturn([
             'ranking' => 92,
+            'label' => 92,
             'has_spike' => false,
             'source_age_hours' => 240,
         ]);
@@ -114,7 +115,7 @@ it('still pulls read emails into Spotlight candidates when their Pulse event is 
         'user_id' => $user->id,
         'source_id' => $activePulseSource->id,
         'subject' => 'Read Update With Active Pulse',
-        'sent_at' => now()->subHours(2),
+        'sent_at' => now()->subHours(26),
         'read_at' => now()->subHour(),
     ]);
 
@@ -148,7 +149,7 @@ it('still pulls read emails into Spotlight candidates when their Pulse event is 
             'user_id' => $user->id,
             'source_id' => $unreadSource->id,
             'subject' => "Unread Candidate {$i}",
-            'sent_at' => now()->subMinutes(10 + $i),
+            'sent_at' => now()->subHours(25 + $i),
             'read_at' => null,
         ]);
     }
@@ -157,6 +158,7 @@ it('still pulls read emails into Spotlight candidates when their Pulse event is 
     $scorerMock->shouldReceive('score')
         ->andReturn([
             'ranking' => 92,
+            'label' => 92,
             'has_spike' => false,
             'source_age_hours' => 240,
         ]);

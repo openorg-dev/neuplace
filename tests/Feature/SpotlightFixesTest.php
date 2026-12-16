@@ -69,7 +69,7 @@ it('caps Spotlight at 4 cards when more than 50 unread and 6+ candidates exist',
                 'user_id' => $user->id,
                 'source_id' => $source->id,
                 'subject' => "Candidate {$index}-{$i}",
-                'sent_at' => now()->subMinutes(10 + ($index * 7) + $i),
+                'sent_at' => now()->subHours(25 + ($index * 7) + $i),
                 'read_at' => null,
             ]);
         }
@@ -79,6 +79,7 @@ it('caps Spotlight at 4 cards when more than 50 unread and 6+ candidates exist',
     $scorerMock->shouldReceive('score')
         ->andReturn([
             'ranking' => 92,
+            'label' => 92,
             'has_spike' => false,
             'source_age_hours' => 240,
         ]);

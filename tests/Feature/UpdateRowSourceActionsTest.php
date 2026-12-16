@@ -94,12 +94,16 @@ function seedSpotlightAndTodaySources(User $user, int $sourceCount = 4, int $ema
         ]);
 
         for ($j = 0; $j < $emailsPerSource; $j++) {
+            $sentAt = $j === 0
+                ? now()->subMinutes(10 + $i)
+                : now()->subHours(25 + ($i * $emailsPerSource) + $j);
+
             ExtractedEmail::factory()->create([
                 'user_id' => $user->id,
                 'source_id' => $source->id,
                 'subject' => "Feed {$i} Edition {$j}",
-                'sent_at' => now()->subMinutes(10 + ($i * $emailsPerSource) + $j),
-                'processed_at' => now()->subMinutes(10 + ($i * $emailsPerSource) + $j),
+                'sent_at' => $sentAt,
+                'processed_at' => $sentAt,
                 'read_at' => null,
                 'saved_at' => null,
                 'source_type' => 'email',
@@ -113,6 +117,7 @@ function seedSpotlightAndTodaySources(User $user, int $sourceCount = 4, int $ema
     $scorerMock->shouldReceive('score')
         ->andReturn([
             'ranking' => 92,
+            'label' => 92,
             'has_spike' => false,
             'source_age_hours' => 240,
         ]);

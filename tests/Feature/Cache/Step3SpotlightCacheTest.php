@@ -157,7 +157,7 @@ it('keeps the Spotlight snapshot after new email ingestion and exposes pending_c
         'user_id' => $user->id,
         'source_id' => $source->id,
         'subject' => 'Breaking Fresh Update',
-        'sent_at' => now()->subMinute(),
+        'sent_at' => now()->subHours(24)->subMinutes(5),
         'read_at' => null,
     ]);
 
@@ -170,7 +170,8 @@ it('keeps the Spotlight snapshot after new email ingestion and exposes pending_c
         ->once()
         ->andReturn([
             'ranking' => 95,
-            'has_spike' => true,
+            'label' => 95,
+            'has_spike' => false,
             'source_age_hours' => 240,
         ]);
     app()->instance(UpdateScorer::class, $scorerMock);
