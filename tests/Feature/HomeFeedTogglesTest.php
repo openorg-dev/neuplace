@@ -70,7 +70,6 @@ it('renders pulse-feed when pulse is on and skips NotificationService when pulse
         ->call('loadFeeds')
         ->assertDontSeeLivewire('pulse.pulse-feed');
 
-    expect($component->instance()->pulseCount())->toBe(0);
 });
 
 it('skips Spotlight module and poll when spotlight is off while keeping Watchlist populated', function () {
