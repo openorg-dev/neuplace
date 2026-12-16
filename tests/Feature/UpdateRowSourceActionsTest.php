@@ -885,5 +885,5 @@ it('renders the Save toggle inside the actions tray as first or last button and 
     }
 
     expect($insideTray)->toBeFalse('Expected Play button to remain outside the actions tray')
-        ->and($hasHoverRevealAncestor)->toBeTrue('Expected Play button to remain inside the hover bar');
+        ->and($hasHoverRevealAncestor)->toBeFalse('Expected Play button to be visible at rest, not only on hover');
 });

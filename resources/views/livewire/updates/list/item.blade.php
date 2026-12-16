@@ -388,9 +388,8 @@
           @endphp
 
           @if (($showPlay && $youtubeVideoId) || ($section ?? '') === 'spotlight')
-            <div class="hidden md:flex items-center gap-2 md:group-hover:not-sr-only md:focus-within:not-sr-only"
-              x-show="!actionsOpen"
-              x-bind:class="(isSelected || actionsOpen || (section === 'spotlight' && isPenalized)) ? '' : 'md:sr-only'">
+            <div class="hidden md:flex items-center gap-2"
+              x-show="!actionsOpen">
               @if ($showPlay && $youtubeVideoId)
                 <div class="flex items-center gap-2">
                   <flux:button
@@ -415,7 +414,8 @@
               @endif
 
               @if(($section ?? '') === 'spotlight')
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 md:group-hover:not-sr-only md:focus-within:not-sr-only"
+                  x-bind:class="(isSelected || isPenalized) ? '' : 'md:sr-only'">
                   <flux:button variant="filled" size="sm" square
                     tooltip="Less from this source" aria-label="Less from this source"
                     wire:click.stop="lessFromSource({{ $update['source']['id'] ?? 0 }})"
