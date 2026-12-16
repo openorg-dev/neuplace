@@ -63,7 +63,6 @@ class PulseFeed extends Component
             $this->pulseInsights = [];
         } finally {
             $this->isLoading = false;
-            $this->dispatch('pulse-count-updated', count: count($this->pulseInsights));
         }
     }
 
@@ -125,7 +124,6 @@ class PulseFeed extends Component
                 $this->pulseInsights = collect($this->pulseInsights)->reject(function ($insight) use ($id) {
                     return $insight['id'] === $id;
                 })->values()->toArray();
-                $this->dispatch('pulse-count-updated', count: count($this->pulseInsights));
             } else {
                 $this->loadPulseInsights();
             }

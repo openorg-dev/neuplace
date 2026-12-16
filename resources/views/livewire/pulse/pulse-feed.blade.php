@@ -63,5 +63,11 @@
         </x-ui.list-card>
       @endforeach
     </div>
+  @else
+    <div class="flex flex-col items-center justify-center py-4 opacity-60">
+      <flux:text variant="subtle" class="font-mono text-center">
+        {{ __('Nothing new right now.') }}
+      </flux:text>
+    </div>
   @endif
 </div>

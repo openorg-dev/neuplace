@@ -47,7 +47,7 @@
 
       <x-ui.infinite-scroll :infinite-scroll-enabled="$infiniteScrollEnabled">
 
-        {{-- 1. Pulse Section (hidden when disabled, in learning period, or no signals) --}}
+        {{-- 1. Pulse Section (hidden when disabled or in learning period) --}}
         @php
           $user = auth()->user();
           $showsPulse = $user?->showsPulse() ?? true;
@@ -58,13 +58,7 @@
         @endphp
 
         @if ($showsPulse && ! $spotlightLearningEndsAt)
-          <section
-            class="flex flex-col"
-            x-data="{ pulseCount: {{ $this->pulseCount }} }"
-            @pulse-count-updated.window="pulseCount = $event.detail.count"
-            x-show="pulseCount > 0"
-            x-cloak
-          >
+          <section class="flex flex-col">
             <x-ui.section-header title="Pulse" />
             <livewire:pulse.pulse-feed />
           </section>

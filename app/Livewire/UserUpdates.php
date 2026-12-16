@@ -129,7 +129,6 @@ class UserUpdates extends BaseUpdates
         $this->watchlistLoaded = false;
         $this->spotlightLoaded = false;
         $this->spotlightPendingCount = 0;
-        unset($this->pulseCount);
 
         $this->loadFeeds();
     }
@@ -651,17 +650,6 @@ class UserUpdates extends BaseUpdates
         $user = Auth::user();
 
         return $user?->isLearningSources() ? $user->spotlightLearningEndsAt() : null;
-    }
-
-    #[Computed]
-    public function pulseCount(): int
-    {
-        $user = Auth::user();
-        if (! $user || ! $user->showsPulse()) {
-            return 0;
-        }
-
-        return count(app(\App\Services\NotificationService::class)->getDynamicPulseInsightsViaRecon($user->id));
     }
 
     /**
