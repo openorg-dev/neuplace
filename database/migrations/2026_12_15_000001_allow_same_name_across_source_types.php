@@ -12,16 +12,34 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('sources', function (Blueprint $table) {
-            $table->dropUnique('sources_source_name_unique');
-            $table->index('source_name');
+        // Add the new guard before dropping the old one, and skip steps that
+        // already ran, so a run that stopped halfway can simply be re-run.
+        if (! Schema::hasColumn('sources', 'email_name')) {
+            Schema::table('sources', function (Blueprint $table) {
+                $table->string('email_name')
+                    ->nullable()
+                    ->virtualAs("CASE WHEN source_type = 'email' THEN source_name ELSE NULL END")
+                    ->after('source_name');
+            });
+        }
 
-            $table->string('email_name')
-                ->nullable()
-                ->virtualAs("CASE WHEN source_type = 'email' THEN source_name ELSE NULL END")
-                ->unique()
-                ->after('source_name');
-        });
+        if (! Schema::hasIndex('sources', 'sources_email_name_unique')) {
+            Schema::table('sources', function (Blueprint $table) {
+                $table->unique('email_name');
+            });
+        }
+
+        if (! Schema::hasIndex('sources', 'sources_source_name_index')) {
+            Schema::table('sources', function (Blueprint $table) {
+                $table->index('source_name');
+            });
+        }
+
+        if (Schema::hasIndex('sources', 'sources_source_name_unique')) {
+            Schema::table('sources', function (Blueprint $table) {
+                $table->dropUnique('sources_source_name_unique');
+            });
+        }
     }
 
     /**
