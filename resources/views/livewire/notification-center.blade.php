@@ -132,7 +132,7 @@
           class="pointer-events-auto flex-col w-full rounded-2xl px-4 py-4 shadow-lg backdrop-blur-lg transition-all duration-300 {{ $notice['ui_style_classes'] }}">
 
           <div class="flex items-start gap-3">
-            <x-dynamic-component :component="$notice['ui_icon']" class="shrink-0 size-5 mt-0.5 {{ $notice['ui_icon_text_classes'] }}" />
+            <x-dynamic-component :component="$notice['ui_icon']" class="shrink-0 size-5 mt-0.5 {{ $notice['ui_icon_text_classes'] }} {{ ($notice['ui_icon'] ?? '') === 'phosphor-arrows-clockwise' ? 'animate-spin-slow' : '' }}" />
 
             <div>
               <div class="text-sm {{ $notice['ui_heading_classes'] }}">

@@ -21,7 +21,17 @@ class NotificationCenter extends Component
         return [
             "echo-private:user.{$userId},.NotificationCreated" => 'loadNotifications',
             'notification-created' => 'loadNotifications',
+            'updates.sync.completed' => 'onSyncCompleted',
         ];
+    }
+
+    public function onSyncCompleted(?int $userId = null, array $stats = [], array $affectedSourceIds = []): void
+    {
+        if ($userId !== null && $userId !== auth()->id()) {
+            return;
+        }
+
+        $this->loadNotifications();
     }
 
     public function loadNotifications($payload = null): void
@@ -135,6 +145,10 @@ class NotificationCenter extends Component
 
     public function mount(): void
     {
+        if ($user = auth()->user()) {
+            app(\App\Services\SyncOnStartService::class)->triggerForUser($user);
+        }
+
         $this->loadNotifications();
     }
 

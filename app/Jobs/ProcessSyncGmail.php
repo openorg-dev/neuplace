@@ -7,6 +7,7 @@ use App\Events\SyncGmailCompleted;
 use App\Models\User;
 use App\Services\CircuitBreakerService;
 use App\Services\EmailExtractionService;
+use App\Services\SyncOnStartService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -44,108 +45,122 @@ class ProcessSyncGmail implements ShouldBeUnique, ShouldQueue
 
     public function handle(EmailExtractionService $extractionService): void
     {
-
-        Log::debug("▶️ ProcessSyncGmail handle started for user {$this->userId}");
-
-        $breaker = new CircuitBreakerService('gmail-api');
-
-        if ($breaker->isOpen()) {
-            Log::info("[CircuitBreaker] 'gmail-api' OPEN — releasing job.", [
-                'user_id' => $this->userId,
-            ]);
-            $this->release(CircuitBreakerService::OPEN_TTL_SECONDS);
-
-            return;
-        }
-
-        $user = User::find($this->userId);
-
-        if (! $user) {
-            Log::warning("❌ User not found (ID: {$this->userId})");
-
-            return;
-        }
-
-        if (! app(\App\Services\EntitlementService::class)->canSync($user)) {
-            Log::info("⏸️ Sync paused for user {$this->userId} due to expired subscription.");
-
-            return;
-        }
-
-        $gmailIntegration = \App\Models\Integration::where('user_id', $this->userId)
-            ->where('provider', 'gmail')
-            ->first();
-
-        if (! $gmailIntegration || in_array($gmailIntegration->phase, [\App\Models\Integration::PHASE_PAUSED, \App\Models\Integration::PHASE_REVOKED])) {
-            Log::info('⏸️ Sync skipped: Gmail integration is not active (Status: '.($gmailIntegration->phase ?? 'missing').") for user {$this->userId}");
-
-            return;
-        }
-        // Convert window from the user's timezone to UTC
-        $localNow = now($user->timezone);
-
-        $start = $user->last_synced_at
-          ? \Carbon\Carbon::parse($user->last_synced_at, 'UTC')->setTimezone($user->timezone)
-          : $localNow->copy()->subDay()->startOfDay();
-
-        $end = $localNow;
-        // $start = $user->last_synced_at ?? now()->subDays(1)->startOfDay();
-        // $end   = now();
+        $broadcasted = false;
 
         try {
+            Log::debug("▶️ ProcessSyncGmail handle started for user {$this->userId}");
 
-            $result = $extractionService->extractEmailsForUser(
-                $user->id,
-                $start->copy()->timezone('UTC'),
-                $end->copy()->timezone('UTC'),
-                context: 'sync'
-            );
+            $breaker = new CircuitBreakerService('gmail-api');
 
-            // Persist last sync timestamp in UTC
-            $user->update(['last_synced_at' => $end->copy()->timezone('UTC')]);
-
-            // Reset consecutive failure counter
-            $breaker->recordSuccess();
-
-            if (($result['processed'] ?? 0) > 0) {
-                UpdatesIngested::dispatch($user->id, $result['affected_sources'] ?? []);
-            }
-
-            event(new SyncGmailCompleted(
-                userId: $user->id,
-                stats: [
-                    'new_updates' => $result['processed'],
-                ],
-                affectedSourceIds: $result['affected_sources']
-            ));
-
-            Log::info('✅ [Sync] emails extracted', [
-                'user_id' => $user->id,
-                'stats' => $result['processed'],
-                'affected sources' => $result['affected_sources'],
-            ]);
-
-        } catch (\App\Exceptions\GoogleReconnectRequiredException $e) {
-            Log::warning("⚠️ [Sync] Google reconnection required for user {$user->id}");
-            $this->fail($e);
-
-            return;
-        } catch (\Throwable $e) {
-            Log::error('❌ [Sync] Extraction failed', [
-                'user_id' => $user->id,
-                'error' => $e->getMessage(),
-            ]);
-
-            // Increment circuit breaker counter on Gmail API error
-            $wasOpen = $breaker->isOpen();
-            $breaker->recordFailure();
-            if (! $wasOpen && $breaker->isOpen()) {
-                Log::critical('[CircuitBreaker] Gmail API circuit opened!', [
+            if ($breaker->isOpen()) {
+                Log::info("[CircuitBreaker] 'gmail-api' OPEN — releasing job.", [
                     'user_id' => $this->userId,
                 ]);
+                $this->release(CircuitBreakerService::OPEN_TTL_SECONDS);
+
+                return;
             }
 
-            return;
+            $user = User::find($this->userId);
+
+            if (! $user) {
+                Log::warning("❌ User not found (ID: {$this->userId})");
+
+                return;
+            }
+
+            if (! app(\App\Services\EntitlementService::class)->canSync($user)) {
+                Log::info("⏸️ Sync paused for user {$this->userId} due to expired subscription.");
+
+                return;
+            }
+
+            $gmailIntegration = \App\Models\Integration::where('user_id', $this->userId)
+                ->where('provider', 'gmail')
+                ->first();
+
+            if (! $gmailIntegration || in_array($gmailIntegration->phase, [\App\Models\Integration::PHASE_PAUSED, \App\Models\Integration::PHASE_REVOKED])) {
+                Log::info('⏸️ Sync skipped: Gmail integration is not active (Status: '.($gmailIntegration->phase ?? 'missing').") for user {$this->userId}");
+
+                return;
+            }
+            // Convert window from the user's timezone to UTC
+            $localNow = now($user->timezone);
+
+            $start = $user->last_synced_at
+              ? \Carbon\Carbon::parse($user->last_synced_at, 'UTC')->setTimezone($user->timezone)
+              : $localNow->copy()->subDay()->startOfDay();
+
+            $end = $localNow;
+            // $start = $user->last_synced_at ?? now()->subDays(1)->startOfDay();
+            // $end   = now();
+
+            try {
+
+                $result = $extractionService->extractEmailsForUser(
+                    $user->id,
+                    $start->copy()->timezone('UTC'),
+                    $end->copy()->timezone('UTC'),
+                    context: 'sync'
+                );
+
+                // Persist last sync timestamp in UTC
+                $user->update(['last_synced_at' => $end->copy()->timezone('UTC')]);
+
+                // Reset consecutive failure counter
+                $breaker->recordSuccess();
+
+                if (($result['processed'] ?? 0) > 0) {
+                    UpdatesIngested::dispatch($user->id, $result['affected_sources'] ?? []);
+                }
+
+                event(new SyncGmailCompleted(
+                    userId: $user->id,
+                    stats: [
+                        'new_updates' => $result['processed'],
+                    ],
+                    affectedSourceIds: $result['affected_sources']
+                ));
+                $broadcasted = true;
+
+                Log::info('✅ [Sync] emails extracted', [
+                    'user_id' => $user->id,
+                    'stats' => $result['processed'],
+                    'affected sources' => $result['affected_sources'],
+                ]);
+
+            } catch (\App\Exceptions\GoogleReconnectRequiredException $e) {
+                Log::warning("⚠️ [Sync] Google reconnection required for user {$user->id}");
+                $this->fail($e);
+
+                return;
+            } catch (\Throwable $e) {
+                Log::error('❌ [Sync] Extraction failed', [
+                    'user_id' => $user->id,
+                    'error' => $e->getMessage(),
+                ]);
+
+                // Increment circuit breaker counter on Gmail API error
+                $wasOpen = $breaker->isOpen();
+                $breaker->recordFailure();
+                if (! $wasOpen && $breaker->isOpen()) {
+                    Log::critical('[CircuitBreaker] Gmail API circuit opened!', [
+                        'user_id' => $this->userId,
+                    ]);
+                }
+
+                return;
+            }
+        } finally {
+            $wasSyncOnStartActive = app(SyncOnStartService::class)->clearActive($this->userId);
+
+            if ($wasSyncOnStartActive && ! $broadcasted) {
+                event(new SyncGmailCompleted(
+                    userId: $this->userId,
+                    stats: ['new_updates' => 0],
+                    affectedSourceIds: []
+                ));
+            }
         }
     }
 
@@ -176,5 +191,13 @@ class ProcessSyncGmail implements ShouldBeUnique, ShouldQueue
             displayMode: 'alert',
             isDismissible: true
         );
+
+        if (app(SyncOnStartService::class)->clearActive($this->userId)) {
+            event(new SyncGmailCompleted(
+                userId: $this->userId,
+                stats: ['new_updates' => 0],
+                affectedSourceIds: []
+            ));
+        }
     }
 }

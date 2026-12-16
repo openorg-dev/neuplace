@@ -147,6 +147,7 @@ case "$1" in
     ;;
   schedule)
     echo "⏰ Starting Scheduler"
+    php artisan integration:sync-if-stale || echo "sync-if-stale skipped"
     exec php artisan schedule:work
     ;;
   migrate)

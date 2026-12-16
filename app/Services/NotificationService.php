@@ -206,6 +206,21 @@ class NotificationService
             }
         }
 
+        if ($user && app(SyncOnStartService::class)->isActive($user->id)) {
+            $alerts[] = [
+                'id' => 'sync_on_start_active',
+                'type' => 'integration.sync.active',
+                'message' => 'Syncing your updates...',
+                'meta' => [],
+                'is_dismissible' => false,
+                'display_mode' => 'notice',
+                'ui_config' => [
+                    'style' => 'info',
+                    'icon' => 'arrows-clockwise',
+                ],
+            ];
+        }
+
         foreach (self::$alertProviders as $provider) {
             foreach ($provider($user, $this) as $alert) {
                 $alerts[] = $alert;

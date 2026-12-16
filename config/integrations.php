@@ -12,6 +12,11 @@ return [
     |
     */
 
+    'sync' => [
+        // Hours of inactivity before a start or page load triggers a catch-up sync
+        'stale_after_hours' => 6,
+    ],
+
     'youtube' => [
         'initialization' => [
             // The number of days within which a channel must have published a video
