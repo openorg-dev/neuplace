@@ -90,9 +90,7 @@ it('recomputes caches on BaseUpdates::markAllAsRead for updates, source, watchli
         expect(\App\Cache\WatchlistCache::get($user->id))->toBeNull();
     }
 
-    if ($branch !== 'favorites') {
-        expect(SpotlightSnapshotCache::get($user->id))->toBeNull();
-    }
+    expect(SpotlightSnapshotCache::get($user->id))->not->toBeNull();
 
     // SourceSpotlightCache is cleared on every branch: a new active source appears.
     $source2 = Source::factory()->create();
@@ -144,7 +142,7 @@ it('recomputes caches on GlobalMarkReadHandler::markAsRead', function () {
 
     Livewire::test(GlobalMarkReadHandler::class)->call('markAsRead', $source->id);
 
-    expect(SpotlightSnapshotCache::get($user->id))->toBeNull()
+    expect(SpotlightSnapshotCache::get($user->id))->not->toBeNull()
         ->and($watchlist->getItems($user->id)[0]['read_at'])->not->toBeNull()
         ->and($sourceService->getUserSourcesWithPagination($user->id)->first()->unread_emails_count)->toBe(0);
 

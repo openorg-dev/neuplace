@@ -25,6 +25,7 @@
     open: false,
     showAll: false,
     section: '{{ $sectionName }}',
+    context: '{{ $listContext }}',
     sourceId: {{ $burstSourceId ? (int) $burstSourceId : 'null' }},
     softFeedback: {{ $softFeedback ? 'true' : 'false' }},
     items: {{ $burstItemsData }},
@@ -56,23 +57,31 @@
                 sourceDomain: {{ \Illuminate\Support\Js::from((string) ($burstSource['domain'] ?? ($burstSource['primary_domain'] ?? ''))) }},
             });
         }
-        const processPayload = (payload) => {
+        const processPayload = (payload, eventName) => {
             if (!payload) return;
             if (Array.isArray(payload)) {
-                payload.forEach(processPayload);
+                payload.forEach(p => processPayload(p, eventName));
                 return;
             }
-            const { action, ids } = payload;
-            if (!ids) return;
-            const stringIds = Array.isArray(ids) ? ids.map(String) : [String(ids)];
+            const { action, ids, data } = payload;
+            const hasIds = ids && Array.isArray(ids) && ids.length > 0;
+            const stringIds = hasIds ? ids.map(String) : [];
             if (action === 'items_read' || action === 'item_engaged') {
-                this.items.forEach(item => {
-                    if (stringIds.includes(item.id)) item.isRead = true;
-                });
+                if (hasIds) {
+                    this.items.forEach(item => {
+                        if (stringIds.includes(item.id)) item.isRead = true;
+                    });
+                } else if (eventName === 'list_status_changed') {
+                    const matchesSource = data?.source_id && String(data.source_id) === String(this.sourceId);
+                    const matchesType = data?.type && String(data.type) === this.context;
+                    if (matchesSource || matchesType) {
+                        this.items.forEach(item => { item.isRead = true; });
+                    }
+                }
             }
         };
-        Livewire.on('business.update.status.changed', (...args) => args.forEach(processPayload));
-        Livewire.on('business.list.status.changed', (...args) => args.forEach(processPayload));
+        Livewire.on('business.update.status.changed', (...args) => args.forEach(arg => processPayload(arg, 'update_status_changed')));
+        Livewire.on('business.list.status.changed', (...args) => args.forEach(arg => processPayload(arg, 'list_status_changed')));
         Livewire.on('business.source.marked_read', ({ sourceId }) => {
             if (String(sourceId) === '{{ $burst['source']['id'] ?? '' }}') {
                 this.items.forEach(item => { item.isRead = true; });

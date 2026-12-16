@@ -196,5 +196,5 @@ it('marks only active watched sources as read in watchlist mode and clears cache
         ->and($disabledMail->fresh()->read_at)->toBeNull()
         ->and($unwatchedMail->fresh()->read_at)->toBeNull()
         ->and(\App\Cache\WatchlistCache::remember($this->user->id, fn () => ['fresh']))->not->toBe(['stale'])
-        ->and(\App\Cache\SpotlightSnapshotCache::get($this->user->id))->not->toBe(['stale']);
+        ->and(\App\Cache\SpotlightSnapshotCache::get($this->user->id))->toBe(['stale']);
 });

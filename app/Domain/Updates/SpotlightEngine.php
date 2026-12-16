@@ -84,6 +84,17 @@ class SpotlightEngine
         }, 'weights');
     }
 
+    protected function getActivePulseSourceIds(int $userId): array
+    {
+        return \App\Models\PulseEvent::where('user_id', $userId)
+            ->where('status', '!=', 'expired')
+            ->whereNull('acted_at')
+            ->whereNull('dismissed_at')
+            ->whereNotNull('source_id')
+            ->pluck('source_id')
+            ->toArray();
+    }
+
     public static function clearCache(int $userId): void
     {
         SpotlightSnapshotCache::invalidate($userId);
@@ -101,26 +112,84 @@ class SpotlightEngine
         if ($snap) {
             $lastGenerated = \Illuminate\Support\Carbon::parse($snap['generated_at']);
 
-            // 🛡️ Fail-safe: Re-filter existing snapshot against current muted/watchlist/penalized settings
+            // 🛡️ Fail-safe: Re-filter existing snapshot against current muted/watchlist/penalized settings and bulk-read items
             $excludedIds = $this->getExcludedSourceIds($userId);
+            $pulseSourceIds = $this->getActivePulseSourceIds($userId);
 
-            if (! empty($excludedIds)) {
-                $originalCount = count($snap['items']);
-                $snap['items'] = collect($snap['items'])->filter(function ($item) use ($excludedIds) {
+            $pendingIds = collect($snap['pending_items'] ?? [])->pluck('id')->all();
+            $allTrackedIds = array_values(array_unique(array_merge($snap['ids'] ?? [], $pendingIds)));
+            $readIds = ! empty($allTrackedIds)
+                ? ExtractedEmail::query()
+                    ->whereIn('id', $allTrackedIds)
+                    ->whereNotNull('read_at')
+                    ->when(! empty($pulseSourceIds), fn ($q) => $q->whereNotIn('source_id', $pulseSourceIds))
+                    ->pluck('id')
+                    ->all()
+                : [];
+
+            $snapshotDirty = false;
+            if (! empty($excludedIds) || ! empty($readIds)) {
+                $cleanedItems = collect($snap['items'] ?? [])->map(function ($item) use ($excludedIds, $readIds) {
+                    if (($item['type'] ?? '') === 'burst') {
+                        $item['items'] = collect($item['items'] ?? [])
+                            ->filter(function ($sub) use ($excludedIds, $readIds) {
+                                $subSourceId = $sub['source_id'] ?? ($sub['source']['id'] ?? null);
+                                if ($subSourceId && in_array($subSourceId, $excludedIds)) {
+                                    return false;
+                                }
+
+                                return ! in_array($sub['id'] ?? null, $readIds);
+                            })
+                            ->values()
+                            ->toArray();
+                        $item['count'] = count($item['items']);
+                        $item['unread_count'] = collect($item['items'])->filter(fn ($i) => empty($i['read_at']))->count();
+                    }
+
+                    return $item;
+                })->filter(function ($item) use ($excludedIds, $readIds) {
+                    if (($item['type'] ?? '') === 'burst') {
+                        return $item['count'] > 0;
+                    }
                     $itemSourceId = $item['source_id'] ?? ($item['source']['id'] ?? null);
                     if ($itemSourceId && in_array($itemSourceId, $excludedIds)) {
                         return false;
                     }
-                    if (($item['type'] ?? '') === 'burst') {
-                        $item['items'] = collect($item['items'])->filter(fn ($i) => ! in_array($i['source_id'] ?? null, $excludedIds))->values()->toArray();
 
-                        return count($item['items']) > 0;
-                    }
-
-                    return true;
+                    return ! in_array($item['id'] ?? null, $readIds);
                 })->values()->toArray();
 
-                if (count($snap['items']) !== $originalCount) {
+                if ($cleanedItems !== ($snap['items'] ?? [])) {
+                    $snap['items'] = $cleanedItems;
+                    $snap['ids'] = collect($cleanedItems)
+                        ->flatMap(fn ($i) => ($i['type'] ?? 'single') === 'burst' ? collect($i['items'])->pluck('id') : [$i['id']])
+                        ->values()
+                        ->toArray();
+                    $snapshotDirty = true;
+                }
+
+                $existingPending = $snap['pending_items'] ?? [];
+                if (! empty($existingPending)) {
+                    $prunedPending = collect($existingPending)
+                        ->filter(function ($item) use ($excludedIds, $readIds) {
+                            $itemSourceId = $item['source_id'] ?? ($item['source']['id'] ?? null);
+                            if ($itemSourceId && in_array($itemSourceId, $excludedIds)) {
+                                return false;
+                            }
+
+                            return ! in_array($item['id'] ?? null, $readIds);
+                        })
+                        ->values()
+                        ->toArray();
+
+                    if ($prunedPending !== $existingPending) {
+                        $snap['pending_items'] = $prunedPending;
+                        $snap['pending_count'] = count($prunedPending);
+                        $snapshotDirty = true;
+                    }
+                }
+
+                if ($snapshotDirty) {
                     SpotlightSnapshotCache::put($userId, $snap);
                 }
             }
@@ -199,7 +268,7 @@ class SpotlightEngine
                 $item->has_spike = $scoreData['has_spike'] ?? $item->has_spike;
 
                 $label = $this->resolveLabel($item, $userAgeDays);
-                if ($label === 'important' || $label === 'spiking') {
+                if ($label !== null) {
                     $userForDto = \Illuminate\Support\Facades\Auth::user();
                     $tz = $userForDto?->timezone ?? 'UTC';
                     $stripEmojis = $userForDto?->preferences['appearance']['strip_emojis'] ?? false;
@@ -209,16 +278,17 @@ class SpotlightEngine
             }
 
             if (! empty($injected)) {
-                $snap['pending_count'] = count($injected);
-                $snap['pending_items'] = $injected;
+                $existingPending = collect($snap['pending_items'] ?? []);
+                $existingPendingIds = $existingPending->pluck('id')->all();
+                $mergedPending = $existingPending
+                    ->concat(collect($injected)->reject(fn ($item) => in_array($item['id'], $existingPendingIds)))
+                    ->values()
+                    ->toArray();
+
+                $snap['pending_items'] = $mergedPending;
+                $snap['pending_count'] = count($mergedPending);
                 SpotlightSnapshotCache::put($userId, $snap);
-
-                return $snap;
             }
-
-            $snap['pending_count'] = 0;
-            $snap['pending_items'] = [];
-            SpotlightSnapshotCache::put($userId, $snap);
 
             return $snap;
         }
@@ -247,13 +317,7 @@ class SpotlightEngine
     {
         // 2. Initial Generation (if no snapshot exists)
         // [v3.8] STATEFUL PERSISTENCE: Get IDs of sources that have active Pulse events
-        $pulseSourceIds = \App\Models\PulseEvent::where('user_id', $userId)
-            ->where('status', '!=', 'expired')
-            ->whereNull('acted_at')
-            ->whereNull('dismissed_at')
-            ->whereNotNull('source_id')
-            ->pluck('source_id')
-            ->toArray();
+        $pulseSourceIds = $this->getActivePulseSourceIds($userId);
 
         $excludedIds = $this->getExcludedSourceIds($userId);
 
@@ -279,7 +343,10 @@ class SpotlightEngine
             ->get();
 
         if ($candidates->isEmpty()) {
-            return ['items' => [], 'ids' => [], 'generated_at' => now()->toIso8601String()];
+            $empty = ['items' => [], 'ids' => [], 'generated_at' => now()->toIso8601String()];
+            SpotlightSnapshotCache::put($userId, $empty);
+
+            return $empty;
         }
 
         $weights = $this->getIntelligenceWeights($userId);
@@ -523,8 +590,6 @@ class SpotlightEngine
             $snap['pending_count'] = 0;
 
             SpotlightSnapshotCache::put($userId, $snap);
-        } else {
-            self::clearCache($userId);
         }
     }
 }

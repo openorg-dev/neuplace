@@ -72,7 +72,7 @@
         {{-- 2. Spotlight Section (block and poll are omitted when disabled) --}}
         @if ($showsSpotlight)
         @php
-          $isSpotlightVisible = $spotlightCount > 0 || ! $hideEmptySpotlight;
+          $isSpotlightVisible = $spotlightCount > 0 || $spotlightPendingCount > 0 || ! $hideEmptySpotlight;
         @endphp
         <section wire:poll.{{ $pollingInterval }}s="refreshIntelligenceSummary"
           @class(['flex flex-col' => $isSpotlightVisible, 'hidden' => ! $isSpotlightVisible])

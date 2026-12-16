@@ -513,7 +513,7 @@ class UserUpdates extends BaseUpdates
     {
         parent::markAllAsRead($suppressToast, $clientToastId);
         $userId = Auth::id();
-        \App\Domain\Updates\SpotlightEngine::clearCache($userId);
+        \App\Cache\SpotlightSettingsCache::invalidate($userId);
         app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
         $this->watchlistLoaded = false;
         $this->spotlightLoaded = false;

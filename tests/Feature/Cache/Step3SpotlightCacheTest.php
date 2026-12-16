@@ -52,13 +52,13 @@ it('invalidates SpotlightSnapshotCache only for matching events and UpdatesRead 
         expect($after)->toBe($snapshot);
     }
 })->with([
-    'UpdatesRead all' => [fn (int $id) => UpdatesRead::dispatch($id, 'all'), true],
-    'UpdatesRead source' => [fn (int $id) => UpdatesRead::dispatch($id, 'source'), true],
-    'UpdatesRead watchlist' => [fn (int $id) => UpdatesRead::dispatch($id, 'watchlist'), true],
+    'UpdatesRead all' => [fn (int $id) => UpdatesRead::dispatch($id, 'all'), false],
+    'UpdatesRead source' => [fn (int $id) => UpdatesRead::dispatch($id, 'source'), false],
+    'UpdatesRead watchlist' => [fn (int $id) => UpdatesRead::dispatch($id, 'watchlist'), false],
     'UpdatesRead single' => [fn (int $id) => UpdatesRead::dispatch($id, 'single'), false],
     'UpdatesRead auto' => [fn (int $id) => UpdatesRead::dispatch($id, 'auto'), false],
     'UpdatesRead favorites' => [fn (int $id) => UpdatesRead::dispatch($id, 'favorites'), false],
-    'SourceSettingsChanged' => [fn (int $id) => SourceSettingsChanged::dispatch($id, 99), true],
+    'SourceSettingsChanged' => [fn (int $id) => SourceSettingsChanged::dispatch($id, 99), false],
     'UpdatesIngested' => [fn (int $id) => UpdatesIngested::dispatch($id, [1]), false],
     'UpdatesDeleted' => [fn (int $id) => UpdatesDeleted::dispatch($id), false],
     'SourcesChanged' => [fn (int $id) => SourcesChanged::dispatch($id), false],
@@ -120,7 +120,7 @@ it('invalidates SpotlightSettingsCache on SourceSettingsChanged and SourcesChang
 
     SourceSettingsChanged::dispatch($userId, 3);
 
-    expect(SpotlightSnapshotCache::get($userId))->toBeNull()
+    expect(SpotlightSnapshotCache::get($userId))->toBe($snapshot)
         ->and(SpotlightSettingsCache::remember($userId, function () use (&$weightsCalls) {
             $weightsCalls++;
 
@@ -202,7 +202,7 @@ it('updates single items in place inside the tagged Spotlight snapshot', functio
     expect($snap['items'][0]['read_at'])->toBe($readAt);
 });
 
-it('invalidates SpotlightSnapshotCache server-side on markAllAsRead and markSourceAsRead without Livewire', function () {
+it('preserves SpotlightSnapshotCache server-side on markAllAsRead and markSourceAsRead without Livewire', function () {
     $user = User::factory()->create();
     $source = Source::factory()->create(['source_type' => SourceType::Email]);
 
@@ -220,7 +220,7 @@ it('invalidates SpotlightSnapshotCache server-side on markAllAsRead and markSour
 
     app(UpdateService::class)->markSourceAsRead($user->id, $source->id);
 
-    expect(SpotlightSnapshotCache::get($user->id))->toBeNull();
+    expect(SpotlightSnapshotCache::get($user->id))->not->toBeNull();
 
     ExtractedEmail::factory()->create([
         'user_id' => $user->id,
@@ -236,7 +236,7 @@ it('invalidates SpotlightSnapshotCache server-side on markAllAsRead and markSour
 
     app(UpdateService::class)->markAllAsRead($user->id);
 
-    expect(SpotlightSnapshotCache::get($user->id))->toBeNull();
+    expect(SpotlightSnapshotCache::get($user->id))->not->toBeNull();
 });
 
 it('invalidates SpotlightSettingsCache on UserUpdates::lessFromSource while preserving SpotlightSnapshotCache', function () {

@@ -2,8 +2,6 @@
 
 namespace App\Cache;
 
-use App\Events\Cache\SourceSettingsChanged;
-use App\Events\Cache\UpdatesRead;
 use App\Events\Cache\UserCacheEvent;
 
 final class SpotlightSnapshotCache implements UserCache
@@ -22,18 +20,11 @@ final class SpotlightSnapshotCache implements UserCache
 
     public static function invalidatedBy(): array
     {
-        return [
-            UpdatesRead::class,
-            SourceSettingsChanged::class,
-        ];
+        return [];
     }
 
     public static function invalidatesOn(UserCacheEvent $event): bool
     {
-        if ($event instanceof UpdatesRead) {
-            return in_array($event->scope, ['all', 'source', 'watchlist'], true);
-        }
-
-        return true;
+        return false;
     }
 }

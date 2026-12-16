@@ -171,7 +171,7 @@ class UserSourceSettingService
                     $setting->save();
 
                     $this->clearUserCache($userId, $sourceId);
-                    \App\Domain\Updates\SpotlightEngine::clearCache($userId);
+                    \App\Cache\SpotlightSettingsCache::invalidate($userId);
                     app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
 
                     return [
@@ -326,8 +326,8 @@ class UserSourceSettingService
         Cache::forget("user:{$userId}:pinned_sources");
         Cache::forget("user:{$userId}:disabled_sources");
 
-        // Clear Spotlight and Watchlist caches
-        \App\Domain\Updates\SpotlightEngine::clearCache($userId);
+        // Clear Spotlight settings and Watchlist caches (preserve SpotlightSnapshotCache to avoid refill)
+        \App\Cache\SpotlightSettingsCache::invalidate($userId);
         app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
 
         SourceSettingsChanged::dispatch($userId, $sourceId ?: null);
