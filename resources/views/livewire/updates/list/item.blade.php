@@ -393,7 +393,7 @@
               @if ($showPlay && $youtubeVideoId)
                 <div class="flex items-center gap-2">
                   <flux:button
-                    variant="filled"
+                    variant="ghost"
                     size="sm"
                     square
                     tooltip="Play"
@@ -408,7 +408,7 @@
                       $wire.markPlayed({{ Js::from($itemId) }});
                     "
                   >
-                    <x-phosphor-play class="size-5 text-zinc-300" />
+                    <x-phosphor-play-fill class="size-5 text-zinc-200" />
                   </flux:button>
                 </div>
               @endif
