@@ -260,12 +260,16 @@ it('invalidates SpotlightSettingsCache on UserUpdates::lessFromSource while pres
     }, 'weights');
     expect($initialWeights)->toBe([$source->id => 1.0]);
 
+    // Real, unread emails: the snapshot drops items that no longer exist.
+    $first = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'read_at' => null]);
+    $second = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $otherSource->id, 'read_at' => null]);
+
     SpotlightSnapshotCache::put($user->id, [
         'items' => [
-            ['id' => 1, 'type' => 'update', 'source_id' => $source->id],
-            ['id' => 2, 'type' => 'update', 'source_id' => $otherSource->id],
+            ['id' => $first->id, 'type' => 'update', 'source_id' => $source->id],
+            ['id' => $second->id, 'type' => 'update', 'source_id' => $otherSource->id],
         ],
-        'ids' => [1, 2],
+        'ids' => [$first->id, $second->id],
         'generated_at' => now()->toIso8601String(),
     ]);
 

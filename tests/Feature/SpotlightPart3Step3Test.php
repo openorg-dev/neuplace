@@ -337,3 +337,27 @@ it('keeps only the visible Spotlight cards in the snapshot so held-back cards ne
     app(\App\Domain\Updates\SpotlightEngine::class)->trimSnapshot($userId, 4);
     expect(\App\Cache\SpotlightSnapshotCache::get($userId)['ids'])->toBe(['1', '2']);
 });
+
+it('drops Spotlight cards whose email was moved to Trash', function () {
+    $user = \App\Models\User::factory()->create();
+    $source = \App\Models\Source::factory()->create();
+    \App\Models\UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
+    $kept = \App\Models\ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'read_at' => null]);
+    $trashed = \App\Models\ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'read_at' => null]);
+
+    \App\Cache\SpotlightSnapshotCache::put($user->id, [
+        'items' => [
+            ['id' => $kept->id, 'type' => 'single', 'source_id' => $source->id],
+            ['id' => $trashed->id, 'type' => 'single', 'source_id' => $source->id],
+        ],
+        'ids' => [$kept->id, $trashed->id],
+        'initial_count' => 2,
+        'generated_at' => now()->toIso8601String(),
+    ]);
+
+    $trashed->delete();
+
+    $snap = app(\App\Domain\Updates\SpotlightEngine::class)->spotlight($user->id);
+
+    expect(collect($snap['items'])->pluck('id')->all())->toBe([$kept->id]);
+});

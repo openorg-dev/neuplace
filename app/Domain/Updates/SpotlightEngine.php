@@ -150,6 +150,13 @@ class SpotlightEngine
                     ->all()
                 : [];
 
+            // Items deleted or moved to Trash since the snapshot was taken leave it too.
+            if (! empty($allTrackedIds)) {
+                $liveIds = ExtractedEmail::query()->whereIn('id', $allTrackedIds)->pluck('id')->map(fn ($id) => (string) $id)->all();
+                $goneIds = array_values(array_diff(array_map('strval', $allTrackedIds), $liveIds));
+                $readIds = array_values(array_unique(array_merge($readIds, $goneIds)));
+            }
+
             $snapshotDirty = false;
             if (! empty($excludedIds) || ! empty($readIds)) {
                 $cleanedItems = collect($snap['items'] ?? [])->map(function ($item) use ($excludedIds, $readIds) {

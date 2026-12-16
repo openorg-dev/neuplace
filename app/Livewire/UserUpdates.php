@@ -386,6 +386,8 @@ class UserUpdates extends BaseUpdates
 
             if ($spotlightLimit === 0) {
                 $this->spotlight = [];
+                // Spotlight is held back by the unread threshold: no refresh banner.
+                $this->spotlightPendingCount = 0;
             } else {
                 // 🧠 Filter Spotlight based on the active type and dynamic limit
                 $allSpotlight = collect($spotlightResult['items'] ?? [])
@@ -481,7 +483,11 @@ class UserUpdates extends BaseUpdates
             return;
         }
 
+        // Authorization + rate limit, as the other source actions do: a user may only
+        // change their own sources, and never create a setting for someone else's.
         try {
+            $this->authorizeActionWithRateLimit(\App\Models\Source::class, $sourceId, 'less-action', 'view');
+
             $setting = \App\Models\UserSourceSetting::firstOrCreate(
                 ['user_id' => $userId, 'source_id' => $sourceId]
             );
@@ -727,7 +733,9 @@ class UserUpdates extends BaseUpdates
         $context = new \App\Recon\DTO\ReconContext(user: $user, unreadCount: $unreadCount);
         $result = app(\App\Recon\ReconEngine::class)->runModule('spotlight', $user, $context);
 
-        $newPendingCount = $user->isLearningSources() ? 0 : ($result?->meta['pending_count'] ?? 0);
+        $spotlightHeldBack = $user->isLearningSources()
+            || app(\App\Domain\Updates\SpotlightEngine::class)->getDynamicLimit($unreadCount) === 0;
+        $newPendingCount = $spotlightHeldBack ? 0 : ($result?->meta['pending_count'] ?? 0);
 
         if ($this->spotlightPendingCount === $newPendingCount) {
             $this->skipRender();

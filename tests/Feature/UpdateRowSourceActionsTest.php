@@ -782,6 +782,27 @@ it('prevents a non-owner from toggling favorite, watchlist, or disable on anothe
         ->and(UserSourceSetting::where('user_id', $stranger->id)->where('source_id', $source->id)->exists())->toBeFalse();
 });
 
+it('prevents a non-owner from marking another user source as less', function (): void {
+    $owner = User::factory()->create();
+    $stranger = User::factory()->create();
+
+    $source = Source::factory()->create(['source_name' => 'Owner Only Less Source']);
+    UserSourceSetting::create([
+        'user_id' => $owner->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+    ]);
+
+    $this->actingAs($stranger);
+
+    Livewire::test(UserUpdates::class)
+        ->call('lessFromSource', $source->id)
+        ->assertDispatched('less-toggle-failed', sourceId: $source->id);
+
+    expect(UserSourceSetting::where('user_id', $stranger->id)->where('source_id', $source->id)->exists())->toBeFalse()
+        ->and($stranger->can('view', $source))->toBeFalse();
+});
+
 it('renders the Save toggle inside the actions tray as first or last button and keeps Play in the hover bar', function (): void {
     $user = User::factory()->create();
     $this->actingAs($user);
