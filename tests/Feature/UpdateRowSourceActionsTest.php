@@ -1,0 +1,757 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domain\Updates\DTO\UpdateDTO;
+use App\Domain\Updates\UpdateScorer;
+use App\Enums\SourceType;
+use App\Livewire\GlobalDisableHandler;
+use App\Livewire\GlobalFavoriteHandler;
+use App\Livewire\GlobalWatchlistHandler;
+use App\Livewire\Sources\ViewerList;
+use App\Livewire\Topics\TopicList;
+use App\Livewire\UserUpdates;
+use App\Models\ExtractedEmail;
+use App\Models\Source;
+use App\Models\User;
+use App\Models\UserSourceSetting;
+use App\Services\Pulse\DTO\GlobalMetrics;
+use App\Services\Pulse\DTO\SourceMetrics;
+use App\Services\Pulse\EmailMetricsAggregator;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Once;
+use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function (): void {
+    DB::statement('PRAGMA ignore_check_constraints = 1;');
+    Cache::flush();
+    Once::flush();
+});
+
+function mockSourceRowMetricsAggregator(int $sourceId, int $unreadCount = 1): void
+{
+    $mock = Mockery::mock(EmailMetricsAggregator::class);
+    $mock->shouldReceive('aggregate')
+        ->andReturn([
+            'sources' => collect([
+                new SourceMetrics(
+                    sourceId: $sourceId,
+                    totalCount: $unreadCount,
+                    readCount: 0,
+                    unreadCount: $unreadCount,
+                    engagedCount: 0,
+                    reminderCount: 0,
+                    lastSent: now(),
+                    firstSeen: now()->subDays(5),
+                    lastBeforeToday: now()->subDays(1),
+                    todayCount: $unreadCount,
+                    last24hCount: $unreadCount,
+                    engagementScore7d: 0,
+                    unreadHighValueCount: 0
+                ),
+            ]),
+            'global' => new GlobalMetrics(
+                totalEmails: $unreadCount,
+                unreadCount: $unreadCount,
+                savedCount: 0,
+                forgottenSavedCount: 0,
+                todayTotal: $unreadCount,
+                activeRemindersCount: 0,
+                engagedCount7d: 0,
+                youtubePendingCount: 0,
+                youtubeDiscoveredNames: [],
+                youtubeRemainingCount: 0
+            ),
+        ]);
+
+    app()->instance(EmailMetricsAggregator::class, $mock);
+}
+
+function seedSpotlightAndTodaySources(User $user, int $sourceCount = 4, int $emailsPerSource = 5): array
+{
+    $sources = [];
+
+    for ($i = 0; $i < $sourceCount; $i++) {
+        $source = Source::factory()->create([
+            'source_name' => "Editorial Feed {$i}",
+            'source_type' => SourceType::Email,
+            'topic' => 'design',
+            'status_tagging' => Source::STATUS_SUCCESS,
+            'created_at' => now()->subDays(10),
+        ]);
+
+        UserSourceSetting::create([
+            'user_id' => $user->id,
+            'source_id' => $source->id,
+            'status' => 'active',
+            'is_favorite' => false,
+            'watchlist_type' => null,
+            'created_at' => now()->subDays(10),
+        ]);
+
+        for ($j = 0; $j < $emailsPerSource; $j++) {
+            ExtractedEmail::factory()->create([
+                'user_id' => $user->id,
+                'source_id' => $source->id,
+                'subject' => "Feed {$i} Edition {$j}",
+                'sent_at' => now()->subMinutes(10 + ($i * $emailsPerSource) + $j),
+                'processed_at' => now()->subMinutes(10 + ($i * $emailsPerSource) + $j),
+                'read_at' => null,
+                'saved_at' => null,
+                'source_type' => 'email',
+            ]);
+        }
+
+        $sources[] = $source;
+    }
+
+    $scorerMock = Mockery::mock(UpdateScorer::class);
+    $scorerMock->shouldReceive('score')
+        ->andReturn([
+            'ranking' => 92,
+            'has_spike' => false,
+            'source_age_hours' => 240,
+        ]);
+    app()->instance(UpdateScorer::class, $scorerMock);
+
+    return $sources;
+}
+
+function assertUpdateRowActionsRendered(string $html): void
+{
+    expect($html)
+        ->toContain('actionsOpen: false')
+        ->toContain('x-show="actionsOpen"')
+        ->toContain('data-testid="update-row-actions-trigger')
+        ->toContain('toggleWatchlist()')
+        ->toContain('toggleFavorite()')
+        ->toContain('toggleDisable()')
+        ->toContain('Add to Watchlist')
+        ->toContain('Remove from Watchlist')
+        ->toContain('Add to Favorites')
+        ->toContain('Remove from Favorites')
+        ->toContain('Disable Source')
+        ->toContain('Enable Source');
+}
+
+it('renders update row source actions across all update lists with initial source flags', function (): void {
+    $user = User::factory()->create([
+        'created_at' => now()->subDays(60),
+        'preferences' => [
+            'auto_tagging' => true,
+            'home_feed' => ['pulse' => false, 'spotlight' => true],
+        ],
+    ]);
+    $this->actingAs($user);
+
+    // Seed Spotlight + Today candidates
+    seedSpotlightAndTodaySources($user, sourceCount: 4, emailsPerSource: 5);
+
+    // Seed a source that is favorited and on Watchlist, with saved + recently-read + today updates
+    $flaggedSource = Source::factory()->create([
+        'source_name' => 'Flagged Weekly',
+        'source_type' => SourceType::Email,
+        'topic' => 'design',
+        'status_tagging' => Source::STATUS_SUCCESS,
+    ]);
+    UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $flaggedSource->id,
+        'status' => 'active',
+        'is_favorite' => true,
+        'watchlist_type' => 'all',
+    ]);
+
+    ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $flaggedSource->id,
+        'subject' => 'Flagged Unread Saved Item',
+        'sent_at' => now()->subMinutes(5),
+        'processed_at' => now()->subMinutes(5),
+        'read_at' => null,
+        'saved_at' => now()->subMinutes(4),
+        'source_type' => 'email',
+    ]);
+
+    ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $flaggedSource->id,
+        'subject' => 'Flagged Recently Read Item',
+        'sent_at' => now()->subMinutes(30),
+        'processed_at' => now()->subMinutes(30),
+        'read_at' => now()->subMinutes(2),
+        'engaged_at' => now()->subMinutes(2),
+        'is_archived' => 1,
+        'saved_at' => null,
+        'source_type' => 'email',
+    ]);
+
+    // 1. UserUpdates: updates mode (Today + Spotlight + Watchlist)
+    $home = Livewire::test(UserUpdates::class, ['mode' => 'updates'])
+        ->call('loadFeeds');
+
+    expect($home->get('updates'))->not->toBeEmpty()
+        ->and($home->get('spotlight'))->not->toBeEmpty()
+        ->and($home->get('watchlist'))->not->toBeEmpty();
+
+    assertUpdateRowActionsRendered($home->html());
+
+    // 2. UserUpdates: favorites, watchlist, saved, recently-read
+    foreach (['favorites', 'watchlist', 'saved', 'recently-read'] as $mode) {
+        $component = Livewire::test(UserUpdates::class, ['mode' => $mode])
+            ->call('loadFeeds');
+
+        expect($component->get('updates'))
+            ->not->toBeEmpty("Expected updates to be populated in UserUpdates mode '{$mode}'");
+
+        $html = $component->html();
+        assertUpdateRowActionsRendered($html);
+        expect($html)
+            ->toContain('isSourceFavorited: true')
+            ->toContain('isSourceWatched: true')
+            ->toContain('isSourceDisabled: false');
+    }
+
+    // 3. Sources\ViewerList
+    mockSourceRowMetricsAggregator($flaggedSource->id, 1);
+    $sourceViewer = Livewire::test(ViewerList::class, ['sourceId' => $flaggedSource->id]);
+    assertUpdateRowActionsRendered($sourceViewer->html());
+
+    // 4. Topics\TopicList
+    $topicList = Livewire::test(TopicList::class, ['topic' => 'design']);
+    assertUpdateRowActionsRendered($topicList->html());
+});
+
+it('satisfies the binding DOM order, distinct trigger test ids, mobile flex-row, and init listener guard on an update row', function (): void {
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $source = Source::factory()->create([
+        'source_name' => 'Signal Notes',
+        'source_type' => SourceType::Email,
+    ]);
+    UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+        'is_favorite' => true,
+        'watchlist_type' => 'all',
+    ]);
+
+    $email = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Single Row Contract Check',
+        'sent_at' => now()->subMinutes(5),
+    ]);
+
+    $dto = UpdateDTO::fromModel($email->load('source'), null, 'UTC', false)->toLeanArray();
+    $dto['source']['is_favorite'] = true;
+    $dto['source']['watchlist_type'] = 'all';
+    $dto['source']['is_disabled'] = false;
+
+    $html = view('livewire.updates.list.index', [
+        'updates' => [$dto],
+        'section' => 'recent',
+        'timestampField' => 'sent_at',
+    ])->render();
+
+    assertUpdateRowActionsRendered($html);
+
+    // Distinct data-testid for desktop and mobile triggers (Second plan round #4)
+    preg_match_all('/data-testid="([^"]*update-row-actions-trigger[^"]*)"/', $html, $triggerMatches);
+    expect($triggerMatches[1])->toHaveCount(2)
+        ->and(array_unique($triggerMatches[1]))->toHaveCount(2);
+
+    // Trigger appears before the tray in the DOM for forward Tab navigation (Second plan round #2)
+    $firstTriggerPos = strpos($html, 'data-testid="'.$triggerMatches[1][0].'"');
+    $trayPos = strpos($html, 'x-show="actionsOpen"');
+    expect($firstTriggerPos)->not->toBeFalse()
+        ->and($trayPos)->not->toBeFalse()
+        ->and($firstTriggerPos)->toBeLessThan($trayPos);
+
+    // Mobile list card stays horizontal (!flex-row) (Second plan round #1)
+    expect($html)->toContain('!flex-row');
+
+    // Guard against duplicate disable-toggle-failed listener registration (Second plan round #3)
+    expect($html)->toMatch('/if\s*\(\s*!\s*this\._disableFailedCleanup\s*\)/');
+
+    // Escape guard attribute and non-colliding getters
+    expect($html)
+        ->toContain('data-row-actions-open')
+        ->toContain('isSourceFavorite')
+        ->toContain('isSourceWatched')
+        ->toContain('isSourceDisabled')
+        ->toContain('isSourceFavorited: true')
+        ->toContain('isSourceWatched: true')
+        ->toContain('isSourceDisabled: false');
+});
+
+it('omits the trigger and tray when sourceId is null while keeping null-safe Alpine state', function (): void {
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $email = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'subject' => 'Orphan Update Without Source',
+        'sent_at' => now()->subMinutes(5),
+    ]);
+
+    $dto = UpdateDTO::fromModel($email, null, 'UTC', false)->toLeanArray();
+    $dto['source_id'] = null;
+    $dto['source'] = [
+        'id' => null,
+        'name' => 'Unknown',
+        'domain' => null,
+        'is_favorite' => false,
+        'watchlist_type' => null,
+        'is_disabled' => false,
+    ];
+
+    $html = view('livewire.updates.list.index', [
+        'updates' => [$dto],
+        'section' => 'recent',
+        'timestampField' => 'sent_at',
+    ])->render();
+
+    expect($html)
+        ->toContain('sourceId: null')
+        ->toContain('actionsOpen: false')
+        ->not->toContain('update-row-actions-trigger')
+        ->not->toContain('x-show="actionsOpen"')
+        ->not->toContain('aria-label="Source actions"')
+        ->not->toContain('Add to Watchlist')
+        ->not->toContain('Add to Favorites')
+        ->not->toContain('Disable Source');
+});
+
+it('toggles favorite on, undoes it, and drops the source from favorites mode on unfavorite', function (): void {
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $source = Source::factory()->create(['source_name' => 'Favorite Feed']);
+    $setting = UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+        'is_favorite' => false,
+    ]);
+
+    ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Favorite Journey Article',
+        'sent_at' => now()->subMinutes(10),
+    ]);
+
+    // Off -> On
+    Livewire::test(GlobalFavoriteHandler::class)
+        ->dispatch('toggle-favorite', sourceId: $source->id)
+        ->assertDispatched(
+            'business.list.status.changed',
+            action: 'items_favorite_toggled',
+            ids: [$source->id],
+            data: ['isFavorite' => true]
+        );
+
+    expect($setting->fresh()->is_favorite)->toBeTrue();
+
+    $favorites = Livewire::test(UserUpdates::class, ['mode' => 'favorites'])
+        ->call('loadFeeds')
+        ->assertSee('Favorite Journey Article');
+
+    // On -> Off (undo)
+    Livewire::test(GlobalFavoriteHandler::class)
+        ->dispatch('toggle-favorite', sourceId: $source->id)
+        ->assertDispatched(
+            'business.list.status.changed',
+            action: 'items_favorite_toggled',
+            ids: [$source->id],
+            data: ['isFavorite' => false]
+        );
+
+    expect($setting->fresh()->is_favorite)->toBeFalse();
+
+    $favorites
+        ->dispatch(
+            'business.list.status.changed',
+            action: 'items_favorite_toggled',
+            ids: [$source->id],
+            data: ['isFavorite' => false]
+        )
+        ->assertDontSee('Favorite Journey Article');
+
+    // Off -> On again
+    Livewire::test(GlobalFavoriteHandler::class)
+        ->dispatch('toggle-favorite', sourceId: $source->id)
+        ->assertDispatched(
+            'business.list.status.changed',
+            action: 'items_favorite_toggled',
+            ids: [$source->id],
+            data: ['isFavorite' => true]
+        );
+
+    expect($setting->fresh()->is_favorite)->toBeTrue();
+
+    $favorites
+        ->dispatch(
+            'business.list.status.changed',
+            action: 'items_favorite_toggled',
+            ids: [$source->id],
+            data: ['isFavorite' => true]
+        )
+        ->assertSee('Favorite Journey Article');
+});
+
+it('toggles watchlist on and off and reloads UserUpdates watchlist section', function (): void {
+    $user = User::factory()->create([
+        'preferences' => [
+            'home_feed' => ['pulse' => false, 'spotlight' => false],
+        ],
+    ]);
+    $this->actingAs($user);
+
+    $source = Source::factory()->create(['source_name' => 'Watchlist Feed']);
+    $setting = UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+        'watchlist_type' => null,
+    ]);
+
+    ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Watched Breaking Update',
+        'sent_at' => now()->subMinutes(10),
+        'read_at' => null,
+    ]);
+
+    $home = Livewire::test(UserUpdates::class, ['mode' => 'updates'])
+        ->call('loadFeeds');
+
+    expect(collect($home->get('watchlist'))->pluck('subject')->all())
+        ->not->toContain('Watched Breaking Update');
+
+    // Off -> On
+    Livewire::test(GlobalWatchlistHandler::class)
+        ->dispatch('toggle-watchlist', sourceId: $source->id)
+        ->assertDispatched(
+            'business.list.status.changed',
+            action: 'items_watchlist_toggled',
+            ids: [$source->id],
+            data: ['isWatchlistActive' => true]
+        );
+
+    expect($setting->fresh()->watchlist_type)->toBe('all');
+
+    $home->dispatch(
+        'business.list.status.changed',
+        action: 'items_watchlist_toggled',
+        ids: [$source->id],
+        data: ['isWatchlistActive' => true]
+    );
+
+    expect(collect($home->get('watchlist'))->pluck('subject')->all())
+        ->toContain('Watched Breaking Update');
+
+    // On -> Off (undo)
+    Livewire::test(GlobalWatchlistHandler::class)
+        ->dispatch('toggle-watchlist', sourceId: $source->id)
+        ->assertDispatched(
+            'business.list.status.changed',
+            action: 'items_watchlist_toggled',
+            ids: [$source->id],
+            data: ['isWatchlistActive' => false]
+        );
+
+    expect($setting->fresh()->watchlist_type)->toBeNull();
+
+    $home->dispatch(
+        'business.list.status.changed',
+        action: 'items_watchlist_toggled',
+        ids: [$source->id],
+        data: ['isWatchlistActive' => false]
+    );
+
+    expect(collect($home->get('watchlist'))->pluck('subject')->all())
+        ->not->toContain('Watched Breaking Update');
+});
+
+it('handles the first-time disable modal cancel, confirm, and re-enable undo flow', function (): void {
+    $user = User::factory()->create([
+        'preferences' => [],
+    ]);
+    $this->actingAs($user);
+
+    $source = Source::factory()->create(['source_name' => 'Noisy Digest']);
+    $setting = UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+    ]);
+
+    // First click opens modal without changing status
+    $handler = Livewire::test(GlobalDisableHandler::class)
+        ->dispatch('toggle-disable', sourceId: $source->id)
+        ->assertSet('showFirstTimeModal', true);
+
+    expect($setting->fresh()->status)->toBe('active');
+
+    // Cancel reverts via disable-toggle-failed and keeps source active
+    $handler
+        ->call('cancelDisable')
+        ->assertSet('showFirstTimeModal', false)
+        ->assertDispatched('disable-toggle-failed', sourceId: $source->id);
+
+    expect($setting->fresh()->status)->toBe('active')
+        ->and($user->fresh()->preferences['has_seen_disable_modal'] ?? false)->toBeFalse();
+
+    // Second click + Confirm disables source and persists has_seen_disable_modal
+    $handler
+        ->dispatch('toggle-disable', sourceId: $source->id)
+        ->assertSet('showFirstTimeModal', true)
+        ->call('confirmDisable')
+        ->assertSet('showFirstTimeModal', false)
+        ->assertDispatched(
+            'business.list.status.changed',
+            action: 'items_mute_toggled',
+            ids: [$source->id],
+            data: ['isSourceDisabled' => true]
+        );
+
+    expect($setting->fresh()->status)->toBe('disabled')
+        ->and($user->fresh()->preferences['has_seen_disable_modal'] ?? false)->toBeTrue();
+
+    // Undo (re-enable) toggles back to active without showing the first-time modal
+    $handler
+        ->dispatch('toggle-disable', sourceId: $source->id)
+        ->assertSet('showFirstTimeModal', false)
+        ->assertDispatched(
+            'business.list.status.changed',
+            action: 'items_mute_toggled',
+            ids: [$source->id],
+            data: ['isSourceDisabled' => false]
+        );
+
+    expect($setting->fresh()->status)->toBe('active');
+});
+
+it('removes disabled source updates from both Today updates and Spotlight in UserUpdates', function (): void {
+    $user = User::factory()->create([
+        'created_at' => now()->subDays(60),
+        'preferences' => [
+            'has_seen_disable_modal' => true,
+            'home_feed' => ['pulse' => false, 'spotlight' => true],
+        ],
+    ]);
+    $this->actingAs($user);
+
+    seedSpotlightAndTodaySources($user, sourceCount: 4, emailsPerSource: 5);
+
+    $home = Livewire::test(UserUpdates::class, ['mode' => 'updates'])
+        ->call('loadFeeds');
+
+    $spotlightItems = collect($home->get('spotlight'));
+    $todayItems = collect($home->get('updates'));
+
+    expect($spotlightItems)->not->toBeEmpty()
+        ->and($todayItems)->not->toBeEmpty();
+
+    $extractSourceId = static fn (array $item): int => (int) ($item['source']['id'] ?? $item['source_id'] ?? 0);
+
+    $targetSourceId = $extractSourceId($spotlightItems->first());
+
+    expect($targetSourceId)->toBeGreaterThan(0)
+        ->and($todayItems->map($extractSourceId)->all())
+        ->toContain($targetSourceId);
+
+    Livewire::test(GlobalDisableHandler::class)
+        ->dispatch('toggle-disable', sourceId: $targetSourceId)
+        ->assertDispatched(
+            'business.list.status.changed',
+            action: 'items_mute_toggled',
+            ids: [$targetSourceId],
+            data: ['isSourceDisabled' => true]
+        );
+
+    $home->dispatch(
+        'business.list.status.changed',
+        action: 'items_mute_toggled',
+        ids: [$targetSourceId],
+        data: ['isSourceDisabled' => true]
+    );
+
+    $remainingTodaySourceIds = collect($home->get('updates'))
+        ->map($extractSourceId)
+        ->all();
+    $remainingSpotlightSourceIds = collect($home->get('spotlight'))
+        ->map($extractSourceId)
+        ->all();
+
+    expect($remainingTodaySourceIds)->not->toContain($targetSourceId)
+        ->and($remainingSpotlightSourceIds)->not->toContain($targetSourceId);
+});
+
+it('removes disabled source updates live from Topics\\TopicList on business.list.status.changed', function (): void {
+    $user = User::factory()->create([
+        'preferences' => [
+            'auto_tagging' => true,
+            'has_seen_disable_modal' => true,
+        ],
+    ]);
+    $this->actingAs($user);
+
+    $keptSource = Source::factory()->create([
+        'source_name' => 'Kept Design Feed',
+        'topic' => 'design',
+        'status_tagging' => Source::STATUS_SUCCESS,
+    ]);
+    $disabledSource = Source::factory()->create([
+        'source_name' => 'Silenced Design Feed',
+        'topic' => 'design',
+        'status_tagging' => Source::STATUS_SUCCESS,
+    ]);
+
+    UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $keptSource->id,
+        'status' => 'active',
+    ]);
+    UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $disabledSource->id,
+        'status' => 'active',
+    ]);
+
+    ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $keptSource->id,
+        'subject' => 'Still Wanted On Design',
+        'sent_at' => now()->subMinutes(10),
+    ]);
+    ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $disabledSource->id,
+        'subject' => 'Removed On Disable',
+        'sent_at' => now()->subMinutes(5),
+    ]);
+
+    $topicList = Livewire::test(TopicList::class, ['topic' => 'design'])
+        ->assertSee('Still Wanted On Design')
+        ->assertSee('Removed On Disable');
+
+    Livewire::test(GlobalDisableHandler::class)
+        ->dispatch('toggle-disable', sourceId: $disabledSource->id);
+
+    $topicList
+        ->dispatch(
+            'business.list.status.changed',
+            action: 'items_mute_toggled',
+            ids: [$disabledSource->id],
+            data: ['isSourceDisabled' => true]
+        )
+        ->assertSee('Still Wanted On Design')
+        ->assertDontSee('Removed On Disable');
+});
+
+it('keeps saved items visible after disabling their source with is_disabled set to true for undo', function (): void {
+    $user = User::factory()->create([
+        'preferences' => [
+            'has_seen_disable_modal' => true,
+        ],
+    ]);
+    $this->actingAs($user);
+
+    $source = Source::factory()->create(['source_name' => 'Saved Archive Source']);
+    UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+    ]);
+
+    ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Saved Reference Post',
+        'sent_at' => now()->subMinutes(20),
+        'saved_at' => now()->subMinutes(5),
+    ]);
+
+    $saved = Livewire::test(UserUpdates::class, ['mode' => 'saved'])
+        ->call('loadFeeds')
+        ->assertSee('Saved Reference Post');
+
+    expect($saved->get('updates')[0]['source']['is_disabled'] ?? null)->toBeFalse();
+
+    Livewire::test(GlobalDisableHandler::class)
+        ->dispatch('toggle-disable', sourceId: $source->id);
+
+    $saved
+        ->dispatch(
+            'business.list.status.changed',
+            action: 'items_mute_toggled',
+            ids: [$source->id],
+            data: ['isSourceDisabled' => true]
+        )
+        ->assertSee('Saved Reference Post');
+
+    expect($saved->get('updates')[0]['source']['is_disabled'] ?? null)->toBeTrue();
+
+    // Undo (re-enable)
+    Livewire::test(GlobalDisableHandler::class)
+        ->dispatch('toggle-disable', sourceId: $source->id);
+
+    $saved
+        ->dispatch(
+            'business.list.status.changed',
+            action: 'items_mute_toggled',
+            ids: [$source->id],
+            data: ['isSourceDisabled' => false]
+        )
+        ->assertSee('Saved Reference Post');
+
+    expect($saved->get('updates')[0]['source']['is_disabled'] ?? null)->toBeFalse();
+});
+
+it('prevents a non-owner from toggling favorite, watchlist, or disable on another user source', function (): void {
+    $owner = User::factory()->create();
+    $stranger = User::factory()->create([
+        'preferences' => [
+            'has_seen_disable_modal' => true,
+        ],
+    ]);
+
+    $source = Source::factory()->create(['source_name' => 'Owner Only Source']);
+    $ownerSetting = UserSourceSetting::create([
+        'user_id' => $owner->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+        'is_favorite' => false,
+        'watchlist_type' => null,
+    ]);
+
+    $this->actingAs($stranger);
+
+    Livewire::test(GlobalFavoriteHandler::class)
+        ->dispatch('toggle-favorite', sourceId: $source->id)
+        ->assertDispatched('favorite-toggle-failed', sourceId: $source->id);
+
+    Livewire::test(GlobalWatchlistHandler::class)
+        ->dispatch('toggle-watchlist', sourceId: $source->id)
+        ->assertDispatched('watchlist-toggle-failed', sourceId: $source->id);
+
+    Livewire::test(GlobalDisableHandler::class)
+        ->dispatch('toggle-disable', sourceId: $source->id)
+        ->assertDispatched('disable-toggle-failed', sourceId: $source->id);
+
+    $ownerSetting->refresh();
+    expect($ownerSetting->is_favorite)->toBeFalse()
+        ->and($ownerSetting->watchlist_type)->toBeNull()
+        ->and($ownerSetting->status)->toBe('active')
+        ->and(UserSourceSetting::where('user_id', $stranger->id)->where('source_id', $source->id)->exists())->toBeFalse();
+});
