@@ -726,7 +726,7 @@ document.addEventListener("alpine:init", () => {
             // so whether one was open is noted on the way down.
             window.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") {
-                    this._menuWasOpen = document.querySelector("[data-flux-menu]:popover-open, [data-flux-navmenu]:popover-open") !== null;
+                    this._menuWasOpen = document.querySelector("[data-flux-menu]:popover-open, [data-flux-navmenu]:popover-open, [data-row-actions-open]") !== null;
                 }
             }, true);
 
