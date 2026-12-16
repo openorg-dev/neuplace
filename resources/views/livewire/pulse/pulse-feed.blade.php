@@ -166,7 +166,7 @@
           </g>
         </svg>
 
-        <flux:text>
+        <flux:text variant="subtle">
           {{ __('Nothing new right now.') }}
         </flux:text>
       </div>
