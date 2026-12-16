@@ -24,7 +24,7 @@ class SpotlightEngine
             50 => 3,
         ]);
 
-        $limit = config('spotlight.limits.default', 6);
+        $limit = config('spotlight.limits.default', 4);
 
         // Find the lowest matching threshold
         foreach ($thresholds as $maxUnread => $outputLimit) {
@@ -56,6 +56,25 @@ class SpotlightEngine
         }, 'watchlist');
     }
 
+    public function getPenalizedIds(int $userId): array
+    {
+        return SpotlightSettingsCache::remember($userId, function () use ($userId) {
+            return UserSourceSetting::where('user_id', $userId)
+                ->where('intelligence_weight', '<', 1.0)
+                ->pluck('source_id')
+                ->toArray();
+        }, 'penalized');
+    }
+
+    protected function getExcludedSourceIds(int $userId): array
+    {
+        $mutedIds = $this->getDisabledIds($userId);
+        $alertIds = $this->getWatchlistSourceIds($userId);
+        $penalizedIds = $this->getPenalizedIds($userId);
+
+        return array_values(array_unique(array_merge($mutedIds, $alertIds, $penalizedIds)));
+    }
+
     protected function getIntelligenceWeights(int $userId): array
     {
         return SpotlightSettingsCache::remember($userId, function () use ($userId) {
@@ -82,10 +101,8 @@ class SpotlightEngine
         if ($snap) {
             $lastGenerated = \Illuminate\Support\Carbon::parse($snap['generated_at']);
 
-            // 🛡️ Fail-safe: Re-filter existing snapshot against current muted settings
-            $mutedIds = $this->getDisabledIds($userId);
-            $alertIds = $this->getWatchlistSourceIds($userId);
-            $excludedIds = array_unique(array_merge($mutedIds, $alertIds));
+            // 🛡️ Fail-safe: Re-filter existing snapshot against current muted/watchlist/penalized settings
+            $excludedIds = $this->getExcludedSourceIds($userId);
 
             if (! empty($excludedIds)) {
                 $originalCount = count($snap['items']);
@@ -238,9 +255,7 @@ class SpotlightEngine
             ->pluck('source_id')
             ->toArray();
 
-        $mutedIds = $this->getDisabledIds($userId);
-        $alertIds = $this->getWatchlistSourceIds($userId);
-        $excludedIds = array_unique(array_merge($mutedIds, $alertIds));
+        $excludedIds = $this->getExcludedSourceIds($userId);
 
         $candidates = ExtractedEmail::query()
             ->with([
@@ -322,7 +337,7 @@ class SpotlightEngine
             ->flatMap(fn ($sourceItems) => $sourceItems->take($diversityLimit))
             ->sortByDesc('intelligence_score');
 
-        // 🎯 Standardization: Process bursts FIRST, then TAKE 6 VISUAL UNITS
+        // 🎯 Standardization: Process bursts FIRST, then TAKE 4 VISUAL UNITS
         $userForDto = \Illuminate\Support\Facades\Auth::user();
         $tz = $userForDto?->timezone ?? 'UTC';
         $stripEmojis = $userForDto?->preferences['appearance']['strip_emojis'] ?? false;
@@ -331,7 +346,7 @@ class SpotlightEngine
             $pool->map(fn ($item) => UpdateDTO::fromModel($item, $this->resolveLabel($item, $userAgeDays), $tz, $stripEmojis)->toArray())
         );
 
-        $defaultLimit = config('spotlight.limits.default', 6);
+        $defaultLimit = config('spotlight.limits.default', 4);
         $spotlightItems = $allProcessed->take($defaultLimit)->values();
 
         $result = [
@@ -494,7 +509,7 @@ class SpotlightEngine
 
             $updatedItems = array_merge($snap['pending_items'], $flatExisting);
 
-            $defaultLimit = config('spotlight.limits.default', 6);
+            $defaultLimit = config('spotlight.limits.default', 4);
             $snap['items'] = $this->burstGrouper->process(collect($updatedItems))
                 ->take($defaultLimit)
                 ->values()

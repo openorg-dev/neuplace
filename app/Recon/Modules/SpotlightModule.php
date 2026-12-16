@@ -35,7 +35,7 @@ class SpotlightModule implements ReconModule
 
         $dynamicLimit = ($context->unreadCount !== null)
             ? $this->engine->getDynamicLimit($context->unreadCount)
-            : config('spotlight.limits.default', 6);
+            : config('spotlight.limits.default', 4);
 
         return new ReconResult(
             module: $this->name(),
