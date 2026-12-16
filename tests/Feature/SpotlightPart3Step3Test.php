@@ -361,3 +361,20 @@ it('drops Spotlight cards whose email was moved to Trash', function () {
 
     expect(collect($snap['items'])->pluck('id')->all())->toBe([$kept->id]);
 });
+
+it('never offers a card Spotlight already selected and dropped as new again', function () {
+    $userId = \App\Models\User::factory()->create()->id;
+    $items = collect(range(1, 4))->map(fn ($i) => ['id' => (string) $i, 'type' => 'single', 'source_id' => $i])->all();
+    \App\Cache\SpotlightSnapshotCache::put($userId, [
+        'items' => $items,
+        'ids' => ['1', '2', '3', '4'],
+        'initial_count' => 4,
+        'generated_at' => now()->toIso8601String(),
+    ]);
+
+    app(\App\Domain\Updates\SpotlightEngine::class)->trimSnapshot($userId, 2);
+
+    $snap = \App\Cache\SpotlightSnapshotCache::get($userId);
+    expect($snap['seen_ids'])->toContain('3', '4')
+        ->and($snap['ids'])->toBe(['1', '2']);
+});

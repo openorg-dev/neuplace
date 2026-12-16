@@ -106,6 +106,7 @@ class SpotlightEngine
             return;
         }
 
+        $snap['seen_ids'] = array_values(array_unique(array_merge($snap['seen_ids'] ?? [], $snap['ids'] ?? [])));
         $snap['items'] = array_values(array_slice($snap['items'], 0, $limit));
         $snap['ids'] = collect($snap['items'])
             ->flatMap(fn ($i) => ($i['type'] ?? 'single') === 'burst' ? collect($i['items'] ?? [])->pluck('id') : [$i['id']])
@@ -261,7 +262,7 @@ class SpotlightEngine
 
             foreach ($newCandidates as $item) {
                 // Check if already in snapshot (guards against race conditions)
-                if (in_array($item->id, $snap['ids'])) {
+                if (in_array($item->id, $snap['ids']) || in_array($item->id, $snap['seen_ids'] ?? [])) {
                     continue;
                 }
 
@@ -599,7 +600,13 @@ class SpotlightEngine
                     : [$item];
             })->toArray();
 
-            $updatedItems = array_merge($snap['pending_items'], $flatExisting);
+            // Cards already on screen keep their place; new items only fill free slots.
+            $updatedItems = array_merge($flatExisting, $snap['pending_items']);
+            $snap['seen_ids'] = array_values(array_unique(array_merge(
+                $snap['seen_ids'] ?? [],
+                $snap['ids'] ?? [],
+                collect($snap['pending_items'])->pluck('id')->all()
+            )));
 
             $defaultLimit = config('spotlight.limits.default', 4);
             $snap['items'] = $this->burstGrouper->process(collect($updatedItems))

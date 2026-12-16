@@ -398,6 +398,11 @@ class UserUpdates extends BaseUpdates
                     $engine->trimSnapshot($user->id, $spotlightLimit);
                 }
 
+                // Only offer new items when Spotlight has room for them.
+                if ($allSpotlight->count() >= $spotlightLimit) {
+                    $this->spotlightPendingCount = 0;
+                }
+
                 if ($this->type !== 'all') {
                     $this->spotlight = $allSpotlight->filter(fn ($item) => ($item['source_type'] ?? 'email') === $this->type)->toArray();
                 } else {
@@ -735,7 +740,8 @@ class UserUpdates extends BaseUpdates
 
         $spotlightHeldBack = $user->isLearningSources()
             || app(\App\Domain\Updates\SpotlightEngine::class)->getDynamicLimit($unreadCount) === 0;
-        $newPendingCount = $spotlightHeldBack ? 0 : ($result?->meta['pending_count'] ?? 0);
+        $spotlightFull = count($this->spotlight) >= app(\App\Domain\Updates\SpotlightEngine::class)->getDynamicLimit($unreadCount);
+        $newPendingCount = ($spotlightHeldBack || $spotlightFull) ? 0 : ($result?->meta['pending_count'] ?? 0);
 
         if ($this->spotlightPendingCount === $newPendingCount) {
             $this->skipRender();
