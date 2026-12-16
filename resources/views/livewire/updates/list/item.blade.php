@@ -522,7 +522,7 @@
               <div x-show="actionsOpen" x-cloak x-transition.opacity.duration.150ms x-on:click.stop class="flex items-center gap-2">
                 <flux:button size="sm" square variant="filled" class="transition-colors"
                   data-testid="save-toggle"
-                  x-on:click.stop="toggleSave()"
+                  x-on:click.stop="toggleSave(); actionsOpen = false"
                   x-bind:title="isSaved ? 'Unsave' : 'Save'"
                   x-bind:aria-label="isSaved ? 'Unsave' : 'Save'"
                   x-bind:class="isSaved ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
@@ -531,7 +531,7 @@
                 </flux:button>
 
                 <flux:button size="sm" square variant="filled" class="transition-colors"
-                  x-on:click.stop="toggleWatchlist()"
+                  x-on:click.stop="toggleWatchlist(); actionsOpen = false"
                   x-bind:title="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'"
                   x-bind:aria-label="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'"
                   x-bind:class="isSourceWatched ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
@@ -540,7 +540,7 @@
                 </flux:button>
 
                 <flux:button size="sm" square variant="filled" class="transition-colors"
-                  x-on:click.stop="toggleFavorite()"
+                  x-on:click.stop="toggleFavorite(); actionsOpen = false"
                   x-bind:title="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
                   x-bind:aria-label="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
                   x-bind:class="isSourceFavorite ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
@@ -549,7 +549,7 @@
                 </flux:button>
 
                 <flux:button size="sm" square variant="filled" class="transition-colors"
-                  x-on:click.stop="toggleDisable()"
+                  x-on:click.stop="toggleDisable(); actionsOpen = false"
                   x-bind:title="isSourceDisabled ? 'Enable Source' : 'Disable Source'"
                   x-bind:aria-label="isSourceDisabled ? 'Enable Source' : 'Disable Source'"
                   x-bind:class="isSourceDisabled ? 'text-red-500 bg-red-500/10 hover:bg-red-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
