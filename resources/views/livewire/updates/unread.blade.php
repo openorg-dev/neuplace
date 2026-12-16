@@ -11,6 +11,24 @@
     :showAvatar="$showAvatar" :showSenderName="$showSenderName" :timestampField="$timestampField" :collectionItemType="$collectionItemType" showTotalCount="true" :infiniteScrollEnabled="$infiniteScrollEnabled"
     :totalCount="$totalCount" :showTodaySection="$showTodaySection" :updates="$groupedUpdates" :viewMode="$viewMode">
 
+    <x-slot:actions>
+      <div class="flex items-center gap-1">
+        <flux:text variant="subtle" class="tabular-nums">
+          <span x-text="$store.sourceState.totalUnread">{{ (int) ($totalCount ?? 0) }}</span> unread
+        </flux:text>
+        @php $weeklyDelta = $unreadWeeklyDelta ?? null; @endphp
+        @if ($weeklyDelta !== null && $weeklyDelta !== 0)
+          <span class="ml-1 inline-flex" title="{{ abs($weeklyDelta) }} {{ $weeklyDelta < 0 ? 'fewer' : 'more' }} than last week">
+            @if ($weeklyDelta < 0)
+              <x-phosphor-trend-down class="size-4 text-red-400" />
+            @else
+              <x-phosphor-trend-up class="size-4 text-emerald-400" />
+            @endif
+          </span>
+        @endif
+      </div>
+    </x-slot:actions>
+
     {{-- <x-slot:mastheadExtra>
       <div class="w-full flex items-center gap-6 hidden">
         <div class="flex items-center gap-2">          

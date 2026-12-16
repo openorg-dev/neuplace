@@ -854,7 +854,7 @@ it('renders the Save toggle inside the actions tray as first or last button and 
     expect($html)->toContain('isSaved: true');
 
     // 2. Play stays in the hover bar (outside the tray) and isSaved no longer forces the hover bar open at rest.
-    $playNodes = $xpath->query('.//button[@aria-label="Play"]');
+    $playNodes = $xpath->query('.//button[@aria-label="Watch"]');
     expect($playNodes)->not->toBeFalse()
         ->and($playNodes->length)->toBe(1);
 
@@ -885,5 +885,5 @@ it('renders the Save toggle inside the actions tray as first or last button and 
     }
 
     expect($insideTray)->toBeFalse('Expected Play button to remain outside the actions tray')
-        ->and($hasHoverRevealAncestor)->toBeTrue('Expected Play button to appear on hover, next to the row actions');
+        ->and($hasHoverRevealAncestor)->toBeFalse('Expected Play button to be visible at rest, after the date in the subject line');
 });

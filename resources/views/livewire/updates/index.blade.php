@@ -22,33 +22,15 @@
             @if (! auth()->user()->sources()->exists())
             <flux:text variant="subtle" class="mr-2">No sources yet</flux:text>
             @else
-            @php
-              $weeklyDelta = $unreadWeeklyDelta ?? null;
-            @endphp
-            @if ($weeklyDelta !== null && $weeklyDelta !== 0)
-            @php
-              $absDelta = abs($weeklyDelta);
-              $trendTitle = $weeklyDelta < 0
-                ? "{$absDelta} fewer than last week"
-                : "{$absDelta} more than last week";
-            @endphp
-            <flux:text variant="subtle" class="inline-flex items-center tabular-nums mr-2" title="{{ $trendTitle }}">
-              @if ($weeklyDelta < 0)
-              <x-phosphor-arrow-down class="size-4 text-emerald-600 dark:text-emerald-400" />
-              @else
-              <x-phosphor-arrow-up class="size-4" />
-              @endif
-              <span>{{ $absDelta }}</span>
-            </flux:text>
-            @endif
-            <button type="button" class="flex items-center mr-2 cursor-pointer" aria-label="Unread"
+            <flux:button variant="ghost" size="sm" class="mr-2"
               @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'unread', title: 'Unread', icon: 'envelope-simple', url: '{{ route('unread.viewer') }}' })">
-              <flux:text variant="subtle" class="tabular-nums">
-                <span x-text="$store.sourceState.totalUnread">{{ (int) ($unreadCount ?? 0) }}</span> unread
-              </flux:text>
-            </button>
+              Unread
+            </flux:button>
             @endif
-            <flux:separator vertical class="my-1.5 mr-1" />
+            <flux:button variant="ghost" size="sm" square title="Favorites" aria-label="Favorites"
+              @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'favorites', title: 'Favorites', icon: 'star', url: '{{ route('favorites.viewer') }}' })">
+              <x-phosphor-star-fill class="size-5" />
+            </flux:button>
             {{-- The home Watchlist can be hidden while empty, so its page needs a way in of its own. --}}
             @if ($this->hasWatchedSources)
             <flux:button variant="ghost" size="sm" square title="Watchlist" aria-label="Watchlist"

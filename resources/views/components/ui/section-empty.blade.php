@@ -55,7 +55,7 @@
 
   <x-ui.list-card variant="outline" :hoverable="false" density="spacious" class="w-full">
     <div class="flex flex-col items-center justify-center gap-2 w-full text-center">
-      <svg viewBox="0 0 160 48" class="w-36 md:w-44 h-12 shrink-0 text-zinc-400 dark:text-zinc-500 fill-current overflow-hidden" aria-hidden="true">
+      <svg viewBox="0 0 160 48" class="w-36 md:w-44 h-12 shrink-0 opacity-80 text-zinc-400 dark:text-zinc-500 fill-current overflow-hidden" aria-hidden="true">
         <defs>
           <linearGradient id="pulseCactusGrad" x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" style="stop-color:#0d9488" />
@@ -105,7 +105,7 @@
         </g>
       </svg>
 
-      <flux:text variant="subtle">
+      <flux:text variant="subtle" size="sm">
         {{ $message }}
       </flux:text>
       {{ $slot }}

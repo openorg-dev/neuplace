@@ -79,9 +79,14 @@ it('computes weekly unread delta from items read before/after cutoff, received a
     $delta = app(UpdateQueryService::class)->getUnreadWeeklyDelta($user->id);
     expect($delta)->toBe(-1);
 
+    // The trend lives on the Unread page; the Updates header only has an Unread button.
+    Livewire::actingAs($user)
+        ->test(UserUpdates::class, ['mode' => 'unread'])
+        ->call('loadData')
+        ->assertSeeHtml('title="1 fewer than last week"');
+
     Livewire::actingAs($user)
         ->test(UserUpdates::class)
         ->call('loadData')
-        ->assertSeeHtml('title="1 fewer than last week"')
-        ->assertSee('1');
+        ->assertDontSeeHtml('than last week');
 });

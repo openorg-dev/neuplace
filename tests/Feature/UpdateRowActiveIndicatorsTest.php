@@ -399,7 +399,7 @@ function findIndicatorButtonsOutsideTray(array $row, string $kind): array
             $isOtherAction = str_contains($clickAttr, 'toggleFavorite()')
                 || str_contains($clickAttr, 'toggleWatchlist()')
                 || str_contains($clickAttr, 'toggleDisable()')
-                || $button->getAttribute('aria-label') === 'Play'
+                || $button->getAttribute('aria-label') === 'Watch'
                 || str_contains($testId, 'update-row-actions-trigger');
 
             if ($isOtherAction) {
@@ -562,7 +562,66 @@ function assertIndicatorVisibleOnMobileAndDesktop(array $row, string $kind): DOM
     return $button;
 }
 
-it('shows the Favorite indicator outside the tray in normal lists but omits it in the Favorites list', function (): void {
+/**
+ * Assert whether an active indicator's desktop trigger container stays visible at rest
+ * (non-soft lists) or is hidden behind md:invisible until hover/focus/selection/open (soft-feedback lists).
+ *
+ * @param  array<string, mixed>  $row
+ */
+function assertIndicatorDesktopRestVisibility(array $row, string $kind, bool $visibleAtRest): void
+{
+    $buttons = array_values(array_filter(
+        findIndicatorButtonsOutsideTray($row, $kind),
+        static fn (DOMElement $btn): bool => isIndicatorButtonVisible($btn, $row, actionsOpen: false)
+    ));
+    expect($buttons)->not->toBeEmpty("Expected a visible {$kind} indicator button outside the actions tray");
+
+    expect($row['state']['softFeedback'] ?? null)->toBe(! $visibleAtRest);
+
+    /** @var DOMElement $root */
+    $root = $row['element'];
+    $node = $buttons[0];
+    $container = null;
+
+    while ($node instanceof DOMElement && $node !== $root) {
+        $bindClass = trim($node->getAttribute('x-bind:class'));
+        if ($bindClass !== '' && str_contains($bindClass, 'md:invisible')) {
+            $container = $node;
+
+            break;
+        }
+        $node = $node->parentNode;
+    }
+
+    expect($container)->not->toBeNull("Expected an ancestor container with md:invisible binding for {$kind} indicator");
+
+    $bindClass = trim($container->getAttribute('x-bind:class'));
+    expect(preg_match('/^(.+?)\?\s*[\'"]([^\'"]*)[\'"]\s*:\s*[\'"]([^\'"]*)[\'"]$/s', $bindClass, $m))
+        ->toBe(1, "Expected ternary x-bind:class on indicator container, got: {$bindClass}");
+
+    $evalClass = static function (array $overrides) use ($m, $row): string {
+        $vars = array_merge($row['state'], ['isSelected' => false, 'actionsOpen' => false], $overrides);
+        $cond = evaluateAlpineCondition($m[1], $vars, $row['getters']);
+
+        return $cond ? $m[2] : $m[3];
+    };
+
+    $atRestClass = $evalClass([]);
+    if ($visibleAtRest) {
+        expect($atRestClass)->not->toContain('md:invisible');
+    } else {
+        $staticClasses = preg_split('/\s+/', trim($container->getAttribute('class'))) ?: [];
+        expect($atRestClass)->toContain('md:invisible')
+            ->and($staticClasses)->toContain('md:group-hover:visible')
+            ->and($staticClasses)->toContain('md:focus-within:visible');
+    }
+
+    // Selecting the row or opening the actions tray always reveals the container on desktop.
+    expect($evalClass(['isSelected' => true]))->not->toContain('md:invisible')
+        ->and($evalClass(['actionsOpen' => true]))->not->toContain('md:invisible');
+}
+
+it('shows the Favorite indicator outside the tray in every list, visible at rest in normal lists and hover-only on desktop in soft-feedback lists', function (): void {
     $user = User::factory()->create([
         'preferences' => [
             'auto_tagging' => true,
@@ -607,38 +666,42 @@ it('shows the Favorite indicator outside the tray in normal lists but omits it i
         'source_type' => 'email',
     ]);
 
-    // 1. Normal list: Home feed (Today)
+    // 1. Normal (non-soft) list: Home feed (Today) — visible at rest on desktop
     $homeHtml = Livewire::test(UserUpdates::class, ['mode' => 'updates'])
         ->call('loadFeeds')
         ->html();
     $homeRow = findUpdateRow($homeHtml, 'Alpha Favorite Issue', section: 'today');
 
     assertIndicatorVisibleOnMobileAndDesktop($homeRow, 'favorite');
+    assertIndicatorDesktopRestVisibility($homeRow, 'favorite', visibleAtRest: true);
     expect(rowShowsActiveIndicator($homeRow, 'watchlist'))->toBeFalse()
         ->and(rowShowsActiveIndicator($homeRow, 'disable'))->toBeFalse();
 
-    // 2. Normal list: Saved
+    // 2. Soft-feedback list: Saved — indicator rendered, hover-only on desktop at rest
     $savedHtml = Livewire::test(UserUpdates::class, ['mode' => 'saved'])
         ->call('loadFeeds')
         ->html();
     $savedRow = findUpdateRow($savedHtml, 'Alpha Favorite Saved Issue');
 
     assertIndicatorVisibleOnMobileAndDesktop($savedRow, 'favorite');
+    assertIndicatorDesktopRestVisibility($savedRow, 'favorite', visibleAtRest: false);
 
-    // 3. Normal list: TopicList
+    // 3. Normal (non-soft) list: TopicList — visible at rest on desktop
     $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
     $topicRow = findUpdateRow($topicHtml, 'Alpha Favorite Issue');
 
     assertIndicatorVisibleOnMobileAndDesktop($topicRow, 'favorite');
+    assertIndicatorDesktopRestVisibility($topicRow, 'favorite', visibleAtRest: true);
 
-    // 4. Favorites list: Favorite indicator must NOT be shown outside the tray
+    // 4. Soft-feedback list: Favorites — Favorite indicator still renders outside the tray, hover-only on desktop at rest
     $favoritesHtml = Livewire::test(UserUpdates::class, ['mode' => 'favorites'])
         ->call('loadFeeds')
         ->html();
     $favoritesRow = findUpdateRow($favoritesHtml, 'Alpha Favorite Issue');
 
-    expect(rowShowsActiveIndicator($favoritesRow, 'favorite'))->toBeFalse()
-        ->and($favoritesHtml)->toContain('x-show="actionsOpen"')
+    assertIndicatorVisibleOnMobileAndDesktop($favoritesRow, 'favorite');
+    assertIndicatorDesktopRestVisibility($favoritesRow, 'favorite', visibleAtRest: false);
+    expect($favoritesHtml)->toContain('x-show="actionsOpen"')
         ->and($favoritesHtml)->toContain('toggleFavorite()');
 });
 
@@ -716,7 +779,7 @@ it('shows the Watchlist indicator outside the tray in normal lists but omits it 
         ->and($watchlistHtml)->toContain('toggleWatchlist()');
 });
 
-it('keeps non-redundant indicators visible in Favorites and Watchlist lists when a source has both flags', function (): void {
+it('renders both Favorite and Watchlist indicators in Favorites and Watchlist lists with soft-feedback hover-only visibility on desktop', function (): void {
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -740,23 +803,27 @@ it('keeps non-redundant indicators visible in Favorites and Watchlist lists when
         'processed_at' => now()->subMinutes(10),
     ]);
 
-    // In Favorites list: Favorite is suppressed, Watchlist still shows
+    // In Favorites list (soft-feedback): both Favorite and Watchlist render, hover-only on desktop at rest
     $favoritesHtml = Livewire::test(UserUpdates::class, ['mode' => 'favorites'])
         ->call('loadFeeds')
         ->html();
     $favoritesRow = findUpdateRow($favoritesHtml, 'Gamma Dual Update');
 
-    expect(rowShowsActiveIndicator($favoritesRow, 'favorite'))->toBeFalse();
+    assertIndicatorVisibleOnMobileAndDesktop($favoritesRow, 'favorite');
     assertIndicatorVisibleOnMobileAndDesktop($favoritesRow, 'watchlist');
+    assertIndicatorDesktopRestVisibility($favoritesRow, 'favorite', visibleAtRest: false);
+    assertIndicatorDesktopRestVisibility($favoritesRow, 'watchlist', visibleAtRest: false);
 
-    // In Watchlist list: Watchlist and Favorite both show
+    // In Watchlist list (soft-feedback): both Watchlist and Favorite render, hover-only on desktop at rest
     $watchlistHtml = Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])
         ->call('loadFeeds')
         ->html();
     $watchlistRow = findUpdateRow($watchlistHtml, 'Gamma Dual Update');
 
-    expect(rowShowsActiveIndicator($watchlistRow, 'watchlist'))->toBeTrue();
+    assertIndicatorVisibleOnMobileAndDesktop($watchlistRow, 'watchlist');
     assertIndicatorVisibleOnMobileAndDesktop($watchlistRow, 'favorite');
+    assertIndicatorDesktopRestVisibility($watchlistRow, 'watchlist', visibleAtRest: false);
+    assertIndicatorDesktopRestVisibility($watchlistRow, 'favorite', visibleAtRest: false);
 });
 
 it('shows the Disable indicator outside the tray for a disabled source', function (): void {
@@ -969,13 +1036,13 @@ it('keeps date, Play, Save, and actions triggers intact alongside active indicat
     // Date, Play (in hover bar, outside tray), Save (inside tray), and desktop/mobile '...' triggers remain intact
     expect($html)
         ->toContain('whitespace-nowrap')
-        ->toContain('aria-label="Play"')
+        ->toContain('aria-label="Watch"')
         ->toContain('data-testid="update-row-actions-trigger-desktop"')
         ->toContain('data-testid="update-row-actions-trigger-mobile"')
         ->toContain('x-show="actionsOpen"');
 });
 
-it('shows the Saved indicator outside the tray in normal lists but omits it in the Saved list', function (): void {
+it('shows the Saved indicator outside the tray in every list, visible at rest in normal lists and hover-only on desktop in soft-feedback lists', function (): void {
     $user = User::factory()->create([
         'preferences' => [
             'auto_tagging' => true,
@@ -1009,37 +1076,41 @@ it('shows the Saved indicator outside the tray in normal lists but omits it in t
         'source_type' => 'email',
     ]);
 
-    // 1. Normal list: Favorites
+    // 1. Soft-feedback list: Favorites — Saved indicator renders, hover-only on desktop at rest
     $favoritesHtml = Livewire::test(UserUpdates::class, ['mode' => 'favorites'])
         ->call('loadFeeds')
         ->html();
     $favoritesRow = findUpdateRow($favoritesHtml, 'Theta Saved Article');
 
     assertIndicatorVisibleOnMobileAndDesktop($favoritesRow, 'saved');
+    assertIndicatorDesktopRestVisibility($favoritesRow, 'saved', visibleAtRest: false);
     expect(findSaveToggleButtonsInsideTray($favoritesRow))->not->toBeEmpty();
 
-    // 2. Normal list: Watchlist
+    // 2. Soft-feedback list: Watchlist — Saved indicator renders, hover-only on desktop at rest
     $watchlistHtml = Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])
         ->call('loadFeeds')
         ->html();
     $watchlistRow = findUpdateRow($watchlistHtml, 'Theta Saved Article');
 
     assertIndicatorVisibleOnMobileAndDesktop($watchlistRow, 'saved');
+    assertIndicatorDesktopRestVisibility($watchlistRow, 'saved', visibleAtRest: false);
 
-    // 3. Normal list: TopicList
+    // 3. Normal (non-soft) list: TopicList — Saved indicator renders and stays visible at rest on desktop
     $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
     $topicRow = findUpdateRow($topicHtml, 'Theta Saved Article');
 
     assertIndicatorVisibleOnMobileAndDesktop($topicRow, 'saved');
+    assertIndicatorDesktopRestVisibility($topicRow, 'saved', visibleAtRest: true);
 
-    // 4. Saved list: Saved indicator must NOT be shown outside the tray, while Save toggle stays inside the tray
+    // 4. Soft-feedback list: Saved — Saved indicator still renders outside the tray, hover-only on desktop at rest, while Save toggle stays inside the tray
     $savedHtml = Livewire::test(UserUpdates::class, ['mode' => 'saved'])
         ->call('loadFeeds')
         ->html();
     $savedRow = findUpdateRow($savedHtml, 'Theta Saved Article');
 
-    expect(rowShowsActiveIndicator($savedRow, 'saved'))->toBeFalse()
-        ->and(findSaveToggleButtonsInsideTray($savedRow))->not->toBeEmpty();
+    assertIndicatorVisibleOnMobileAndDesktop($savedRow, 'saved');
+    assertIndicatorDesktopRestVisibility($savedRow, 'saved', visibleAtRest: false);
+    expect(findSaveToggleButtonsInsideTray($savedRow))->not->toBeEmpty();
 });
 
 it('shows no Saved indicator for an unsaved update while keeping Save inside the tray', function (): void {
@@ -1130,7 +1201,7 @@ it('updates the Saved indicator across a user toggle journey (off, on, off, on a
     expect(rowShowsActiveIndicator(findUpdateRow($topicHtml, 'Kappa Save Journey Article'), 'saved'))
         ->toBeFalse();
 
-    // 2. Off -> On: Saved indicator appears in TopicList, stays omitted in Saved list
+    // 2. Off -> On: Saved indicator appears at rest in TopicList and hover-only on desktop in Saved list
     Livewire::test(GlobalSaveHandler::class)
         ->dispatch('toggle-save', updateId: $email->id)
         ->assertDispatched(
@@ -1143,12 +1214,15 @@ it('updates the Saved indicator across a user toggle journey (off, on, off, on a
     expect($email->fresh()->saved_at)->not->toBeNull();
 
     $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
-    assertIndicatorVisibleOnMobileAndDesktop(findUpdateRow($topicHtml, 'Kappa Save Journey Article'), 'saved');
+    $topicRow = findUpdateRow($topicHtml, 'Kappa Save Journey Article');
+    assertIndicatorVisibleOnMobileAndDesktop($topicRow, 'saved');
+    assertIndicatorDesktopRestVisibility($topicRow, 'saved', visibleAtRest: true);
 
     $saved = Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds')
         ->assertSee('Kappa Save Journey Article');
-    expect(rowShowsActiveIndicator(findUpdateRow($saved->html(), 'Kappa Save Journey Article'), 'saved'))
-        ->toBeFalse();
+    $savedRow = findUpdateRow($saved->html(), 'Kappa Save Journey Article');
+    assertIndicatorVisibleOnMobileAndDesktop($savedRow, 'saved');
+    assertIndicatorDesktopRestVisibility($savedRow, 'saved', visibleAtRest: false);
 
     // 3. On -> Off (undo): Saved indicator disappears from TopicList and row leaves Saved list
     Livewire::test(GlobalSaveHandler::class)
@@ -1169,7 +1243,7 @@ it('updates the Saved indicator across a user toggle journey (off, on, off, on a
     Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds')
         ->assertDontSee('Kappa Save Journey Article');
 
-    // 4. Off -> On again: Saved indicator reappears in TopicList and remains omitted in Saved list
+    // 4. Off -> On again: Saved indicator reappears at rest in TopicList and hover-only on desktop in Saved list
     Livewire::test(GlobalSaveHandler::class)
         ->dispatch('toggle-save', updateId: $email->id)
         ->assertDispatched(
@@ -1182,10 +1256,13 @@ it('updates the Saved indicator across a user toggle journey (off, on, off, on a
     expect($email->fresh()->saved_at)->not->toBeNull();
 
     $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
-    assertIndicatorVisibleOnMobileAndDesktop(findUpdateRow($topicHtml, 'Kappa Save Journey Article'), 'saved');
+    $topicRowAgain = findUpdateRow($topicHtml, 'Kappa Save Journey Article');
+    assertIndicatorVisibleOnMobileAndDesktop($topicRowAgain, 'saved');
+    assertIndicatorDesktopRestVisibility($topicRowAgain, 'saved', visibleAtRest: true);
 
     $savedAgain = Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds')
         ->assertSee('Kappa Save Journey Article');
-    expect(rowShowsActiveIndicator(findUpdateRow($savedAgain->html(), 'Kappa Save Journey Article'), 'saved'))
-        ->toBeFalse();
+    $savedRowAgain = findUpdateRow($savedAgain->html(), 'Kappa Save Journey Article');
+    assertIndicatorVisibleOnMobileAndDesktop($savedRowAgain, 'saved');
+    assertIndicatorDesktopRestVisibility($savedRowAgain, 'saved', visibleAtRest: false);
 });

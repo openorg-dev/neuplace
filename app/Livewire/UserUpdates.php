@@ -337,7 +337,7 @@ class UserUpdates extends BaseUpdates
         $unreadCount = $queryService->getUnreadCount($userId);
         $this->unreadCount = $unreadCount;
 
-        if (! $this->weeklyDeltaLoaded && $this->mode === 'updates') {
+        if (! $this->weeklyDeltaLoaded && in_array($this->mode, ['updates', 'unread'], true)) {
             $this->unreadWeeklyDelta = $queryService->getUnreadWeeklyDelta($userId);
             $this->weeklyDeltaLoaded = true;
         }
@@ -704,7 +704,7 @@ class UserUpdates extends BaseUpdates
         $unreadCount = $queryService->getUnreadCount($userId);
         $this->unreadCount = $unreadCount;
 
-        if (! $this->weeklyDeltaLoaded && $this->mode === 'updates') {
+        if (! $this->weeklyDeltaLoaded && in_array($this->mode, ['updates', 'unread'], true)) {
             $this->unreadWeeklyDelta = $queryService->getUnreadWeeklyDelta($userId);
             $this->weeklyDeltaLoaded = true;
         }

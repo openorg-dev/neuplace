@@ -64,6 +64,6 @@
       @endforeach
     </div>
   @else
-    <x-ui.section-empty :message="__('Nothing new right now.')" />
+    <x-ui.section-empty :message="__('Nothing new.')" />
   @endif
 </div>

@@ -11,9 +11,14 @@
   $itemId = $update['id'];
   $sectionName = $section ?? 'all';
   $listContext = $collectionItemType ?? 'updates';
-  $hideWatchlistIndicator = false; // shown in the Watchlist too (Kaan, 2026-12-16)
-  $hideFavoriteIndicator = $sectionName === 'favorites' || $listContext === 'favorites';
-  $hideSavedIndicator = $sectionName === 'saved' || $listContext === 'saved';
+  // Indicators show in every list. Soft feedback: where the state is implied by the page
+  // (Favorites, Watchlist, Saved, single-source lists) they appear only on hover (Kaan, 2026-12-16).
+  $hideWatchlistIndicator = false;
+  $hideFavoriteIndicator = false;
+  $hideSavedIndicator = false;
+  $softFeedback = in_array($listContext, ['favorites', 'watchlist', 'saved'], true)
+      || in_array($sectionName, ['favorites', 'watchlist', 'saved'], true)
+      || (($showAvatar ?? true) && ! ($showSenderName ?? true));
   $isRead = ($update['read_at'] ?? null) !== null ? 'true' : 'false';
   $isEngaged = ($update['engaged_at'] ?? null) !== null ? 'true' : 'false';
   $forceRead = ($forceRead ?? true) ? 'true' : 'false';
@@ -95,6 +100,7 @@
     context: '{{ $collectionItemType ?? 'updates' }}',
     hideWatchlistIndicator: {{ $hideWatchlistIndicator ? 'true' : 'false' }},
     hideFavoriteIndicator: {{ $hideFavoriteIndicator ? 'true' : 'false' }},
+    softFeedback: {{ $softFeedback ? 'true' : 'false' }},
     hideSavedIndicator: {{ $hideSavedIndicator ? 'true' : 'false' }},
 
     get isSourceFavorite() {
@@ -368,9 +374,29 @@
               x-bind:class="isRead ? 'md:text-zinc-400' : 'md:text-zinc-200'">
               {{ $maxSubjectLength ? Str::limit($update['subject'] ?? '—', $maxSubjectLength) : ($update['subject'] ?? '—') }}
             </flux:text>
-            @if ($showAvatar && $showSenderName)
               <flux:text variant="subtle" class="hidden md:block shrink-0 whitespace-nowrap" title="{{ $humanDate }}">{{ $compactDate }}</flux:text>
-            @endif
+          @if ($showPlay && $youtubeVideoId)
+            <div class="hidden md:flex shrink-0">
+              <flux:button
+                    variant="ghost" class="shrink-0" data-testid="update-row-play"
+                    size="sm"
+                    square
+                    tooltip="Watch"
+                    aria-label="Watch"
+                    x-on:click.stop="
+                      const ms = $store.mediaScreen;
+                      if (ms && ms.available && ms.enabled && !ms.override && ms.screenOnline) {
+                        ms.send({{ Js::from($youtubeVideoId) }});
+                      } else {
+                        window.open('https://www.youtube.com/watch?v=' + {{ Js::from($youtubeVideoId) }}, '_blank', 'noopener');
+                      }
+                      $wire.markPlayed({{ Js::from($itemId) }});
+                    "
+                  >
+                    <x-phosphor-arrow-up-right-bold class="size-4 text-zinc-200" />
+                  </flux:button>
+            </div>
+          @endif
           </div>
 
           <div class="flex md:hidden items-baseline gap-1.5 min-w-0">
@@ -385,17 +411,6 @@
     <!-- Right side (Actions & Time) -->
     <div class="{{ $sourceId ? 'flex' : 'hidden md:flex' }} md:static items-center justify-end md:self-stretch shrink-0 md:min-h-[2rem] gap-4">
 
-      @if (!($showAvatar && $showSenderName))
-      <div class="hidden md:flex items-center justify-end w-full transition-opacity duration-200"
-        x-show="!actionsOpen">
-        <div>
-          {{-- Keep on a single line so action buttons do not wrap the date. --}}
-          <flux:text variant="subtle" class="whitespace-nowrap">
-            {{ $humanDate }}
-          </flux:text>
-        </div>
-      </div>
-      @endif
 
       <!-- Desktop Action Menu (Play/Spotlight thumbs-down visible on hover/focus or if selected/open/penalized; active indicators & trigger also visible when an indicator is active) -->
       <div class="flex items-center justify-end transition-opacity duration-200 cursor-default">
@@ -407,32 +422,9 @@
           @endphp
 
 
-          @if ($showPlay && $youtubeVideoId)
-            <div class="hidden md:flex md:invisible md:group-hover:visible md:focus-within:visible" x-show="!actionsOpen"
-              x-bind:class="isSelected ? '!visible' : ''">
-              <flux:button
-                    variant="filled" class="shrink-0" data-testid="update-row-play"
-                    size="sm"
-                    square
-                    tooltip="Play"
-                    aria-label="Play"
-                    x-on:click.stop="
-                      const ms = $store.mediaScreen;
-                      if (ms && ms.available && ms.enabled && !ms.override && ms.screenOnline) {
-                        ms.send({{ Js::from($youtubeVideoId) }});
-                      } else {
-                        window.open('https://www.youtube.com/watch?v=' + {{ Js::from($youtubeVideoId) }}, '_blank', 'noopener');
-                      }
-                      $wire.markPlayed({{ Js::from($itemId) }});
-                    "
-                  >
-                    <x-phosphor-play-fill class="size-4 text-zinc-200" />
-                  </flux:button>
-            </div>
-          @endif
           @if ($sourceId)
             <div class="flex flex-row-reverse items-center gap-2 md:group-hover:visible md:focus-within:visible"
-              x-bind:class="(isSelected || actionsOpen || hasActiveIndicator || (section === 'spotlight' && isPenalized)) ? '' : 'md:invisible'">
+              x-bind:class="(isSelected || actionsOpen || (hasActiveIndicator && !softFeedback)) ? '' : 'md:invisible'">
               <flux:button
                 variant="filled"
                 size="sm"

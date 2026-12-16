@@ -62,21 +62,21 @@ it('walks the PulseFeed empty-state journey from cards to dismiss all to a new i
         ->test(PulseFeed::class)
         ->assertSee('Source Alpha sent more updates than usual.')
         ->assertSee('Source Beta sent more updates than usual.')
-        ->assertDontSee('Nothing new right now.');
+        ->assertDontSee('Nothing new.');
 
     $component->call('handlePulseAction', 'p:spike:1', -1)
         ->assertDontSee('Source Alpha sent more updates than usual.')
         ->assertSee('Source Beta sent more updates than usual.')
-        ->assertDontSee('Nothing new right now.');
+        ->assertDontSee('Nothing new.');
 
     $component->call('handlePulseAction', 'p:spike:2', -1)
         ->assertDontSee('Source Alpha sent more updates than usual.')
         ->assertDontSee('Source Beta sent more updates than usual.')
-        ->assertSee('Nothing new right now.');
+        ->assertSee('Nothing new.');
 
     $component->call('refreshPulse')
         ->assertSee('Source Gamma just surged today.')
-        ->assertDontSee('Nothing new right now.');
+        ->assertDontSee('Nothing new.');
 });
 
 it('keeps the Pulse section header rendered without pulseCount x-show when Pulse is enabled', function () {
