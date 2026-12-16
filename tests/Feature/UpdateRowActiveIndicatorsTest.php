@@ -6,6 +6,7 @@ use App\Domain\Updates\DTO\UpdateDTO;
 use App\Enums\SourceType;
 use App\Livewire\GlobalDisableHandler;
 use App\Livewire\GlobalFavoriteHandler;
+use App\Livewire\GlobalSaveHandler;
 use App\Livewire\GlobalWatchlistHandler;
 use App\Livewire\Topics\TopicList;
 use App\Livewire\UserUpdates;
@@ -109,7 +110,7 @@ function parseUpdateRows(string $html): array
         }
 
         $getters = [];
-        if (preg_match_all('/get\s+([a-zA-Z_$][\w$]*)\s*\(\s*\)\s*\{\s*return\s+([^;]+);/s', $xData, $matches, PREG_SET_ORDER)) {
+        if (preg_match_all('/get\s+([a-zA-Z_$][\w$]*)\s*\(\s*\)\s*\{\s*return\s+([^;}]+)/s', $xData, $matches, PREG_SET_ORDER)) {
             foreach ($matches as $match) {
                 $name = $match[1];
                 if (in_array($name, ['isSourceFavorite', 'isSourceWatched', 'isSourceDisabled'], true)) {
@@ -335,24 +336,95 @@ function isInsideActionsTray(DOMElement $button, DOMElement $rowRoot): bool
 }
 
 /**
- * Find indicator buttons OUTSIDE the actionsOpen tray for a given action ('favorite'|'watchlist'|'disable').
+ * Find Save toggle buttons INSIDE the actionsOpen tray.
+ *
+ * @param  array<string, mixed>  $row
+ * @return array<int, DOMElement>
+ */
+function findSaveToggleButtonsInsideTray(array $row): array
+{
+    /** @var DOMElement $root */
+    $root = $row['element'];
+    /** @var DOMXPath $xpath */
+    $xpath = $row['xpath'];
+
+    $buttons = [];
+    foreach ($xpath->query('.//button', $root) ?: [] as $button) {
+        if (! $button instanceof DOMElement) {
+            continue;
+        }
+
+        if (! isInsideActionsTray($button, $root)) {
+            continue;
+        }
+
+        $testId = $button->getAttribute('data-testid');
+        $xData = $button->getAttribute('x-data');
+        if ($testId === 'save-toggle' || str_contains($xData, 'saveToggle')) {
+            $buttons[] = $button;
+        }
+    }
+
+    return $buttons;
+}
+
+/**
+ * Find indicator buttons OUTSIDE the actionsOpen tray for a given action ('favorite'|'watchlist'|'disable'|'saved').
  *
  * @param  array<string, mixed>  $row
  * @return array<int, DOMElement>
  */
 function findIndicatorButtonsOutsideTray(array $row, string $kind): array
 {
+    /** @var DOMElement $root */
+    $root = $row['element'];
+    /** @var DOMXPath $xpath */
+    $xpath = $row['xpath'];
+
+    if ($kind === 'saved') {
+        $buttons = [];
+        foreach ($xpath->query('.//button', $root) ?: [] as $button) {
+            if (! $button instanceof DOMElement) {
+                continue;
+            }
+
+            if (isInsideActionsTray($button, $root)) {
+                continue;
+            }
+
+            $clickAttr = $button->getAttribute('x-on:click.stop').' '.$button->getAttribute('x-on:click');
+            $xDataAttr = $button->getAttribute('x-data');
+            $testId = strtolower($button->getAttribute('data-testid'));
+
+            $isOtherAction = str_contains($clickAttr, 'toggleFavorite()')
+                || str_contains($clickAttr, 'toggleWatchlist()')
+                || str_contains($clickAttr, 'toggleDisable()')
+                || $button->getAttribute('aria-label') === 'Play'
+                || str_contains($testId, 'update-row-actions-trigger');
+
+            if ($isOtherAction) {
+                continue;
+            }
+
+            $isSaveIndicator = str_contains($clickAttr, 'toggleSave')
+                || str_contains($clickAttr, 'toggle-save')
+                || (str_contains($xDataAttr, 'saveToggle') && str_contains($clickAttr, 'toggle'))
+                || str_contains($testId, 'save');
+
+            if ($isSaveIndicator) {
+                $buttons[] = $button;
+            }
+        }
+
+        return $buttons;
+    }
+
     $handler = match ($kind) {
         'favorite' => 'toggleFavorite()',
         'watchlist' => 'toggleWatchlist()',
         'disable' => 'toggleDisable()',
         default => throw new InvalidArgumentException("Unknown indicator kind: {$kind}"),
     };
-
-    /** @var DOMElement $root */
-    $root = $row['element'];
-    /** @var DOMXPath $xpath */
-    $xpath = $row['xpath'];
 
     $buttons = [];
     foreach ($xpath->query('.//button', $root) ?: [] as $button) {
@@ -442,12 +514,21 @@ function assertIndicatorVisibleOnMobileAndDesktop(array $row, string $kind): DOM
     // Must be a filled Flux button.
     expect($button->hasAttribute('data-flux-button'))->toBeTrue("Expected {$kind} indicator to be a Flux button");
 
-    // Active styling: amber for Watchlist/Favorite, red or amber for Disable.
+    // Active styling: amber for Watchlist/Favorite/Saved, red or amber for Disable.
     $styleSource = $button->getAttribute('class').' '.$button->getAttribute('x-bind:class').' '.$button->ownerDocument->saveHTML($button);
-    if (in_array($kind, ['favorite', 'watchlist'], true)) {
+    if (in_array($kind, ['favorite', 'watchlist', 'saved'], true)) {
         expect($styleSource)->toContain('text-amber-500');
     } else {
         expect(str_contains($styleSource, 'text-red-500') || str_contains($styleSource, 'text-amber-500'))->toBeTrue();
+    }
+
+    if ($kind === 'saved') {
+        $clickAttr = $button->getAttribute('x-on:click.stop').' '.$button->getAttribute('x-on:click');
+        $xDataAttr = $button->getAttribute('x-data');
+        $wiresUnsave = str_contains($clickAttr, 'toggleSave')
+            || str_contains($clickAttr, 'toggle-save')
+            || (str_contains($xDataAttr, 'saveToggle') && str_contains($clickAttr, 'toggle'));
+        expect($wiresUnsave)->toBeTrue('Expected Saved indicator button to trigger unsave on click');
     }
 
     // Must not be hidden on desktop (md:hidden) or hidden on mobile (hidden without non-hidden override),
@@ -747,7 +828,8 @@ it('shows no active indicators for a plain active source or an orphan update wit
 
     expect(rowShowsActiveIndicator($plainRow, 'favorite'))->toBeFalse()
         ->and(rowShowsActiveIndicator($plainRow, 'watchlist'))->toBeFalse()
-        ->and(rowShowsActiveIndicator($plainRow, 'disable'))->toBeFalse();
+        ->and(rowShowsActiveIndicator($plainRow, 'disable'))->toBeFalse()
+        ->and(rowShowsActiveIndicator($plainRow, 'saved'))->toBeFalse();
 
     // Orphan update with null source_id renders no indicator buttons at all
     $dto = UpdateDTO::fromModel($email, null, 'UTC', false)->toLeanArray();
@@ -880,12 +962,229 @@ it('keeps date, Play, Save, and actions triggers intact alongside active indicat
     // Both active indicators visible while tray closed, hidden while tray open
     assertIndicatorVisibleOnMobileAndDesktop($row, 'favorite');
     assertIndicatorVisibleOnMobileAndDesktop($row, 'watchlist');
+    expect(rowShowsActiveIndicator($row, 'saved'))->toBeFalse()
+        ->and(findSaveToggleButtonsInsideTray($row))->not->toBeEmpty();
 
-    // Date, Play, Save, and desktop/mobile '...' triggers remain intact
+    // Date, Play (in hover bar, outside tray), Save (inside tray), and desktop/mobile '...' triggers remain intact
     expect($html)
         ->toContain('whitespace-nowrap')
         ->toContain('aria-label="Play"')
         ->toContain('data-testid="update-row-actions-trigger-desktop"')
         ->toContain('data-testid="update-row-actions-trigger-mobile"')
         ->toContain('x-show="actionsOpen"');
+});
+
+it('shows the Saved indicator outside the tray in normal lists but omits it in the Saved list', function (): void {
+    $user = User::factory()->create([
+        'preferences' => [
+            'auto_tagging' => true,
+            'home_feed' => ['pulse' => false, 'spotlight' => false],
+        ],
+    ]);
+    $this->actingAs($user);
+
+    $source = Source::factory()->create([
+        'source_name' => 'Theta Saved Feed',
+        'source_type' => SourceType::Email,
+        'topic' => 'design',
+        'status_tagging' => Source::STATUS_SUCCESS,
+    ]);
+    UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+        'is_favorite' => true,
+        'watchlist_type' => 'all',
+    ]);
+
+    ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Theta Saved Article',
+        'sent_at' => now()->subMinutes(10),
+        'processed_at' => now()->subMinutes(10),
+        'read_at' => null,
+        'saved_at' => now()->subMinutes(4),
+        'source_type' => 'email',
+    ]);
+
+    // 1. Normal list: Favorites
+    $favoritesHtml = Livewire::test(UserUpdates::class, ['mode' => 'favorites'])
+        ->call('loadFeeds')
+        ->html();
+    $favoritesRow = findUpdateRow($favoritesHtml, 'Theta Saved Article');
+
+    assertIndicatorVisibleOnMobileAndDesktop($favoritesRow, 'saved');
+    expect(findSaveToggleButtonsInsideTray($favoritesRow))->not->toBeEmpty();
+
+    // 2. Normal list: Watchlist
+    $watchlistHtml = Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])
+        ->call('loadFeeds')
+        ->html();
+    $watchlistRow = findUpdateRow($watchlistHtml, 'Theta Saved Article');
+
+    assertIndicatorVisibleOnMobileAndDesktop($watchlistRow, 'saved');
+
+    // 3. Normal list: TopicList
+    $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
+    $topicRow = findUpdateRow($topicHtml, 'Theta Saved Article');
+
+    assertIndicatorVisibleOnMobileAndDesktop($topicRow, 'saved');
+
+    // 4. Saved list: Saved indicator must NOT be shown outside the tray, while Save toggle stays inside the tray
+    $savedHtml = Livewire::test(UserUpdates::class, ['mode' => 'saved'])
+        ->call('loadFeeds')
+        ->html();
+    $savedRow = findUpdateRow($savedHtml, 'Theta Saved Article');
+
+    expect(rowShowsActiveIndicator($savedRow, 'saved'))->toBeFalse()
+        ->and(findSaveToggleButtonsInsideTray($savedRow))->not->toBeEmpty();
+});
+
+it('shows no Saved indicator for an unsaved update while keeping Save inside the tray', function (): void {
+    $user = User::factory()->create([
+        'preferences' => [
+            'auto_tagging' => true,
+            'home_feed' => ['pulse' => false, 'spotlight' => false],
+        ],
+    ]);
+    $this->actingAs($user);
+
+    $source = Source::factory()->create([
+        'source_name' => 'Iota Unsaved Feed',
+        'source_type' => SourceType::Email,
+        'topic' => 'design',
+        'status_tagging' => Source::STATUS_SUCCESS,
+    ]);
+    UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+        'is_favorite' => false,
+        'watchlist_type' => null,
+    ]);
+
+    ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Iota Unsaved Article',
+        'sent_at' => now()->subMinutes(8),
+        'processed_at' => now()->subMinutes(8),
+        'read_at' => null,
+        'saved_at' => null,
+        'source_type' => 'email',
+    ]);
+
+    $homeHtml = Livewire::test(UserUpdates::class, ['mode' => 'updates'])
+        ->call('loadFeeds')
+        ->html();
+    $homeRow = findUpdateRow($homeHtml, 'Iota Unsaved Article', section: 'today');
+
+    expect(rowShowsActiveIndicator($homeRow, 'saved'))->toBeFalse()
+        ->and(findSaveToggleButtonsInsideTray($homeRow))->not->toBeEmpty();
+
+    $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
+    $topicRow = findUpdateRow($topicHtml, 'Iota Unsaved Article');
+
+    expect(rowShowsActiveIndicator($topicRow, 'saved'))->toBeFalse()
+        ->and(findSaveToggleButtonsInsideTray($topicRow))->not->toBeEmpty();
+});
+
+it('updates the Saved indicator across a user toggle journey (off, on, off, on again)', function (): void {
+    $user = User::factory()->create([
+        'preferences' => [
+            'auto_tagging' => true,
+            'home_feed' => ['pulse' => false, 'spotlight' => false],
+        ],
+    ]);
+    $this->actingAs($user);
+
+    $source = Source::factory()->create([
+        'source_name' => 'Kappa Save Journey Feed',
+        'source_type' => SourceType::Email,
+        'topic' => 'design',
+        'status_tagging' => Source::STATUS_SUCCESS,
+    ]);
+    UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+        'is_favorite' => false,
+        'watchlist_type' => null,
+    ]);
+
+    $email = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Kappa Save Journey Article',
+        'sent_at' => now()->subMinutes(10),
+        'processed_at' => now()->subMinutes(10),
+        'read_at' => null,
+        'saved_at' => null,
+        'source_type' => 'email',
+    ]);
+
+    // 1. Initially unsaved: no Saved indicator in TopicList
+    $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
+    expect(rowShowsActiveIndicator(findUpdateRow($topicHtml, 'Kappa Save Journey Article'), 'saved'))
+        ->toBeFalse();
+
+    // 2. Off -> On: Saved indicator appears in TopicList, stays omitted in Saved list
+    Livewire::test(GlobalSaveHandler::class)
+        ->dispatch('toggle-save', updateId: $email->id)
+        ->assertDispatched(
+            'business.update.status.changed',
+            action: 'items_save_toggled',
+            ids: [$email->id],
+            data: ['isSaved' => true]
+        );
+
+    expect($email->fresh()->saved_at)->not->toBeNull();
+
+    $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
+    assertIndicatorVisibleOnMobileAndDesktop(findUpdateRow($topicHtml, 'Kappa Save Journey Article'), 'saved');
+
+    $saved = Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds')
+        ->assertSee('Kappa Save Journey Article');
+    expect(rowShowsActiveIndicator(findUpdateRow($saved->html(), 'Kappa Save Journey Article'), 'saved'))
+        ->toBeFalse();
+
+    // 3. On -> Off (undo): Saved indicator disappears from TopicList and row leaves Saved list
+    Livewire::test(GlobalSaveHandler::class)
+        ->dispatch('toggle-save', updateId: $email->id)
+        ->assertDispatched(
+            'business.update.status.changed',
+            action: 'items_save_toggled',
+            ids: [$email->id],
+            data: ['isSaved' => false]
+        );
+
+    expect($email->fresh()->saved_at)->toBeNull();
+
+    $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
+    expect(rowShowsActiveIndicator(findUpdateRow($topicHtml, 'Kappa Save Journey Article'), 'saved'))
+        ->toBeFalse();
+
+    Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds')
+        ->assertDontSee('Kappa Save Journey Article');
+
+    // 4. Off -> On again: Saved indicator reappears in TopicList and remains omitted in Saved list
+    Livewire::test(GlobalSaveHandler::class)
+        ->dispatch('toggle-save', updateId: $email->id)
+        ->assertDispatched(
+            'business.update.status.changed',
+            action: 'items_save_toggled',
+            ids: [$email->id],
+            data: ['isSaved' => true]
+        );
+
+    expect($email->fresh()->saved_at)->not->toBeNull();
+
+    $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
+    assertIndicatorVisibleOnMobileAndDesktop(findUpdateRow($topicHtml, 'Kappa Save Journey Article'), 'saved');
+
+    $savedAgain = Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds')
+        ->assertSee('Kappa Save Journey Article');
+    expect(rowShowsActiveIndicator(findUpdateRow($savedAgain->html(), 'Kappa Save Journey Article'), 'saved'))
+        ->toBeFalse();
 });

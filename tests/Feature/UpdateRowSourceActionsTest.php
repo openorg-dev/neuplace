@@ -127,6 +127,7 @@ function assertUpdateRowActionsRendered(string $html): void
         ->toContain('actionsOpen: false')
         ->toContain('x-show="actionsOpen"')
         ->toContain('data-testid="update-row-actions-trigger')
+        ->toContain('data-testid="save-toggle"')
         ->toContain('toggleWatchlist()')
         ->toContain('toggleFavorite()')
         ->toContain('toggleDisable()')
@@ -754,4 +755,135 @@ it('prevents a non-owner from toggling favorite, watchlist, or disable on anothe
         ->and($ownerSetting->watchlist_type)->toBeNull()
         ->and($ownerSetting->status)->toBe('active')
         ->and(UserSourceSetting::where('user_id', $stranger->id)->where('source_id', $source->id)->exists())->toBeFalse();
+});
+
+it('renders the Save toggle inside the actions tray as first or last button and keeps Play in the hover bar', function (): void {
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    // Create an extra source so the update ID and source ID differ.
+    Source::factory()->create(['source_name' => 'Offset Source']);
+
+    $videoSource = Source::factory()->create([
+        'source_name' => 'Video Channel Feed',
+        'source_type' => SourceType::Rss,
+    ]);
+    UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $videoSource->id,
+        'status' => 'active',
+        'is_favorite' => false,
+        'watchlist_type' => null,
+    ]);
+
+    $email = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $videoSource->id,
+        'subject' => 'Saved YouTube Episode',
+        'source_type' => SourceType::Rss,
+        'sent_at' => now()->subMinutes(10),
+        'saved_at' => now()->subMinutes(3),
+    ]);
+
+    expect($email->id)->not->toBe($videoSource->id);
+
+    $dto = UpdateDTO::fromModel($email->load('source'), null, 'UTC', false)->toLeanArray();
+    $dto['youtube_video_id'] = 'dQw4w9WgXcQ';
+    $dto['source']['is_favorite'] = false;
+    $dto['source']['watchlist_type'] = null;
+    $dto['source']['is_disabled'] = false;
+
+    $html = view('livewire.updates.list.index', [
+        'updates' => [$dto],
+        'section' => 'today',
+        'collectionItemType' => 'updates',
+        'timestampField' => 'sent_at',
+    ])->render();
+
+    $normalized = preg_replace('/(?<=[\s])@([a-zA-Z0-9_.:-]+)=/', 'x-on:$1=', $html) ?? $html;
+    $normalized = preg_replace('/(?<=[\s]):([a-zA-Z0-9_.-]+)=/', 'x-bind:$1=', $normalized) ?? $normalized;
+
+    $dom = new DOMDocument('1.0', 'UTF-8');
+    $previous = libxml_use_internal_errors(true);
+    $dom->loadHTML('<?xml encoding="UTF-8">'.$normalized, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+    libxml_clear_errors();
+    libxml_use_internal_errors($previous);
+
+    $xpath = new DOMXPath($dom);
+
+    // 1. Save toggle renders inside the actionsOpen tray as first or last button, targeting the update ID.
+    $trayNodes = $xpath->query('//*[@x-show="actionsOpen"]');
+    expect($trayNodes)->not->toBeFalse()
+        ->and($trayNodes->length)->toBeGreaterThanOrEqual(1);
+
+    /** @var DOMElement $tray */
+    $tray = $trayNodes->item(0);
+    $trayButtons = [];
+    foreach ($xpath->query('.//button', $tray) ?: [] as $btn) {
+        if ($btn instanceof DOMElement) {
+            $trayButtons[] = $btn;
+        }
+    }
+
+    expect(count($trayButtons))->toBeGreaterThanOrEqual(4);
+
+    $saveIndexes = [];
+    $saveButton = null;
+    foreach ($trayButtons as $index => $btn) {
+        $testId = $btn->getAttribute('data-testid');
+        $xData = $btn->getAttribute('x-data');
+        if ($testId === 'save-toggle' || str_contains($xData, 'saveToggle')) {
+            $saveIndexes[] = $index;
+            $saveButton = $btn;
+        }
+    }
+
+    expect($saveIndexes)->toHaveCount(1, 'Expected Save toggle to render inside the actionsOpen tray')
+        ->and(in_array($saveIndexes[0], [0, count($trayButtons) - 1], true))
+        ->toBeTrue('Expected Save toggle to be the first or last button in the actions tray');
+
+    expect($saveButton)->toBeInstanceOf(DOMElement::class);
+    $saveClick = $saveButton->getAttribute('x-on:click.stop').' '.$saveButton->getAttribute('x-on:click');
+    $trayHtml = $tray->ownerDocument->saveHTML($tray) ?: '';
+    expect(
+        str_contains($saveClick, 'toggleSave')
+        || str_contains($saveClick, 'toggle-save')
+        || str_contains($trayHtml, 'saveToggle(')
+    )->toBeTrue('Expected Save toggle inside tray to trigger save/unsave');
+
+    expect($html)->toContain('isSaved: true');
+
+    // 2. Play stays in the hover bar (outside the tray) and isSaved no longer forces the hover bar open at rest.
+    $playNodes = $xpath->query('.//button[@aria-label="Play"]');
+    expect($playNodes)->not->toBeFalse()
+        ->and($playNodes->length)->toBe(1);
+
+    /** @var DOMElement $playButton */
+    $playButton = $playNodes->item(0);
+
+    $insideTray = false;
+    $hasHoverRevealAncestor = false;
+    $node = $playButton->parentNode;
+    while ($node instanceof DOMElement) {
+        if (trim($node->getAttribute('x-show')) === 'actionsOpen') {
+            $insideTray = true;
+        }
+
+        $classes = $node->getAttribute('class').' '.$node->getAttribute('x-bind:class');
+        if (str_contains($classes, 'group-hover')) {
+            $hasHoverRevealAncestor = true;
+        }
+
+        if (str_starts_with($node->getAttribute('wire:key'), 'list-item-')) {
+            break;
+        }
+
+        expect($node->getAttribute('x-bind:class'))
+            ->not->toContain('isSaved', 'isSaved must no longer keep the Play hover bar open at rest');
+
+        $node = $node->parentNode;
+    }
+
+    expect($insideTray)->toBeFalse('Expected Play button to remain outside the actions tray')
+        ->and($hasHoverRevealAncestor)->toBeTrue('Expected Play button to remain inside the hover bar');
 });
