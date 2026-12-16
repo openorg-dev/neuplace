@@ -18,6 +18,7 @@ use App\Recon\ReconEngine;
 use App\Services\Pulse\PulseEngine;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Once;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -181,6 +182,8 @@ it('shows Spotlight variant 1 when generated empty, with a hide-for-now action',
 });
 
 it('walks Spotlight from cards to read all (variant 2) to hide-for-now to hidden to new card visible again', function () {
+    $this->travelTo(now()->setTime(17, 0));
+
     $user = User::factory()->create([
         'created_at' => now()->subDays(60),
         'preferences' => [
@@ -235,6 +238,7 @@ it('walks Spotlight from cards to read all (variant 2) to hide-for-now to hidden
 
     // 2. User reads all Spotlight cards -> variant 2 ("Nothing new." + "hide for now").
     ExtractedEmail::whereIn('id', $spotlightIds)->update(['read_at' => now()]);
+    Once::flush();
 
     $afterReadAll = Livewire::actingAs($user->fresh())
         ->test(UserUpdates::class)

@@ -6,7 +6,7 @@
   $sectionName = $section ?? 'all';
   $listContext = $collectionItemType ?? 'updates';
   $softFeedback = in_array($listContext, ['favorites', 'watchlist', 'saved'], true)
-      || in_array($sectionName, ['favorites', 'watchlist', 'saved'], true)
+      || in_array($sectionName, ['favorites', 'saved'], true)
       || (($showAvatar ?? true) && ! ($showSenderName ?? true));
   $burstSource = $burst['source'] ?? [];
   $burstSourceId = $burstSource['id'] ?? ($burst['items'][0]['source_id'] ?? null);

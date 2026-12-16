@@ -17,7 +17,7 @@
   $hideFavoriteIndicator = false;
   $hideSavedIndicator = false;
   $softFeedback = in_array($listContext, ['favorites', 'watchlist', 'saved'], true)
-      || in_array($sectionName, ['favorites', 'watchlist', 'saved'], true)
+      || in_array($sectionName, ['favorites', 'saved'], true)
       || (($showAvatar ?? true) && ! ($showSenderName ?? true));
   $isRead = ($update['read_at'] ?? null) !== null ? 'true' : 'false';
   $isEngaged = ($update['engaged_at'] ?? null) !== null ? 'true' : 'false';
@@ -382,8 +382,8 @@
           @if ($showPlay && $youtubeVideoId)
             <div class="hidden md:flex shrink-0">
               <flux:button
-                    variant="ghost" class="shrink-0" data-testid="update-row-play"
-                    size="sm"
+                    variant="filled" class="shrink-0" data-testid="update-row-play"
+                    size="xs"
                     square
                     tooltip="Watch"
                     aria-label="Watch"
@@ -397,7 +397,7 @@
                       $wire.markPlayed({{ Js::from($itemId) }});
                     "
                   >
-                    <x-phosphor-arrow-up-right-bold class="size-4 text-zinc-200" />
+                    <x-phosphor-arrow-up-right-bold class="size-3 text-zinc-200" />
                   </flux:button>
             </div>
           @endif

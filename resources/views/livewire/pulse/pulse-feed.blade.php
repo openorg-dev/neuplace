@@ -1,8 +1,8 @@
-<div>
 @php
   $hideEmptyPulse = auth()->user()?->preferences['dashboard']['hide_empty_pulse'] ?? false;
   $isPulseVisible = count($pulseInsights) > 0 || ! $hideEmptyPulse;
 @endphp
+<div @class(['hidden' => ! $isPulseVisible])>
 
   <section @class(['flex flex-col' => $isPulseVisible, 'hidden' => ! $isPulseVisible]) @if (! $isPulseVisible) hidden @endif>
     @if ($isPulseVisible)
