@@ -46,6 +46,7 @@ class SpotlightModule implements ReconModule
                 'ids' => $result['ids'] ?? [],
                 'dynamic_limit' => $dynamicLimit,
                 'pending_count' => $result['pending_count'] ?? 0,
+                'initial_count' => $result['initial_count'] ?? 0,
             ],
         );
     }

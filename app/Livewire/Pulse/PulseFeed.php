@@ -4,6 +4,8 @@ namespace App\Livewire\Pulse;
 
 use App\Services\NotificationService;
 use App\Services\Pulse\PulseActionService;
+use App\Services\Pulse\PulseEventRepository;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -11,6 +13,8 @@ use Livewire\Component;
 class PulseFeed extends Component
 {
     public array $pulseInsights = [];
+
+    public bool $hasRecentActivity = false;
 
     public bool $isLoading = false;
 
@@ -58,9 +62,14 @@ class PulseFeed extends Component
 
                 return $n;
             }, $rawInsights);
+
+            $this->hasRecentActivity = empty($this->pulseInsights) && $userId
+                ? app(PulseEventRepository::class)->hasRecentActivity($userId)
+                : false;
         } catch (\Throwable $e) {
             Log::error('[PulseFeed] Load failure', ['exception' => $e]);
             $this->pulseInsights = [];
+            $this->hasRecentActivity = false;
         } finally {
             $this->isLoading = false;
         }
@@ -124,9 +133,22 @@ class PulseFeed extends Component
                 $this->pulseInsights = collect($this->pulseInsights)->reject(function ($insight) use ($id) {
                     return $insight['id'] === $id;
                 })->values()->toArray();
+                $this->hasRecentActivity = true;
             } else {
                 $this->loadPulseInsights();
             }
+        }
+    }
+
+    public function hideEmptyPulse(): void
+    {
+        $user = Auth::user();
+        if ($user) {
+            $prefs = $user->preferences ?? [];
+            $prefs['dashboard']['hide_empty_pulse'] = true;
+            $user->preferences = $prefs;
+            $user->save();
+            $this->dispatch('preferences-updated');
         }
     }
 

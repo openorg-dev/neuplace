@@ -34,6 +34,8 @@ class UserUpdates extends BaseUpdates
 
     public int $spotlightPendingCount = 0;
 
+    public int $spotlightInitialCount = 0;
+
     public function getListeners()
     {
         return [];
@@ -145,6 +147,7 @@ class UserUpdates extends BaseUpdates
         $this->watchlistLoaded = false;
         $this->spotlightLoaded = false;
         $this->spotlightPendingCount = 0;
+        $this->spotlightInitialCount = 0;
 
         $this->loadFeeds();
     }
@@ -359,6 +362,7 @@ class UserUpdates extends BaseUpdates
         if (! $user?->showsSpotlight()) {
             $this->spotlight = [];
             $this->spotlightPendingCount = 0;
+            $this->spotlightInitialCount = 0;
             $this->spotlightLoaded = true;
         } elseif (! $this->spotlightLoaded) {
             $context = new \App\Recon\DTO\ReconContext(user: $user, unreadCount: $unreadCount);
@@ -369,6 +373,7 @@ class UserUpdates extends BaseUpdates
                 : ['items' => [], 'ids' => []];
 
             $this->spotlightPendingCount = $result?->meta['pending_count'] ?? 0;
+            $this->spotlightInitialCount = (int) ($result?->meta['initial_count'] ?? 0);
 
             $engine = app(\App\Domain\Updates\SpotlightEngine::class);
             // Spotlight is suppressed during the learning period; Watchlist stays visible as it is user-selected.
@@ -376,6 +381,7 @@ class UserUpdates extends BaseUpdates
             $spotlightLimit = $isLearning ? 0 : $engine->getDynamicLimit($unreadCount);
             if ($isLearning) {
                 $this->spotlightPendingCount = 0;
+                $this->spotlightInitialCount = 0;
             }
 
             if ($spotlightLimit === 0) {
@@ -537,6 +543,7 @@ class UserUpdates extends BaseUpdates
         app(\App\Domain\Updates\SpotlightEngine::class)->applyPendingItems(Auth::id());
         $this->spotlightLoaded = false;
         $this->spotlightPendingCount = 0;
+        $this->spotlightInitialCount = 0;
         $this->loadFeeds();
     }
 

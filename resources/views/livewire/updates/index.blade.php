@@ -63,10 +63,7 @@
         @endphp
 
         @if ($showsPulse && ! $spotlightLearningEndsAt)
-          <section class="flex flex-col">
-            <x-ui.section-header title="Pulse" />
-            <livewire:pulse.pulse-feed />
-          </section>
+          <livewire:pulse.pulse-feed />
         @endif
 
         {{-- 2. Spotlight Section (block and poll are omitted when disabled) --}}
@@ -118,7 +115,7 @@
 
           {{-- Empty State (Caught Up) --}}
           @if (!$hideEmptySpotlight && $spotlightCount === 0)
-          <x-ui.section-empty :message="__('No personalized recommendations right now.')">
+          <x-ui.section-empty :message="$spotlightInitialCount > 0 ? __('Nothing new.') : __('No personalized recommendations right now.')">
             <button wire:click="hideEmptySpotlight" class="text-xs text-amber-500/80 hover:text-amber-500 underline decoration-amber-500/30 transition-colors cursor-pointer">
               {{ __('hide for now') }}
             </button>

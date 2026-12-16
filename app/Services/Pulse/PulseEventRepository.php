@@ -44,4 +44,17 @@ class PulseEventRepository
             ]
         );
     }
+
+    public function hasRecentActivity(int $userId): bool
+    {
+        $lifetimeHours = config('pulse.lifetimes.default', 48);
+        $since = now()->subHours($lifetimeHours);
+
+        return PulseEvent::where('user_id', $userId)
+            ->where(function ($q) use ($since) {
+                $q->where('acted_at', '>=', $since)
+                    ->orWhere('dismissed_at', '>=', $since);
+            })
+            ->exists();
+    }
 }

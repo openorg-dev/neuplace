@@ -307,7 +307,7 @@ class SpotlightEngine
         }
 
         // Lock not acquired: another process is generating, return empty so UI shows skeleton
-        return ['items' => [], 'ids' => [], 'generated_at' => now()->toIso8601String()];
+        return ['items' => [], 'ids' => [], 'initial_count' => 0, 'generated_at' => now()->toIso8601String()];
     }
 
     protected function generateInitialSpotlight(int $userId): array
@@ -341,7 +341,7 @@ class SpotlightEngine
             ->get();
 
         if ($candidates->isEmpty()) {
-            $empty = ['items' => [], 'ids' => [], 'generated_at' => now()->toIso8601String()];
+            $empty = ['items' => [], 'ids' => [], 'initial_count' => 0, 'generated_at' => now()->toIso8601String()];
             SpotlightSnapshotCache::put($userId, $empty);
 
             return $empty;
@@ -417,6 +417,7 @@ class SpotlightEngine
         $result = [
             'items' => $spotlightItems->toArray(),
             'ids' => $spotlightItems->flatMap(fn ($i) => ($i['type'] ?? 'single') === 'burst' ? collect($i['items'])->pluck('id') : [$i['id']])->toArray(),
+            'initial_count' => $spotlightItems->count(),
             'generated_at' => now()->toIso8601String(),
         ];
 
@@ -577,6 +578,7 @@ class SpotlightEngine
                 ->toArray();
 
             $snap['ids'] = collect($snap['items'])->flatMap(fn ($i) => ($i['type'] ?? 'single') === 'burst' ? collect($i['items'])->pluck('id') : [$i['id']])->unique()->toArray();
+            $snap['initial_count'] = count($snap['items']);
 
             $snap['generated_at'] = now()->toIso8601String();
 
