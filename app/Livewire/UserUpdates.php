@@ -447,6 +447,17 @@ class UserUpdates extends BaseUpdates
     public function lessFromSource(int $sourceId): void
     {
         $userId = Auth::id();
+
+        // Authorization + rate limit, as the other source actions do: a user may only
+        // change their own sources, and never create a setting for someone else's.
+        try {
+            $this->authorizeActionWithRateLimit(\App\Models\Source::class, $sourceId, 'less-action', 'view');
+        } catch (\Throwable $e) {
+            $this->dispatchFailed('Could not update source preferences');
+
+            return;
+        }
+
         $setting = \App\Models\UserSourceSetting::firstOrCreate(
             ['user_id' => $userId, 'source_id' => $sourceId]
         );

@@ -20,6 +20,66 @@ class EmailExtractionService
     }
 
     /**
+     * Find an existing email source by name or create one, retrying on concurrent name or slug races.
+     */
+    private function resolveOrCreateEmailSource(string $sourceName): \App\Models\Source
+    {
+        $source = \App\Models\Source::where('source_type', \App\Enums\SourceType::Email)
+            ->where('source_name', $sourceName)
+            ->first();
+
+        if ($source) {
+            return $source;
+        }
+
+        $baseSlug = Str::slug($sourceName);
+        $slug = ($baseSlug !== '' && ! \App\Models\Source::where('slug', $baseSlug)->exists())
+            ? $baseSlug
+            : $this->suffixedSlug($baseSlug);
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            try {
+                return \App\Models\Source::create([
+                    'source_type' => \App\Enums\SourceType::Email,
+                    'source_name' => $sourceName,
+                    'slug' => $slug,
+                ]);
+            } catch (\Illuminate\Database\QueryException $e) {
+                if ((string) $e->getCode() !== '23000') {
+                    throw $e;
+                }
+
+                // Another sync may have created this email source concurrently.
+                $existing = \App\Models\Source::where('source_type', \App\Enums\SourceType::Email)
+                    ->where('source_name', $sourceName)
+                    ->first();
+
+                if ($existing) {
+                    return $existing;
+                }
+
+                // Otherwise the slug collided with a different source; retry with a fresh suffix.
+                $slug = $this->suffixedSlug($baseSlug);
+            }
+        }
+
+        return \App\Models\Source::create([
+            'source_type' => \App\Enums\SourceType::Email,
+            'source_name' => $sourceName,
+            'slug' => $this->suffixedSlug($baseSlug),
+        ]);
+    }
+
+    private function suffixedSlug(string $baseSlug): string
+    {
+        $suffix = strtolower(Str::random(6));
+        // Leave room for the suffix within the 255-character column.
+        $baseSlug = rtrim(Str::substr($baseSlug, 0, 248), '-');
+
+        return $baseSlug !== '' ? "{$baseSlug}-{$suffix}" : $suffix;
+    }
+
+    /**
      * Fetch emails via Gmail client, persist them, and dispatch jobs.
      *
      * @param  string  $context  'onboarding' | 'sync'
@@ -65,14 +125,7 @@ class EmailExtractionService
 
                     $sourceName = \App\Helpers\SourceHelper::sanitizeName($mail['sender_name']);
 
-                    $source = \App\Models\Source::firstOrCreate(
-                        [
-                            'source_name' => $sourceName,
-                        ],
-                        [
-                            'slug' => Str::slug($sourceName),
-                        ]
-                    );
+                    $source = $this->resolveOrCreateEmailSource($sourceName);
 
                     // 3. User-source relation (always create/find for the user)
                     $userSetting = \App\Models\UserSourceSetting::firstOrCreate(
