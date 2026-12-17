@@ -75,12 +75,7 @@
 
             <div>
               @if ($spotlightPendingCount > 0)
-                <div
-                  class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs cursor-pointer hover:bg-blue-500/20 transition-all shadow-sm"
-                  wire:click="refreshSpotlight">
-                  New items available
-                  <span class="opacity-60">· Refresh list</span>
-                </div>
+                <x-ui.new-items-banner wire:click="refreshSpotlight" />
               @endif
             </div>
 

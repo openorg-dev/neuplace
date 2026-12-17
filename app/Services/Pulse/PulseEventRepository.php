@@ -28,8 +28,29 @@ class PulseEventRepository
             ->map(fn ($events) => $events->first());
     }
 
+    /**
+     * Record that an insight is being shown now.
+     *
+     * A row the user already acted on (or dismissed) is left untouched while it is
+     * still inside its lifetime, so re-detecting the same insight cannot turn a read
+     * card back into an unread one. Outside that window the showing counts as new.
+     */
     public function record(User $user, string $key, ?int $sourceId, array $payload): void
     {
+        $existing = PulseEvent::query()
+            ->where('user_id', $user->id)
+            ->where('insight_key', $key)
+            ->when(
+                $sourceId === null,
+                fn ($q) => $q->whereNull('source_id'),
+                fn ($q) => $q->where('source_id', $sourceId)
+            )
+            ->first();
+
+        if ($existing && $this->isSettled($existing)) {
+            return;
+        }
+
         PulseEvent::updateOrCreate(
             [
                 'user_id' => $user->id,
@@ -43,6 +64,26 @@ class PulseEventRepository
                 'acted_at' => null,
             ]
         );
+    }
+
+    /**
+     * Whether the user already dealt with this row and the row has not yet aged out.
+     */
+    protected function isSettled(PulseEvent $event): bool
+    {
+        if ($event->status === 'dismissed') {
+            $hours = config('pulse.debug') ? 1 : 24;
+
+            return $event->dismissed_at !== null && $event->dismissed_at->gt(now()->subHours($hours));
+        }
+
+        if ($event->status === 'read' || $event->acted_at !== null) {
+            $lifetimeHours = config('pulse.lifetimes.default', 48);
+
+            return $event->shown_at !== null && $event->shown_at->gt(now()->subHours($lifetimeHours));
+        }
+
+        return false;
     }
 
     public function hasRecentActivity(int $userId): bool

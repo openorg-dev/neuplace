@@ -31,7 +31,7 @@ class SpotlightModule implements ReconModule
 
     public function run(User $user, ReconContext $context): ReconResult
     {
-        $result = $this->engine->spotlight($user->id);
+        $result = $this->engine->spotlight($user->id, pruneRead: (bool) ($context->meta['prune_read'] ?? false));
 
         $dynamicLimit = ($context->unreadCount !== null)
             ? $this->engine->getDynamicLimit($context->unreadCount)

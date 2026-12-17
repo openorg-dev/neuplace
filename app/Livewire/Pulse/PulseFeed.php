@@ -2,9 +2,9 @@
 
 namespace App\Livewire\Pulse;
 
-use App\Services\NotificationService;
 use App\Services\Pulse\PulseActionService;
 use App\Services\Pulse\PulseEventRepository;
+use App\Services\Pulse\PulseSnapshotService;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -16,6 +16,8 @@ class PulseFeed extends Component
     public bool $hasRecentActivity = false;
 
     public bool $isLoading = false;
+
+    public bool $hasNewItems = false;
 
     public function getListeners()
     {
@@ -32,46 +34,97 @@ class PulseFeed extends Component
         $this->loadPulseInsights();
     }
 
+    /**
+     * A sync finished (or a refresh was requested): new candidates wait behind the banner,
+     * the visible list does not move.
+     */
     #[On('refresh-pulse')]
     public function refreshPulse(): void
     {
-        $this->loadPulseInsights();
+        $user = auth()->user();
+        if (! $user) {
+            return;
+        }
+
+        try {
+            $this->hasNewItems = app(PulseSnapshotService::class)->refresh($user, $this->pulseInsights);
+        } catch (\Throwable $e) {
+            Log::error('[PulseFeed] Refresh failure', ['exception' => $e]);
+        }
     }
 
+    /**
+     * Banner click: read cards leave and the pending ones enter.
+     */
+    public function applyNewItems(): void
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return;
+        }
+
+        try {
+            $this->setCards(app(PulseSnapshotService::class)->swap($user, $this->pulseInsights));
+            $this->hasNewItems = false;
+        } catch (\Throwable $e) {
+            Log::error('[PulseFeed] Swap failure', ['exception' => $e]);
+        }
+    }
+
+    /**
+     * Page entry: the snapshot is reused, with read and dismissed cards dropped.
+     */
     public function loadPulseInsights(): void
     {
         $this->isLoading = true;
 
         try {
-            $userId = auth()->id();
-            $rawInsights = app(NotificationService::class)->getDynamicPulseInsightsViaRecon($userId);
+            $user = auth()->user();
+            if (! $user || $user->isLearningSources()) {
+                $this->setCards([]);
+                $this->hasNewItems = false;
 
-            $this->pulseInsights = array_map(function ($n) {
-                $style = $n['ui_config']['style'] ?? 'info';
-                $icon = $n['ui_config']['icon'] ?? 'info-fill';
-                if ($icon === 'bolt') {
-                    $icon = 'lightning';
-                }
+                return;
+            }
 
-                $n['ui_icon'] = 'phosphor-'.$icon;
-                $n['ui_icon_text_classes'] = match ($style) {
-                    'intelligence' => 'text-blue-400',
-                    default => 'text-violet-400',
-                };
-
-                return $n;
-            }, $rawInsights);
-
-            $this->hasRecentActivity = empty($this->pulseInsights) && $userId
-                ? app(PulseEventRepository::class)->hasRecentActivity($userId)
-                : false;
+            $state = app(PulseSnapshotService::class)->enter($user);
+            $this->setCards($state['cards']);
+            $this->hasNewItems = $state['has_new'];
         } catch (\Throwable $e) {
             Log::error('[PulseFeed] Load failure', ['exception' => $e]);
             $this->pulseInsights = [];
             $this->hasRecentActivity = false;
+            $this->hasNewItems = false;
         } finally {
             $this->isLoading = false;
         }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $notices
+     */
+    protected function setCards(array $notices): void
+    {
+        $this->pulseInsights = array_map(function ($n) {
+            $style = $n['ui_config']['style'] ?? 'info';
+            $icon = $n['ui_config']['icon'] ?? 'info-fill';
+            if ($icon === 'bolt') {
+                $icon = 'lightning';
+            }
+
+            $n['ui_icon'] = 'phosphor-'.$icon;
+            $n['ui_icon_text_classes'] = match ($style) {
+                'intelligence' => 'text-blue-400',
+                default => 'text-violet-400',
+            };
+
+            return $n;
+        }, $notices);
+
+        $userId = auth()->id();
+        $this->hasRecentActivity = empty($this->pulseInsights) && $userId
+            ? app(PulseEventRepository::class)->hasRecentActivity($userId)
+            : false;
     }
 
     public function handlePulseAction(string $id, int $actionIndex): void
@@ -129,12 +182,17 @@ class PulseFeed extends Component
             };
 
             if ($type === 'dismiss') {
+                app(PulseSnapshotService::class)->forget(auth()->user(), $insight);
                 $this->pulseInsights = collect($this->pulseInsights)->reject(function ($insight) use ($id) {
                     return $insight['id'] === $id;
                 })->values()->toArray();
                 $this->hasRecentActivity = true;
             } else {
-                $this->loadPulseInsights();
+                // The card stays where it is, dimmed; it leaves on the next page entry.
+                $this->pulseInsights = array_map(
+                    fn (array $card) => $card['id'] === $id ? array_merge($card, ['is_read' => true]) : $card,
+                    $this->pulseInsights
+                );
             }
         }
     }

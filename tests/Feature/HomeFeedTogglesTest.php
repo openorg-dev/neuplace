@@ -63,7 +63,7 @@ it('renders pulse-feed when pulse is on and skips NotificationService when pulse
     $this->user->setPreference('home_feed', ['pulse' => false, 'spotlight' => true]);
 
     $this->mock(NotificationService::class, function ($mock) {
-        $mock->shouldNotReceive('getDynamicPulseInsightsViaRecon');
+        $mock->shouldNotReceive('getPulseCandidates');
     });
 
     $component = Livewire::test(UserUpdates::class)

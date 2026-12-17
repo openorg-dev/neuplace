@@ -127,8 +127,11 @@ class SpotlightEngine
 
     /**
      * Top-level method for the Spotlight section.
+     *
+     * Read cards stay in the snapshot (dimmed by the UI) unless $pruneRead is set, which
+     * callers do only on page entry. Deleted, trashed and excluded items always leave.
      */
-    public function spotlight(int $userId): array
+    public function spotlight(int $userId, bool $pruneRead = true): array
     {
         $snap = SpotlightSnapshotCache::get($userId);
 
@@ -152,24 +155,28 @@ class SpotlightEngine
                 : [];
 
             // Items deleted or moved to Trash since the snapshot was taken leave it too.
+            $goneIds = [];
             if (! empty($allTrackedIds)) {
                 $liveIds = ExtractedEmail::query()->whereIn('id', $allTrackedIds)->pluck('id')->map(fn ($id) => (string) $id)->all();
                 $goneIds = array_values(array_diff(array_map('strval', $allTrackedIds), $liveIds));
                 $readIds = array_values(array_unique(array_merge($readIds, $goneIds)));
             }
 
+            // Deleted and trashed items always leave; read ones leave the list only when asked.
+            $itemRemoveIds = $pruneRead ? $readIds : $goneIds;
+
             $snapshotDirty = false;
             if (! empty($excludedIds) || ! empty($readIds)) {
-                $cleanedItems = collect($snap['items'] ?? [])->map(function ($item) use ($excludedIds, $readIds) {
+                $cleanedItems = collect($snap['items'] ?? [])->map(function ($item) use ($excludedIds, $itemRemoveIds) {
                     if (($item['type'] ?? '') === 'burst') {
                         $item['items'] = collect($item['items'] ?? [])
-                            ->filter(function ($sub) use ($excludedIds, $readIds) {
+                            ->filter(function ($sub) use ($excludedIds, $itemRemoveIds) {
                                 $subSourceId = $sub['source_id'] ?? ($sub['source']['id'] ?? null);
                                 if ($subSourceId && in_array($subSourceId, $excludedIds)) {
                                     return false;
                                 }
 
-                                return ! in_array($sub['id'] ?? null, $readIds);
+                                return ! in_array($sub['id'] ?? null, $itemRemoveIds);
                             })
                             ->values()
                             ->toArray();
@@ -178,7 +185,7 @@ class SpotlightEngine
                     }
 
                     return $item;
-                })->filter(function ($item) use ($excludedIds, $readIds) {
+                })->filter(function ($item) use ($excludedIds, $itemRemoveIds) {
                     if (($item['type'] ?? '') === 'burst') {
                         return $item['count'] > 0;
                     }
@@ -187,7 +194,7 @@ class SpotlightEngine
                         return false;
                     }
 
-                    return ! in_array($item['id'] ?? null, $readIds);
+                    return ! in_array($item['id'] ?? null, $itemRemoveIds);
                 })->values()->toArray();
 
                 if ($cleanedItems !== ($snap['items'] ?? [])) {
@@ -589,6 +596,28 @@ class SpotlightEngine
         return null;
     }
 
+    /**
+     * Ids among the given ones that the user has read (sources with an active Pulse card stay).
+     *
+     * @param  array<int, int|string>  $ids
+     * @return array<int, int|string>
+     */
+    public function readTrackedIds(int $userId, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $pulseSourceIds = $this->getActivePulseSourceIds($userId);
+
+        return ExtractedEmail::query()
+            ->whereIn('id', $ids)
+            ->whereNotNull('read_at')
+            ->when(! empty($pulseSourceIds), fn ($q) => $q->whereNotIn('source_id', $pulseSourceIds))
+            ->pluck('id')
+            ->all();
+    }
+
     public function applyPendingItems(int $userId): void
     {
         $snap = SpotlightSnapshotCache::get($userId);
@@ -600,8 +629,18 @@ class SpotlightEngine
                     : [$item];
             })->toArray();
 
+            // Read cards leave at the swap and must not take a slot from a new item.
+            $readIds = $this->readTrackedIds(
+                $userId,
+                collect(array_merge($flatExisting, $snap['pending_items']))->pluck('id')->filter()->all()
+            );
+            $dropRead = fn ($item) => ! in_array($item['id'] ?? null, $readIds);
+
             // Cards already on screen keep their place; new items only fill free slots.
-            $updatedItems = array_merge($flatExisting, $snap['pending_items']);
+            $updatedItems = array_merge(
+                array_values(array_filter($flatExisting, $dropRead)),
+                array_values(array_filter($snap['pending_items'], $dropRead))
+            );
             $snap['seen_ids'] = array_values(array_unique(array_merge(
                 $snap['seen_ids'] ?? [],
                 $snap['ids'] ?? [],

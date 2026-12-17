@@ -56,6 +56,13 @@ class UserUpdates extends BaseUpdates
     public ?int $pollingInterval = null;
 
     /**
+     * Set only while the page is being entered (mount) or the list is swapped, so read
+     * Spotlight cards leave then and never during polls. Deliberately not persisted
+     * between requests.
+     */
+    protected bool $pruneReadSpotlight = false;
+
+    /**
      * Raw models kept for re-grouping on infinite scroll without double Livewire serialization.
      */
     protected ?Collection $rawUpdates = null;
@@ -191,6 +198,7 @@ class UserUpdates extends BaseUpdates
           ?? request()->route()?->defaults['mode']
           ?? 'updates';
 
+        $this->pruneReadSpotlight = true;
         $this->config = $this->getPageConfig();
         $this->pollingInterval = config('spotlight.polling_interval', 60);
 
@@ -365,7 +373,11 @@ class UserUpdates extends BaseUpdates
             $this->spotlightInitialCount = 0;
             $this->spotlightLoaded = true;
         } elseif (! $this->spotlightLoaded) {
-            $context = new \App\Recon\DTO\ReconContext(user: $user, unreadCount: $unreadCount);
+            $context = new \App\Recon\DTO\ReconContext(
+                user: $user,
+                unreadCount: $unreadCount,
+                meta: ['prune_read' => $this->pruneReadSpotlight],
+            );
             $result = app(\App\Recon\ReconEngine::class)->runModule('spotlight', $user, $context);
 
             $spotlightResult = $result
@@ -398,8 +410,8 @@ class UserUpdates extends BaseUpdates
                     $engine->trimSnapshot($user->id, $spotlightLimit);
                 }
 
-                // Only offer new items when Spotlight has room for them.
-                if ($allSpotlight->count() >= $spotlightLimit) {
+                // Only offer new items when Spotlight has room for them; read cards leave at the swap, so they do not count.
+                if ($this->unreadSpotlightCount($allSpotlight->all()) >= $spotlightLimit) {
                     $this->spotlightPendingCount = 0;
                 }
 
@@ -556,6 +568,7 @@ class UserUpdates extends BaseUpdates
     public function refreshSpotlight(): void
     {
         app(\App\Domain\Updates\SpotlightEngine::class)->applyPendingItems(Auth::id());
+        $this->pruneReadSpotlight = true;
         $this->spotlightLoaded = false;
         $this->spotlightPendingCount = 0;
         $this->spotlightInitialCount = 0;
@@ -692,6 +705,34 @@ class UserUpdates extends BaseUpdates
     }
 
     /**
+     * Spotlight cards that still count as unread. Read cards stay on screen, dimmed, until the
+     * next swap, so they must not make the list look full.
+     *
+     * @param  array<int, array<string, mixed>>  $cards
+     */
+    protected function unreadSpotlightCount(array $cards): int
+    {
+        $ids = collect($cards)
+            ->flatMap(fn ($card) => ($card['type'] ?? '') === 'burst'
+                ? collect($card['items'] ?? [])->pluck('id')
+                : [$card['id'] ?? null])
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $readIds = array_map('strval', app(\App\Domain\Updates\SpotlightEngine::class)->readTrackedIds(Auth::id(), $ids));
+
+        return collect($cards)->filter(function ($card) use ($readIds) {
+            $cardIds = ($card['type'] ?? '') === 'burst'
+                ? collect($card['items'] ?? [])->pluck('id')->all()
+                : [$card['id'] ?? null];
+
+            return collect($cardIds)->contains(fn ($id) => ! in_array((string) $id, $readIds, true));
+        })->count();
+    }
+
+    /**
      * Poll-driven refresh for Spotlight and pending insights
      */
     public function refreshIntelligenceSummary(): void
@@ -716,7 +757,7 @@ class UserUpdates extends BaseUpdates
 
         $spotlightHeldBack = $user->isLearningSources()
             || app(\App\Domain\Updates\SpotlightEngine::class)->getDynamicLimit($unreadCount) === 0;
-        $spotlightFull = count($this->spotlight) >= app(\App\Domain\Updates\SpotlightEngine::class)->getDynamicLimit($unreadCount);
+        $spotlightFull = $this->unreadSpotlightCount($this->spotlight) >= app(\App\Domain\Updates\SpotlightEngine::class)->getDynamicLimit($unreadCount);
         $newPendingCount = ($spotlightHeldBack || $spotlightFull) ? 0 : ($result?->meta['pending_count'] ?? 0);
 
         if ($this->spotlightPendingCount === $newPendingCount) {

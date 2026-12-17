@@ -107,7 +107,7 @@ class PulseEngine
         }
 
         // 🛡️ [v3.3 DISMISS PERSISTENCE]
-        // Silenced for 48h if manually dismissed (v3.5 Final logic)
+        // Silenced for 24h if manually dismissed (see PulseDataset::wasDismissedRecently)
         if ($dataset->wasDismissedRecently($insight->key, $insight->sourceId)) {
             return false;
         }
@@ -115,20 +115,7 @@ class PulseEngine
         // 🛡️ [v3.6] Cooldown Enforcement
         $cooldowns = config('pulse.cooldowns', []);
         $cooldownHours = $cooldowns[$insight->key] ?? $cooldowns['default'] ?? 24;
-        $sourceCooldownHours = 48; // Prevent same source from spamming insights too frequently
 
-        // 1. Check specific insight cooldown
-        if ($dataset->wasShownRecently($insight->key, $insight->sourceId, $cooldownHours * 60)) {
-            return false;
-        }
-
-        // 2. Check general source cooldown (protection against same-source noise)
-        if ($insight->hasSource && $insight->sourceId) {
-            if ($dataset->wasShownRecently('source_global', $insight->sourceId, $sourceCooldownHours * 60)) {
-                return false;
-            }
-        }
-
-        return true;
+        return ! $dataset->wasShownRecently($insight->key, $insight->sourceId, $cooldownHours * 60);
     }
 }

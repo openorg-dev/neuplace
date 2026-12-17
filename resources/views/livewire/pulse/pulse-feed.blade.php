@@ -1,7 +1,15 @@
 <div>
 
   <section class="flex flex-col">
-    <x-ui.section-header title="Pulse" />
+    <div class="flex item-end gap-4">
+      <x-ui.section-header title="Pulse" />
+
+      <div>
+        @if ($hasNewItems)
+          <x-ui.new-items-banner wire:click="applyNewItems" />
+        @endif
+      </div>
+    </div>
 
     @if (count($pulseInsights) > 0)
     <div class="flex flex-col gap-2 w-full">

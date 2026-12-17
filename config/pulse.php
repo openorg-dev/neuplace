@@ -70,6 +70,11 @@ return [
         'max_read_items' => 5,
     ],
 
+    /*
+  | Hours the shown Pulse list is kept as a snapshot before it is rebuilt.
+  */
+    'snapshot_ttl_hours' => 6,
+
     'limits' => [
         'max_visible' => 4,
     ],
