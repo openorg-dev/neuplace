@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\UserNotification;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -228,63 +227,6 @@ class NotificationService
         }
 
         return $alerts;
-    }
-
-    /**
-     * 🛰️ Pulse Intelligence Bridge: Convert Signal Engine insights into notices.
-     */
-    public function getDynamicPulseInsights(int $userId): array
-    {
-        $ttl = config('pulse.debug') ? now()->addSeconds(30) : now()->addMinutes(10);
-
-        return Cache::remember("user.{$userId}.pulse_notices_v1", $ttl, function () use ($userId) {
-            $notices = [];
-            $user = \App\Models\User::find($userId);
-            if (! $user) {
-                return [];
-            }
-
-            // 1. Real Engine Execution (Optional/Background)
-            try {
-                $builder = app(\App\Services\Pulse\PulseDatasetBuilder::class);
-                $engine = app(\App\Services\Pulse\PulseEngine::class);
-                $dataset = $builder->build($user);
-
-                $currentInsights = $engine->run($user, $dataset);
-
-                $entries = $this->computePulseCandidates($user, collect($currentInsights), true);
-                $this->commitPulseList(
-                    $user,
-                    array_column(array_column($entries, 'notice'), 'id'),
-                    array_column(array_filter($entries, fn (array $entry) => $entry['fresh']), 'notice'),
-                );
-                $notices = array_column($entries, 'notice');
-            } catch (\Exception $e) {
-                Log::error('Pulse Engine execution skipped in NotificationService: '.$e->getMessage());
-            }
-
-            return $notices ?? [];
-        });
-    }
-
-    /**
-     * Legacy one-shot path: compute the candidates and commit them as the shown list.
-     */
-    public function getDynamicPulseInsightsViaRecon(int $userId): array
-    {
-        $user = \App\Models\User::find($userId);
-        $entries = $this->getPulseCandidates($userId);
-        if (! $user) {
-            return [];
-        }
-
-        $this->commitPulseList(
-            $user,
-            array_column(array_column($entries, 'notice'), 'id'),
-            array_column(array_filter($entries, fn (array $entry) => $entry['fresh']), 'notice'),
-        );
-
-        return array_column($entries, 'notice');
     }
 
     /**

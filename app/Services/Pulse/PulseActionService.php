@@ -122,9 +122,4 @@ class PulseActionService
 
         return $result['success'] ?? false;
     }
-
-    protected function handleDismiss(?PulseEvent $event): bool
-    {
-        return true; // Logging handled in transaction
-    }
 }
