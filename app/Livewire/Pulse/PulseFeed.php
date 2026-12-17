@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Pulse;
 
+use App\Feed\FeedContext;
+use App\Feed\FeedSnapshotService;
+use App\Feed\Pulse\PulseSection;
 use App\Services\Pulse\PulseActionService;
 use App\Services\Pulse\PulseEventRepository;
-use App\Services\Pulse\PulseSnapshotService;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -47,7 +49,7 @@ class PulseFeed extends Component
         }
 
         try {
-            $this->hasNewItems = app(PulseSnapshotService::class)->refresh($user, $this->pulseInsights);
+            $this->hasNewItems = app(FeedSnapshotService::class)->refresh($user, app(PulseSection::class), new FeedContext);
         } catch (\Throwable $e) {
             Log::error('[PulseFeed] Refresh failure', ['exception' => $e]);
         }
@@ -64,7 +66,7 @@ class PulseFeed extends Component
         }
 
         try {
-            $this->setCards(app(PulseSnapshotService::class)->swap($user, $this->pulseInsights));
+            $this->setCards(app(FeedSnapshotService::class)->swap($user, app(PulseSection::class), new FeedContext)['cards']);
             $this->hasNewItems = false;
         } catch (\Throwable $e) {
             Log::error('[PulseFeed] Swap failure', ['exception' => $e]);
@@ -87,7 +89,7 @@ class PulseFeed extends Component
                 return;
             }
 
-            $state = app(PulseSnapshotService::class)->enter($user);
+            $state = app(FeedSnapshotService::class)->enter($user, app(PulseSection::class), new FeedContext);
             $this->setCards($state['cards']);
             $this->hasNewItems = $state['has_new'];
         } catch (\Throwable $e) {
@@ -182,7 +184,7 @@ class PulseFeed extends Component
             };
 
             if ($type === 'dismiss') {
-                app(PulseSnapshotService::class)->forget(auth()->user(), $insight);
+                app(FeedSnapshotService::class)->hide(auth()->user(), app(PulseSection::class), $insight['id']);
                 $this->pulseInsights = collect($this->pulseInsights)->reject(function ($insight) use ($id) {
                     return $insight['id'] === $id;
                 })->values()->toArray();

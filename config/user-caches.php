@@ -5,7 +5,6 @@ use App\Cache\FavoritesCache;
 use App\Cache\FeedSnapshotCache;
 use App\Cache\PulseDatasetCache;
 use App\Cache\PulseInsightsCache;
-use App\Cache\PulseSnapshotCache;
 use App\Cache\ReminderPagesCache;
 use App\Cache\SourceListCache;
 use App\Cache\SourceSpotlightCache;
@@ -29,7 +28,6 @@ return [
         WatchlistCache::class,
         PulseDatasetCache::class,
         PulseInsightsCache::class,
-        PulseSnapshotCache::class,
         FeedSnapshotCache::class,
         SpotlightSnapshotCache::class,
         SpotlightSettingsCache::class,
