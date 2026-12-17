@@ -135,6 +135,8 @@ class SpotlightSection implements FeedSection
             ->where('sent_at', '>', $since->copy()->subHours(24))
             ->where('sent_at', '>=', now()->subDays(30))
             ->when(! empty($excludedIds), fn ($q) => $q->whereNotIn('source_id', $excludedIds))
+            ->orderBy('sent_at', 'desc')
+            ->orderBy('id', 'desc')
             ->limit(10)
             ->get();
 

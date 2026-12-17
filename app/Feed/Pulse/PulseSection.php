@@ -8,6 +8,7 @@ use App\Feed\FeedSection;
 use App\Models\PulseEvent;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Services\Pulse\PulseEventRepository;
 use Carbon\CarbonInterface;
 
 /**
@@ -22,6 +23,7 @@ class PulseSection implements FeedSection
 {
     public function __construct(
         protected NotificationService $notifications,
+        protected PulseEventRepository $events,
     ) {}
 
     public function name(): string
@@ -98,6 +100,13 @@ class PulseSection implements FeedSection
                 if ($ref->payload !== null) {
                     $cards[$ref->key] = $ref->payload;
                 }
+
+                continue;
+            }
+
+            if ($event->status !== 'unread' && $ref->payload !== null && ! $this->events->isSettled($event)) {
+                // A fresh candidate the row no longer blocks: it will be recorded as a new showing.
+                $cards[$ref->key] = $ref->payload;
 
                 continue;
             }

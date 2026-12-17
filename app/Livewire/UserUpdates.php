@@ -381,15 +381,17 @@ class UserUpdates extends BaseUpdates
             $sourceType = $this->type !== 'all' ? $this->type : null;
 
             // Page entry prunes read cards and builds the list when there is none; every other
-            // reload only reads it. With a type filter the list is sliced in memory, never stored.
+            // reload only reads it. The stored list is always the unfiltered one; a type filter
+            // only narrows what is shown, so switching filters never brings pruned cards back.
             $view = ($this->enteringSpotlight || ! $feed->exists($user, $section))
-                ? $feed->enter($user, $section, $context, persist: $this->type === 'all', sourceType: $sourceType)
+                ? $feed->enter($user, $section, $context, persist: true, sourceType: $sourceType)
                 : $feed->view($user, $section, $context, $sourceType);
 
             $this->spotlight = $view['cards'];
             $this->spotlightPendingCount = $view['pending_count'];
             $this->spotlightInitialCount = $view['caught_up'] ? 1 : count($view['cards']);
-            $this->spotlightLoaded = true;
+            // Another request was still building the list: leave it unloaded so the next load retries.
+            $this->spotlightLoaded = ! $view['busy'];
         }
 
         try {

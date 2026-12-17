@@ -31,8 +31,8 @@ class PulseEventRepository
     /**
      * Record that an insight is being shown now.
      *
-     * A row the user already acted on (or dismissed) is left untouched while it is
-     * still inside its lifetime, so re-detecting the same insight cannot turn a read
+     * A row the user already acted on (or dismissed) and that is still on the list is left
+     * untouched while it is inside its lifetime, so re-detecting the same insight cannot turn a read
      * card back into an unread one. Outside that window the showing counts as new.
      */
     public function record(User $user, string $key, ?int $sourceId, array $payload): void
@@ -67,10 +67,19 @@ class PulseEventRepository
     }
 
     /**
-     * Whether the user already dealt with this row and the row has not yet aged out.
+     * Whether the user already dealt with this row and the row has not yet aged out, so a
+     * new showing of the same insight must not replace it. This is the one rule for "can it
+     * come back": `record()` applies it, and so does the Pulse section when it hydrates.
+     *
+     * An expired row never blocks: the card already left the list, and the engine's own
+     * cooldown decides when the insight may be detected again.
      */
-    protected function isSettled(PulseEvent $event): bool
+    public function isSettled(PulseEvent $event): bool
     {
+        if ($event->status === 'expired') {
+            return false;
+        }
+
         if ($event->status === 'dismissed') {
             $hours = config('pulse.debug') ? 1 : 24;
 

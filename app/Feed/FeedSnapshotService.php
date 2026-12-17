@@ -5,6 +5,7 @@ namespace App\Feed;
 use App\Cache\FeedSnapshotCache;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Cache;
  * Only `enter` drops settled cards, and only `swap` lets pending items in.
  *
  * @phpstan-type Snapshot array{shown: list<array<string, mixed>>, pending: list<array<string, mixed>>, seen: list<string>, hidden: list<string>, generated_at: string}
- * @phpstan-type View array{cards: list<array<string, mixed>>, has_new: bool, pending_count: int, caught_up: bool}
+ * @phpstan-type View array{cards: list<array<string, mixed>>, has_new: bool, pending_count: int, caught_up: bool, busy: bool}
  */
 class FeedSnapshotService
 {
@@ -59,7 +60,7 @@ class FeedSnapshotService
             }
         }
 
-        return $this->coldBuild($user, $section, $limit, $persist, $sourceType, $snapshot !== null && $snapshot['shown'] !== []);
+        return $this->coldBuild($user, $section, $limit, $persist, $sourceType, $snapshot !== null && $snapshot['shown'] !== [], $snapshot['generated_at'] ?? null);
     }
 
     /**
@@ -144,9 +145,14 @@ class FeedSnapshotService
     public function swap(User $user, FeedSection $section, FeedContext $context, ?string $sourceType = null): array
     {
         $limit = $section->limit($user, $context);
-        $snapshot = $limit > 0 ? $this->load($user, $section) : null;
-        if ($snapshot === null) {
+        if ($limit <= 0) {
             return $this->emptyView();
+        }
+
+        $snapshot = $this->load($user, $section);
+        if ($snapshot === null) {
+            // The snapshot expired while the banner was on screen: build the list instead.
+            return $this->enter($user, $section, $context, true, $sourceType);
         }
 
         $kept = $this->unsettled($user, $section, $this->refs($snapshot['shown']));
@@ -190,18 +196,22 @@ class FeedSnapshotService
     /**
      * @return View
      */
-    protected function coldBuild(User $user, FeedSection $section, int $limit, bool $persist, ?string $sourceType, bool $hadShown = false): array
+    protected function coldBuild(User $user, FeedSection $section, int $limit, bool $persist, ?string $sourceType, bool $hadShown = false, ?string $staleGeneratedAt = null): array
     {
         $lock = Cache::lock("feed:{$user->id}:{$section->name()}:building", 10);
-        if (! $lock->get()) {
-            // Another request is building; show nothing rather than build twice.
-            return $this->emptyView();
+
+        try {
+            // Another request is building: wait briefly for it instead of building twice.
+            $lock->block(3);
+        } catch (LockTimeoutException) {
+            return $this->emptyView(busy: true);
         }
 
         try {
-            // Another process may have written while we waited for the lock.
+            // Another process may have built the list while we waited. The stale snapshot
+            // that sent us here (same generated_at) does not count.
             $existing = $persist ? $this->load($user, $section) : null;
-            if ($existing !== null && $existing['shown'] !== []) {
+            if ($existing !== null && $existing['shown'] !== [] && $existing['generated_at'] !== $staleGeneratedAt) {
                 return $this->viewOf($user, $section, $existing, $sourceType);
             }
 
@@ -251,6 +261,7 @@ class FeedSnapshotService
             'pending_count' => count($pending),
             // Nothing left to show, but something was shown before: "all caught up".
             'caught_up' => $cards === [] && ($hadShown || $snapshot['seen'] !== []),
+            'busy' => false,
         ];
     }
 
@@ -354,8 +365,8 @@ class FeedSnapshotService
     /**
      * @return View
      */
-    protected function emptyView(): array
+    protected function emptyView(bool $busy = false): array
     {
-        return ['cards' => [], 'has_new' => false, 'pending_count' => 0, 'caught_up' => false];
+        return ['cards' => [], 'has_new' => false, 'pending_count' => 0, 'caught_up' => false, 'busy' => $busy];
     }
 }
