@@ -2,6 +2,7 @@
 
 use App\Cache\ActiveTagsCache;
 use App\Cache\FavoritesCache;
+use App\Cache\FeedSnapshotCache;
 use App\Cache\PulseDatasetCache;
 use App\Cache\PulseInsightsCache;
 use App\Cache\PulseSnapshotCache;
@@ -29,6 +30,7 @@ return [
         PulseDatasetCache::class,
         PulseInsightsCache::class,
         PulseSnapshotCache::class,
+        FeedSnapshotCache::class,
         SpotlightSnapshotCache::class,
         SpotlightSettingsCache::class,
         SourceListCache::class,
