@@ -71,13 +71,17 @@ class PulseEventRepository
      * new showing of the same insight must not replace it. This is the one rule for "can it
      * come back": `record()` applies it, and so does the Pulse section when it hydrates.
      *
-     * An expired row never blocks: the card already left the list, and the engine's own
-     * cooldown decides when the insight may be detected again.
+     * An expired row blocks only when the user had acted on it and it is inside its lifetime;
+     * otherwise the engine's own cooldown decides when the insight may be detected again.
      */
     public function isSettled(PulseEvent $event): bool
     {
         if ($event->status === 'expired') {
-            return false;
+            // The card already left the list. It blocks only if the user had acted on it and it
+            // is still inside its lifetime; one that was never acted on, or is older, does not.
+            return $event->acted_at !== null
+                && $event->shown_at !== null
+                && $event->shown_at->gt(now()->subHours(config('pulse.lifetimes.default', 48)));
         }
 
         if ($event->status === 'dismissed') {

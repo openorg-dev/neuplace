@@ -539,17 +539,31 @@ class UserUpdates extends BaseUpdates
     {
         $userId = Auth::id();
         $user = Auth::user();
+
+        $busy = false;
         if ($userId && $user) {
-            app(FeedSnapshotService::class)->swap(
+            // The swap (or the entry it falls back to) already returns the new list: use it
+            // instead of reading it a second time in loadFeeds.
+            $view = app(FeedSnapshotService::class)->swap(
                 $user,
                 app(SpotlightSection::class),
                 new FeedContext(unreadCount: app(UpdateQueryService::class)->getUnreadCount($userId)),
+                $this->type !== 'all' ? $this->type : null,
             );
+            $busy = $view['busy'];
+
+            // While another request builds the list, keep what is on screen.
+            if (! $busy) {
+                $this->spotlight = $view['cards'];
+                $this->spotlightPendingCount = $view['pending_count'];
+                $this->spotlightInitialCount = $view['caught_up'] ? 1 : count($view['cards']);
+            }
         }
-        $this->spotlightLoaded = false;
-        $this->spotlightPendingCount = 0;
-        $this->spotlightInitialCount = 0;
+
+        $this->spotlightLoaded = true;
         $this->loadFeeds();
+        // Still being built elsewhere: the next poll loads it.
+        $this->spotlightLoaded = ! $busy;
     }
 
     public function dismissSpotlightItem(string|int $itemId): void
@@ -689,6 +703,13 @@ class UserUpdates extends BaseUpdates
     {
         $user = Auth::user();
         if (! $user || ! $user->showsSpotlight()) {
+            return;
+        }
+
+        // The list was not loaded (another request was building it): load it now.
+        if (! $this->spotlightLoaded) {
+            $this->loadFeeds();
+
             return;
         }
 

@@ -21,6 +21,12 @@ class PulseFeed extends Component
 
     public bool $hasNewItems = false;
 
+    /**
+     * The list was still being built by another request when the page was entered; the view
+     * polls until `loadPulseInsights` gets a real answer.
+     */
+    public bool $needsRetry = false;
+
     public function getListeners()
     {
         $userId = auth()->id();
@@ -66,7 +72,13 @@ class PulseFeed extends Component
         }
 
         try {
-            $this->setCards(app(FeedSnapshotService::class)->swap($user, app(PulseSection::class), new FeedContext)['cards']);
+            $state = app(FeedSnapshotService::class)->swap($user, app(PulseSection::class), new FeedContext);
+            if ($state['busy']) {
+                // Another request is building the list: keep what is on screen and the banner.
+                return;
+            }
+
+            $this->setCards($state['cards']);
             $this->hasNewItems = false;
         } catch (\Throwable $e) {
             Log::error('[PulseFeed] Swap failure', ['exception' => $e]);
@@ -83,6 +95,7 @@ class PulseFeed extends Component
         try {
             $user = auth()->user();
             if (! $user || $user->isLearningSources()) {
+                $this->needsRetry = false;
                 $this->setCards([]);
                 $this->hasNewItems = false;
 
@@ -90,6 +103,11 @@ class PulseFeed extends Component
             }
 
             $state = app(FeedSnapshotService::class)->enter($user, app(PulseSection::class), new FeedContext);
+            $this->needsRetry = $state['busy'];
+            if ($state['busy']) {
+                return;
+            }
+
             $this->setCards($state['cards']);
             $this->hasNewItems = $state['has_new'];
         } catch (\Throwable $e) {

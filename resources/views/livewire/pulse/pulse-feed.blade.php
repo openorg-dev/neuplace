@@ -1,4 +1,4 @@
-<div>
+<div @if ($needsRetry) wire:poll.3s="loadPulseInsights" @endif>
 
   <section class="flex flex-col">
     <div class="flex item-end gap-4">
