@@ -326,7 +326,7 @@ class UserSourceSettingService
         Cache::forget("user:{$userId}:pinned_sources");
         Cache::forget("user:{$userId}:disabled_sources");
 
-        // Clear Spotlight settings and Watchlist caches (preserve SpotlightSnapshotCache to avoid refill)
+        // Clear Spotlight settings and Watchlist caches
         \App\Cache\SpotlightSettingsCache::invalidate($userId);
         app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
 
@@ -361,7 +361,7 @@ class UserSourceSettingService
         //   dedupKey: "source.discovered.{$data['user_id']}.{$data['source_id']}"
         // );
 
-        // Invalidate Spotlight Cache to show new source immediately
+        // Clear the Spotlight settings and Watchlist caches so the new source shows immediately
         $this->clearUserCache($data['user_id'], $data['source_id']);
 
         return $setting;

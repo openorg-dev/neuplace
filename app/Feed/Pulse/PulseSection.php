@@ -49,7 +49,7 @@ class PulseSection implements FeedSection
     public function candidates(User $user): array
     {
         $refs = [];
-        foreach ($this->notifications->getPulseCandidates($user->id, includeRead: false) as $entry) {
+        foreach ($this->notifications->getPulseCandidates($user->id) as $entry) {
             $notice = $entry['notice'];
             $sourceId = $notice['meta']['source_id'] ?? null;
 

@@ -67,7 +67,6 @@ return [
     'lifetimes' => [
         'default' => 48,
         'read_grace_period_hours' => env('PULSE_READ_GRACE_PERIOD', 12),
-        'max_read_items' => 5,
     ],
 
     'limits' => [

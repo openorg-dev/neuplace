@@ -12,10 +12,6 @@ return [
     |
     */
     'modules' => [
-        'spotlight' => [
-            'enabled' => true,
-            'class' => \App\Recon\Modules\SpotlightModule::class,
-        ],
         'pulse' => [
             'enabled' => true,
             'class' => \App\Recon\Modules\PulseModule::class,
@@ -39,7 +35,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | RECON_DEBUG=true increases ReconEngine log verbosity without affecting
-    | individual module debug flags (e.g. PULSE_DEBUG or spotlight cache).
+    | individual module debug flags (e.g. PULSE_DEBUG).
     |
     */
     'debug' => env('RECON_DEBUG', false),

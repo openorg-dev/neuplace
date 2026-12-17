@@ -3,13 +3,6 @@
 return [
     /*
     |--------------------------------------------------------------------------
-    | Cache Versioning
-    |--------------------------------------------------------------------------
-    */
-    'cache_version' => env('SPOTLIGHT_CACHE_VERSION', 6),
-
-    /*
-    |--------------------------------------------------------------------------
     | Polling Interval (seconds)
     |--------------------------------------------------------------------------
     */
@@ -58,14 +51,13 @@ return [
     | Engine Guardrails
     |--------------------------------------------------------------------------
     |
-    | Constraints applied during the Spotlight generation phase to ensure
+    | Constraints applied during Spotlight selection to ensure
     | diversity and stability.
     |
     */
     'guardrails' => [
         'diversity_max_per_source' => 3,     // Max items from a single source
         'onboarding_delay_hours' => 24,      // Exclude new sources < 24h old
-        'cache_duration_hours' => 6,         // How long to cache the spotlight snapshot
     ],
 
     /*

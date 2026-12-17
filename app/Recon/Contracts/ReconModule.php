@@ -10,7 +10,7 @@ interface ReconModule
 {
     /**
      * Machine name of the module; must match the key in config/recon.php.
-     * Examples: 'spotlight', 'pulse', 'source-spotlight'
+     * Examples: 'pulse', 'source-spotlight'
      */
     public function name(): string;
 

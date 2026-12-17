@@ -238,7 +238,7 @@ class NotificationService
      *
      * @return array<int, array{notice: array<string, mixed>, fresh: bool}>
      */
-    public function getPulseCandidates(int $userId, bool $includeRead = true): array
+    public function getPulseCandidates(int $userId): array
     {
         $user = \App\Models\User::find($userId);
         if (! $user || $user->isLearningSources()) {
@@ -252,7 +252,7 @@ class NotificationService
             return [];
         }
 
-        return $this->computePulseCandidates($user, collect($result->signals), $includeRead);
+        return $this->computePulseCandidates($user, collect($result->signals));
     }
 
     /**
@@ -299,37 +299,19 @@ class NotificationService
     /**
      * @return array<int, array{notice: array<string, mixed>, fresh: bool}>
      */
-    private function computePulseCandidates(\App\Models\User $user, \Illuminate\Support\Collection $currentInsights, bool $includeRead): array
+    private function computePulseCandidates(\App\Models\User $user, \Illuminate\Support\Collection $currentInsights): array
     {
         $entries = [];
         $userId = $user->id;
 
         // A. Load Active Pulse Events from DB (Persistent Tasks within Lifetime)
         $lifetimeHours = config('pulse.lifetimes.default', 48);
-        $graceHours = config('pulse.lifetimes.read_grace_period_hours', 12);
-        $maxReadItems = config('pulse.lifetimes.max_read_items', 5);
 
         $activeEvents = \App\Models\PulseEvent::where('user_id', $userId)
-            ->where('status', '!=', 'dismissed')
-            ->where(function ($q) use ($lifetimeHours, $graceHours) {
-                $q->where(function ($sub) use ($lifetimeHours) {
-                    $sub->where('status', 'unread')
-                        ->where('shown_at', '>=', now()->subHours($lifetimeHours));
-                })
-                    ->orWhere(function ($sub) use ($graceHours) {
-                        $sub->where('status', 'read')
-                            ->where('acted_at', '>=', now()->subHours($graceHours));
-                    });
-            })
-            ->orderByDesc('acted_at')
+            ->where('status', 'unread')
+            ->where('shown_at', '>=', now()->subHours($lifetimeHours))
+            ->orderByDesc('shown_at')
             ->get();
-
-        $unreadEvents = $activeEvents->where('status', 'unread');
-        $readEvents = $includeRead ? $activeEvents->where('status', 'read')->take($maxReadItems) : collect();
-
-        $activeEvents = $unreadEvents->merge($readEvents)
-            ->sortByDesc('shown_at')
-            ->values();
 
         // C. Format Current Insights
         $processedKeys = [];
@@ -359,11 +341,7 @@ class NotificationService
             }
 
             if ($event->payload) {
-                $payload = $event->payload;
-                if ($event->status === 'read') {
-                    $payload['is_read'] = true;
-                }
-                $entries[] = ['notice' => $payload, 'fresh' => false];
+                $entries[] = ['notice' => $event->payload, 'fresh' => false];
 
                 if ($event->source_id) {
                     $processedSourceIds[] = (int) $event->source_id;
