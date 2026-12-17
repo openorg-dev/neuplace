@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Feed;
+namespace App\Domain\Feed;
 
 /**
  * A reference to one list item: a string key and a little meta (ids, a label), never card

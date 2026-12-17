@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Feed;
+namespace App\Domain\Feed;
 
 use App\Cache\FeedSnapshotCache;
 use App\Models\User;

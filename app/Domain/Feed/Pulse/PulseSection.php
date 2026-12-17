@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Feed\Pulse;
+namespace App\Domain\Feed\Pulse;
 
-use App\Feed\FeedContext;
-use App\Feed\FeedRef;
-use App\Feed\FeedSection;
+use App\Domain\Feed\FeedContext;
+use App\Domain\Feed\FeedRef;
+use App\Domain\Feed\FeedSection;
 use App\Models\PulseEvent;
 use App\Models\User;
 use App\Services\NotificationService;

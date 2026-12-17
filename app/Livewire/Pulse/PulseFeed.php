@@ -2,9 +2,9 @@
 
 namespace App\Livewire\Pulse;
 
-use App\Feed\FeedContext;
-use App\Feed\FeedSnapshotService;
-use App\Feed\Pulse\PulseSection;
+use App\Domain\Feed\FeedContext;
+use App\Domain\Feed\FeedSnapshotService;
+use App\Domain\Feed\Pulse\PulseSection;
 use App\Services\Pulse\PulseActionService;
 use App\Services\Pulse\PulseEventRepository;
 use Illuminate\Support\Facades\Log;

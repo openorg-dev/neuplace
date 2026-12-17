@@ -3,11 +3,11 @@
 namespace App\Livewire;
 
 use App\Contracts\UpdateQueryService;
+use App\Domain\Feed\FeedContext;
+use App\Domain\Feed\FeedSnapshotService;
+use App\Domain\Feed\Spotlight\SpotlightSection;
 use App\Domain\Updates\BurstGrouper;
 use App\Domain\Updates\DTO\UpdateDTO;
-use App\Feed\FeedContext;
-use App\Feed\FeedSnapshotService;
-use App\Feed\Spotlight\SpotlightSection;
 use App\Models\ExtractedEmail;
 use App\Services\UpdateService;
 use Illuminate\Contracts\View\View;

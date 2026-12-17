@@ -1,14 +1,14 @@
 <?php
 
-namespace App\Feed\Spotlight;
+namespace App\Domain\Feed\Spotlight;
 
+use App\Domain\Feed\FeedContext;
+use App\Domain\Feed\FeedRef;
+use App\Domain\Feed\FeedSection;
 use App\Domain\Updates\BurstGrouper;
 use App\Domain\Updates\DTO\UpdateDTO;
 use App\Domain\Updates\SpotlightEngine;
 use App\Domain\Updates\UpdateScorer;
-use App\Feed\FeedContext;
-use App\Feed\FeedRef;
-use App\Feed\FeedSection;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
