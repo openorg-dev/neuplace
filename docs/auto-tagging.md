@@ -24,7 +24,7 @@ A described source is not sent again by itself. The owner (`ce-admin`) can start
 ## Privacy Guardrails
 
 - Only public publisher metadata (source kind, display name, primary domain, and description) is sent to the active AI provider. Email bodies and user data are never sent.
-- For newsletter platforms where the resolved domain is the platform itself (`substack.com`, `mail.beehiiv.com`), `App\Services\Tagging\NewsletterPlatformPage` fetches only the public publication page description. Other domains are never queried this way, and the sender's local-part and constructed URL are never stored or logged.
+- For newsletter platforms where the resolved domain is the platform itself (`substack.com`, `beehiiv.com`), `App\Services\Tagging\NewsletterPlatformPage` fetches only the public publication page description. Other domains are never queried this way, and the sender's local-part and constructed URL are never stored or logged.
 
 ## Local Ollama
 
