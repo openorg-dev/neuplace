@@ -100,6 +100,14 @@ class FeedSnapshotService
             return false;
         }
 
+        // Keep the list calm: no new banner until the list has been up for a while. Items that
+        // become eligible meanwhile are still found later, because newCandidates looks back to
+        // the time the list was built.
+        $quietMinutes = (int) config('feed.banner_quiet_minutes', 30);
+        if (Carbon::parse($snapshot['generated_at'])->gt(now()->subMinutes($quietMinutes))) {
+            return $snapshot['pending'] !== [];
+        }
+
         $shown = $this->refs($snapshot['shown']);
         $oldPending = array_map(fn (FeedRef $ref) => $ref->key, $this->refs($snapshot['pending']));
 
