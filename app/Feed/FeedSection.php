@@ -55,6 +55,23 @@ interface FeedSection
     public function hydrate(User $user, array $refs, ?string $sourceType = null): array;
 
     /**
+     * What the user sees for cards in list order: Pulse shows each card, Spotlight folds a
+     * burst of emails from one source into one unit. Limits and room count these units.
+     *
+     * @param  array<int, array<string, mixed>>  $cards
+     * @return array<int, array<string, mixed>>
+     */
+    public function units(array $cards): array;
+
+    /**
+     * Ref keys of the cards inside one unit.
+     *
+     * @param  array<string, mixed>  $unit
+     * @return list<string>
+     */
+    public function unitKeys(array $unit): array;
+
+    /**
      * Whether a hydrated card has left the list for good (read, acted on, expired).
      *
      * @param  array<string, mixed>  $card

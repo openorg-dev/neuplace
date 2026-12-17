@@ -66,7 +66,7 @@ class SpotlightEngine
         }, 'penalized');
     }
 
-    protected function getExcludedSourceIds(int $userId): array
+    public function getExcludedSourceIds(int $userId): array
     {
         $mutedIds = $this->getDisabledIds($userId);
         $alertIds = $this->getWatchlistSourceIds($userId);
@@ -75,7 +75,7 @@ class SpotlightEngine
         return array_values(array_unique(array_merge($mutedIds, $alertIds, $penalizedIds)));
     }
 
-    protected function getIntelligenceWeights(int $userId): array
+    public function getIntelligenceWeights(int $userId): array
     {
         return SpotlightSettingsCache::remember($userId, function () use ($userId) {
             return UserSourceSetting::where('user_id', $userId)
@@ -84,7 +84,7 @@ class SpotlightEngine
         }, 'weights');
     }
 
-    protected function getActivePulseSourceIds(int $userId): array
+    public function getActivePulseSourceIds(int $userId): array
     {
         return \App\Models\PulseEvent::where('user_id', $userId)
             ->where('status', '!=', 'expired')
@@ -121,7 +121,6 @@ class SpotlightEngine
 
     public static function clearCache(int $userId): void
     {
-        SpotlightSnapshotCache::invalidate($userId);
         SpotlightSettingsCache::invalidate($userId);
     }
 
@@ -571,7 +570,7 @@ class SpotlightEngine
         SpotlightSnapshotCache::put($userId, $snap);
     }
 
-    protected function resolveLabel($item, int $userAgeDays = 365): ?string
+    public function resolveLabel($item, int $userAgeDays = 365): ?string
     {
         $score = $item->label_score;
 

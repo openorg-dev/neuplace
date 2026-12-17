@@ -121,6 +121,16 @@ class PulseSection implements FeedSection
         return $cards;
     }
 
+    public function units(array $cards): array
+    {
+        return array_values($cards);
+    }
+
+    public function unitKeys(array $unit): array
+    {
+        return [(string) $unit['id']];
+    }
+
     public function isSettled(array $card): bool
     {
         return ! empty($card['is_read']) || ! empty($card['is_expired']);

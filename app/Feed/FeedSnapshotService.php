@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Cache;
  * Only `enter` drops settled cards, and only `swap` lets pending items in.
  *
  * @phpstan-type Snapshot array{shown: list<array<string, mixed>>, pending: list<array<string, mixed>>, seen: list<string>, hidden: list<string>, generated_at: string}
- * @phpstan-type View array{cards: list<array<string, mixed>>, has_new: bool}
+ * @phpstan-type View array{cards: list<array<string, mixed>>, has_new: bool, pending_count: int, caught_up: bool}
  */
 class FeedSnapshotService
 {
@@ -47,7 +47,7 @@ class FeedSnapshotService
                     $kept[] = $ref;
                 }
             }
-            $kept = array_slice($kept, 0, $limit);
+            $kept = $this->sliceUnits($user, $section, $kept, $limit);
 
             if ($kept !== []) {
                 $snapshot['shown'] = $this->arrays($kept);
@@ -59,7 +59,15 @@ class FeedSnapshotService
             }
         }
 
-        return $this->coldBuild($user, $section, $limit, $persist, $sourceType);
+        return $this->coldBuild($user, $section, $limit, $persist, $sourceType, $snapshot !== null && $snapshot['shown'] !== []);
+    }
+
+    /**
+     * Whether a snapshot exists for this user and section.
+     */
+    public function exists(User $user, FeedSection $section): bool
+    {
+        return $this->load($user, $section) !== null;
     }
 
     /**
@@ -143,7 +151,7 @@ class FeedSnapshotService
 
         $kept = $this->unsettled($user, $section, $this->refs($snapshot['shown']));
         $entering = $this->unsettled($user, $section, $this->refs($snapshot['pending']));
-        $shown = array_slice(array_merge($kept, $entering), 0, $limit);
+        $shown = $this->sliceUnits($user, $section, array_merge($kept, $entering), $limit);
         $enteringKeys = array_flip(array_map(fn (FeedRef $ref) => $ref->key, $entering));
         $entered = array_values(array_filter($shown, fn (FeedRef $ref) => isset($enteringKeys[$ref->key])));
 
@@ -182,7 +190,7 @@ class FeedSnapshotService
     /**
      * @return View
      */
-    protected function coldBuild(User $user, FeedSection $section, int $limit, bool $persist, ?string $sourceType): array
+    protected function coldBuild(User $user, FeedSection $section, int $limit, bool $persist, ?string $sourceType, bool $hadShown = false): array
     {
         $lock = Cache::lock("feed:{$user->id}:{$section->name()}:building", 10);
         if (! $lock->get()) {
@@ -197,7 +205,7 @@ class FeedSnapshotService
                 return $this->viewOf($user, $section, $existing, $sourceType);
             }
 
-            $shown = array_slice($section->candidates($user), 0, $limit);
+            $shown = $this->sliceUnits($user, $section, $section->candidates($user), $limit);
             $snapshot = [
                 'shown' => $this->arrays(array_map(fn (FeedRef $ref) => $ref->withoutPayload(), $shown)),
                 'pending' => [],
@@ -211,7 +219,7 @@ class FeedSnapshotService
                 $this->store($user, $section, $snapshot);
             }
 
-            return $this->viewOf($user, $section, $snapshot, $sourceType);
+            return $this->viewOf($user, $section, $snapshot, $sourceType, $hadShown);
         } finally {
             $lock->release();
         }
@@ -221,7 +229,7 @@ class FeedSnapshotService
      * @param  Snapshot  $snapshot
      * @return View
      */
-    protected function viewOf(User $user, FeedSection $section, array $snapshot, ?string $sourceType): array
+    protected function viewOf(User $user, FeedSection $section, array $snapshot, ?string $sourceType, bool $hadShown = false): array
     {
         $shown = $this->refs($snapshot['shown']);
         $hydrated = $section->hydrate($user, $shown, $sourceType);
@@ -232,11 +240,49 @@ class FeedSnapshotService
                 $cards[] = $hydrated[$ref->key];
             }
         }
+        $cards = $section->units($cards);
 
         // A banner never advertises an item that is already gone or read.
         $pending = $this->unsettled($user, $section, $this->refs($snapshot['pending']));
 
-        return ['cards' => $cards, 'has_new' => $pending !== []];
+        return [
+            'cards' => $cards,
+            'has_new' => $pending !== [],
+            'pending_count' => count($pending),
+            // Nothing left to show, but something was shown before: "all caught up".
+            'caught_up' => $cards === [] && ($hadShown || $snapshot['seen'] !== []),
+        ];
+    }
+
+    /**
+     * The refs that make up the first `$limit` units, in their original order. A burst
+     * counts as one unit however many refs it holds.
+     *
+     * @param  list<FeedRef>  $refs
+     * @return list<FeedRef>
+     */
+    protected function sliceUnits(User $user, FeedSection $section, array $refs, int $limit): array
+    {
+        if ($refs === []) {
+            return [];
+        }
+
+        $hydrated = $section->hydrate($user, $refs, null);
+        $cards = [];
+        foreach ($refs as $ref) {
+            if (isset($hydrated[$ref->key])) {
+                $cards[] = $hydrated[$ref->key];
+            }
+        }
+
+        $keep = [];
+        foreach (array_slice($section->units($cards), 0, $limit) as $unit) {
+            foreach ($section->unitKeys($unit) as $key) {
+                $keep[$key] = true;
+            }
+        }
+
+        return array_values(array_filter($refs, fn (FeedRef $ref) => isset($keep[$ref->key])));
     }
 
     /**
@@ -310,6 +356,6 @@ class FeedSnapshotService
      */
     protected function emptyView(): array
     {
-        return ['cards' => [], 'has_new' => false];
+        return ['cards' => [], 'has_new' => false, 'pending_count' => 0, 'caught_up' => false];
     }
 }
