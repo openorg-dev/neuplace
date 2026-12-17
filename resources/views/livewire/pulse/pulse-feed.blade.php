@@ -1,8 +1,8 @@
 <div @if ($needsRetry) wire:poll.3s="loadPulseInsights" @endif>
 
   <section class="flex flex-col">
-    <div class="flex item-end gap-4">
-      <x-ui.section-header title="Pulse" />
+    <div class="flex items-center gap-4 mb-4">
+      <x-ui.section-header title="Pulse" margin-bottom="" />
 
       <div>
         @if ($hasNewItems)

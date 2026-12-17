@@ -69,9 +69,9 @@
         @if ($showsSpotlight)
         <section wire:poll.{{ $pollingInterval }}s="refreshIntelligenceSummary" class="flex flex-col">
 
-          <div class="flex item-end gap-4">
+          <div class="flex items-center gap-4 mb-4">
 
-            <x-ui.section-header title="Spotlight" />
+            <x-ui.section-header title="Spotlight" margin-bottom="" />
 
             <div>
               @if ($spotlightPendingCount > 0)
