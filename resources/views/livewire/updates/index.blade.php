@@ -58,7 +58,6 @@
           $showsPulse = $user?->showsPulse() ?? true;
           $showsSpotlight = $user?->showsSpotlight() ?? true;
           $spotlightCount = count($spotlight);
-          $hideEmptySpotlight = $user?->preferences['dashboard']['hide_empty_spotlight'] ?? false;
           $spotlightLearningEndsAt = $this->spotlightLearningEndsAt;
         @endphp
 
@@ -68,36 +67,28 @@
 
         {{-- 2. Spotlight Section (block and poll are omitted when disabled) --}}
         @if ($showsSpotlight)
-        @php
-          $isSpotlightVisible = $spotlightCount > 0 || $spotlightPendingCount > 0 || ! $hideEmptySpotlight;
-        @endphp
-        <section wire:poll.{{ $pollingInterval }}s="refreshIntelligenceSummary"
-          @class(['flex flex-col' => $isSpotlightVisible, 'hidden' => ! $isSpotlightVisible])
-          @if (! $isSpotlightVisible) hidden @endif>
+        <section wire:poll.{{ $pollingInterval }}s="refreshIntelligenceSummary" class="flex flex-col">
 
-          @if ($isSpotlightVisible)
-            <div class="flex item-end gap-4">
+          <div class="flex item-end gap-4">
 
-              <x-ui.section-header title="Spotlight" />
+            <x-ui.section-header title="Spotlight" />
 
-              <div>
-                @if ($spotlightPendingCount > 0)
-                  <div
-                    class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs cursor-pointer hover:bg-blue-500/20 transition-all shadow-sm"
-                    wire:click="refreshSpotlight">
-                    New items available
-                    <span class="opacity-60">· Refresh list</span>
-                  </div>
-                @endif
-              </div>
-
+            <div>
+              @if ($spotlightPendingCount > 0)
+                <div
+                  class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs cursor-pointer hover:bg-blue-500/20 transition-all shadow-sm"
+                  wire:click="refreshSpotlight">
+                  New items available
+                  <span class="opacity-60">· Refresh list</span>
+                </div>
+              @endif
             </div>
-          @endif
+
+          </div>
 
 
           {{-- Learning period: initial import signals treat every source as new, so Spotlight stays quiet for the first few days. --}}
           @if ($spotlightLearningEndsAt)
-            @if (!$hideEmptySpotlight)
             <div class="w-full flex flex-col opacity-60">
               <x-ui.skeleton.list count="2" />
 
@@ -105,21 +96,17 @@
                 <flux:text variant="subtle" class="font-mono text-center">
                   {{ __('Getting to know your sources. Spotlight starts :when.', ['when' => $spotlightLearningEndsAt->diffForHumans()]) }}
                 </flux:text>
-                <button wire:click="hideEmptySpotlight" class="text-xs text-amber-500/80 hover:text-amber-500 underline decoration-amber-500/30 transition-colors cursor-pointer">
-                  {{ __('hide for now') }}
-                </button>
               </div>
             </div>
-            @endif
           @else
 
-          {{-- Empty State (Caught Up) --}}
-          @if (!$hideEmptySpotlight && $spotlightCount === 0)
-          <x-ui.section-empty :message="$spotlightInitialCount > 0 ? __('Nothing new.') : __('No personalized recommendations right now.')">
-            <button wire:click="hideEmptySpotlight" class="text-xs text-amber-500/80 hover:text-amber-500 underline decoration-amber-500/30 transition-colors cursor-pointer">
-              {{ __('hide for now') }}
-            </button>
-          </x-ui.section-empty>
+          {{-- Empty State (Caught Up / No Recommendations Yet) --}}
+          @if ($spotlightCount === 0)
+            @if ($spotlightInitialCount > 0)
+              <x-ui.all-caught-up-state class="py-6!" />
+            @else
+              <x-ui.section-empty :message="__('No recommendations yet.')" />
+            @endif
           @endif
 
           @if ($spotlightCount > 0)
@@ -145,11 +132,6 @@
           </div>
         @endif
 
-        @php
-          $hideEmptyWatchlist = auth()->user()?->preferences['dashboard']['hide_empty_watchlist'] ?? false;
-        @endphp
-
-        @if((isset($watchlist) && count($watchlist) > 0) || !$hideEmptyWatchlist)
         <section class="flex flex-col">
 
           <x-ui.section-header title="Watchlist" />
@@ -167,18 +149,7 @@
               ])
             </div>
           @else
-            <div class="w-full flex flex-col opacity-60">
-              <x-ui.skeleton.list count="2" />
-
-              <div class="flex flex-col items-center justify-center mt-6 gap-2">
-                <flux:text variant="subtle" class="font-mono">
-                  {{ __('Your watched sources are quiet right now.') }}
-                </flux:text>
-                <button wire:click="hideEmptyWatchlist" class="text-xs text-amber-500/80 hover:text-amber-500 underline decoration-amber-500/30 transition-colors cursor-pointer">
-                  {{ __('hide for now') }}
-                </button>
-              </div>
-            </div>
+            <x-ui.all-caught-up-state class="py-6!" />
           @endif
 
           @if ($this->hasWatchedSources)
@@ -198,7 +169,6 @@
           @endif
 
         </section>
-        @endif
 
         <section class="flex flex-col">
 

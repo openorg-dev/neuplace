@@ -19,7 +19,6 @@ use App\Services\Pulse\PulseEngine;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Once;
-use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 function homeEmptyResetPulseSingletons(): void
@@ -107,40 +106,6 @@ function homeEmptyFlattenSpotlightUpdates(array $spotlightItems): array
     return $updates;
 }
 
-/**
- * Triggers the "hide for now" button wired in Pulse's empty state without
- * coupling to whether the action lives on PulseFeed or UserUpdates.
- */
-function homeEmptyTriggerHidePulse(Testable $pulseComponent, Testable $homeComponent): void
-{
-    $html = $pulseComponent->html();
-    $matched = preg_match(
-        '/<button\b[^>]*wire:click(?:\.[a-z0-9_-]+)*="([^"]+)"[^>]*>.*?hide for now.*?<\/button>/is',
-        $html,
-        $matches
-    );
-
-    expect($matched)->toBe(1, 'Expected a "hide for now" button with wire:click in Pulse empty state.');
-
-    $rawAction = trim($matches[1]);
-
-    if (preg_match('/^\$dispatch\(\s*[\'"]([^\'"]+)[\'"]\s*\)$/', $rawAction, $dispatchMatch) === 1) {
-        $homeComponent->dispatch($dispatchMatch[1]);
-
-        return;
-    }
-
-    $action = (string) preg_replace('/\([^)]*\)$/', '', $rawAction);
-
-    if (str_starts_with($action, '$parent.')) {
-        $homeComponent->call(substr($action, strlen('$parent.')));
-
-        return;
-    }
-
-    $pulseComponent->call($action);
-}
-
 beforeEach(function () {
     Cache::flush();
     config([
@@ -153,35 +118,26 @@ beforeEach(function () {
     homeEmptyResetPulseSingletons();
 });
 
-it('shows Spotlight variant 1 when generated empty, with a hide-for-now action', function () {
+it('shows Spotlight variant 1 when generated empty, without a hide-for-now action, even if hide_empty_spotlight is stored', function () {
     $user = User::factory()->create([
         'created_at' => now()->subDays(60),
         'preferences' => [
             'home_feed' => ['pulse' => false, 'spotlight' => true],
-            'dashboard' => ['hide_empty_watchlist' => true],
+            'dashboard' => ['hide_empty_spotlight' => true, 'hide_empty_watchlist' => true],
         ],
     ]);
 
-    $component = Livewire::actingAs($user)
+    Livewire::actingAs($user)
         ->test(UserUpdates::class)
         ->call('loadFeeds')
         ->assertSet('spotlight', [])
         ->assertSeeText('Spotlight')
-        ->assertSee('No personalized recommendations right now.')
-        ->assertDontSee('Nothing new.')
-        ->assertSee('hide for now')
-        ->assertSeeHtml('wire:click="hideEmptySpotlight"');
-
-    $component->call('hideEmptySpotlight')
-        ->assertDontSeeText('Spotlight')
-        ->assertDontSee('No personalized recommendations right now.')
+        ->assertSee('No recommendations yet.')
         ->assertDontSee('hide for now')
         ->assertDontSeeHtml('wire:click="hideEmptySpotlight"');
-
-    expect($user->fresh()->preferences['dashboard']['hide_empty_spotlight'] ?? false)->toBeTrue();
 });
 
-it('walks Spotlight from cards to read all (variant 2) to hide-for-now to hidden to new card visible again', function () {
+it('walks Spotlight from cards to read all (variant 2) to new card visible again', function () {
     $this->travelTo(now()->setTime(17, 0));
 
     $user = User::factory()->create([
@@ -233,42 +189,23 @@ it('walks Spotlight from cards to read all (variant 2) to hide-for-now to hidden
 
     $initial->assertSeeText('Spotlight')
         ->assertSee($flattenedUpdates[0]['subject'])
-        ->assertDontSee('No personalized recommendations right now.')
-        ->assertDontSee('Nothing new.');
+        ->assertDontSee('No recommendations yet.');
 
-    // 2. User reads all Spotlight cards -> variant 2 ("Nothing new." + "hide for now").
+    // 2. User reads all Spotlight cards -> variant 2 ("All caught up") without "hide for now".
     ExtractedEmail::whereIn('id', $spotlightIds)->update(['read_at' => now()]);
     Once::flush();
-
-    $afterReadAll = Livewire::actingAs($user->fresh())
-        ->test(UserUpdates::class)
-        ->call('loadFeeds')
-        ->assertSet('spotlight', [])
-        ->assertSeeText('Spotlight')
-        ->assertSee('Nothing new.')
-        ->assertDontSee('No personalized recommendations right now.')
-        ->assertSee('hide for now')
-        ->assertSeeHtml('wire:click="hideEmptySpotlight"');
-
-    // 3. User clicks "hide for now" -> whole Spotlight section is hidden and stays hidden on reload.
-    $afterReadAll->call('hideEmptySpotlight')
-        ->assertDontSeeText('Spotlight')
-        ->assertDontSee('Nothing new.')
-        ->assertDontSee('No personalized recommendations right now.')
-        ->assertDontSee('hide for now');
-
-    expect($user->fresh()->preferences['dashboard']['hide_empty_spotlight'] ?? false)->toBeTrue();
 
     Livewire::actingAs($user->fresh())
         ->test(UserUpdates::class)
         ->call('loadFeeds')
         ->assertSet('spotlight', [])
-        ->assertDontSeeText('Spotlight')
-        ->assertDontSee('Nothing new.')
-        ->assertDontSee('No personalized recommendations right now.')
-        ->assertDontSee('hide for now');
+        ->assertSeeText('Spotlight')
+        ->assertSee('All caught up')
+        ->assertDontSee('No recommendations yet.')
+        ->assertDontSee('hide for now')
+        ->assertDontSeeHtml('wire:click="hideEmptySpotlight"');
 
-    // 4. New Spotlight cards arrive -> section becomes visible again even with hide_empty_spotlight set.
+    // 3. New Spotlight cards arrive -> Spotlight shows cards again.
     $freshSource = Source::factory()->create([
         'source_name' => 'Fresh Arrival Source',
         'source_type' => SourceType::Email,
@@ -306,8 +243,7 @@ it('walks Spotlight from cards to read all (variant 2) to hide-for-now to hidden
 
     $reappeared->assertSeeText('Spotlight')
         ->assertSee($reappearedUpdates[0]['subject'])
-        ->assertDontSee('Nothing new.')
-        ->assertDontSee('No personalized recommendations right now.');
+        ->assertDontSee('No recommendations yet.');
 });
 
 it('treats an old Spotlight snapshot without the new initial-count field as variant 1', function () {
@@ -330,18 +266,17 @@ it('treats an old Spotlight snapshot without the new initial-count field as vari
         ->call('loadFeeds')
         ->assertSet('spotlight', [])
         ->assertSeeText('Spotlight')
-        ->assertSee('No personalized recommendations right now.')
-        ->assertDontSee('Nothing new.')
-        ->assertSee('hide for now')
-        ->assertSeeHtml('wire:click="hideEmptySpotlight"');
+        ->assertSee('No recommendations yet.')
+        ->assertDontSee('hide for now')
+        ->assertDontSeeHtml('wire:click="hideEmptySpotlight"');
 });
 
-it('shows Pulse variant 1 when there are no Pulse events, with a hide-for-now action', function () {
+it('shows Pulse variant 1 when there are no Pulse events, without a hide-for-now action, even if hide_empty_pulse is stored', function () {
     $user = User::factory()->create([
         'created_at' => now()->subDays(30),
         'preferences' => [
             'home_feed' => ['pulse' => true, 'spotlight' => false],
-            'dashboard' => ['hide_empty_watchlist' => true],
+            'dashboard' => ['hide_empty_pulse' => true, 'hide_empty_watchlist' => true],
         ],
     ]);
 
@@ -350,12 +285,17 @@ it('shows Pulse variant 1 when there are no Pulse events, with a hide-for-now ac
         ->call('loadFeeds')
         ->assertSeeText('Pulse')
         ->assertSeeLivewire('pulse.pulse-feed')
-        ->assertSee('No personalized recommendations right now.')
-        ->assertDontSee('Nothing new.')
-        ->assertSee('hide for now');
+        ->assertSee('No recommendations yet.')
+        ->assertDontSee('hide for now');
+
+    Livewire::actingAs($user)
+        ->test(PulseFeed::class)
+        ->assertSee('No recommendations yet.')
+        ->assertDontSee('All caught up')
+        ->assertDontSee('hide for now');
 });
 
-it('walks Pulse from events to dismiss all (variant 2) to hide-for-now to hidden to new event visible again', function () {
+it('walks Pulse from events to dismiss all (variant 2) to new event visible again', function () {
     $user = User::factory()->create([
         'created_at' => now()->subDays(30),
         'preferences' => [
@@ -382,61 +322,47 @@ it('walks Pulse from events to dismiss all (variant 2) to hide-for-now to hidden
     );
 
     // 1. Pulse has cards.
-    $home = Livewire::actingAs($user)
+    Livewire::actingAs($user)
         ->test(UserUpdates::class)
         ->call('loadFeeds')
         ->assertSeeText('Pulse')
         ->assertSeeLivewire('pulse.pulse-feed')
         ->assertSee('Source Alpha sent more updates than usual.')
         ->assertSee('Source Beta sent more updates than usual.')
-        ->assertDontSee('No personalized recommendations right now.')
-        ->assertDontSee('Nothing new.');
+        ->assertDontSee('No recommendations yet.');
 
     $pulse = Livewire::actingAs($user)
         ->test(PulseFeed::class)
         ->assertSee('Source Alpha sent more updates than usual.')
         ->assertSee('Source Beta sent more updates than usual.')
-        ->assertDontSee('No personalized recommendations right now.')
-        ->assertDontSee('Nothing new.');
+        ->assertDontSee('No recommendations yet.')
+        ->assertDontSee('All caught up');
 
-    // 2. Dismiss all cards -> variant 2 ("Nothing new." + "hide for now").
+    // 2. Dismiss all cards -> variant 2 ("All caught up") without "hide for now".
     $pulse->call('handlePulseAction', "p:volume_spike:{$sources[0]->id}", -1)
         ->assertDontSee('Source Alpha sent more updates than usual.')
         ->assertSee('Source Beta sent more updates than usual.')
-        ->assertDontSee('Nothing new.')
-        ->assertDontSee('No personalized recommendations right now.');
+        ->assertDontSee('All caught up')
+        ->assertDontSee('No recommendations yet.');
 
     $pulse->call('handlePulseAction', "p:volume_spike:{$sources[1]->id}", -1)
         ->assertDontSee('Source Alpha sent more updates than usual.')
         ->assertDontSee('Source Beta sent more updates than usual.')
-        ->assertSee('Nothing new.')
-        ->assertDontSee('No personalized recommendations right now.')
-        ->assertSee('hide for now');
+        ->assertSee('All caught up')
+        ->assertDontSee('No recommendations yet.')
+        ->assertDontSee('hide for now');
 
     expect($firstEvent->fresh()->status)->toBe('dismissed')
         ->and($secondEvent->fresh()->status)->toBe('dismissed');
 
     // Fresh reload still sees variant 2 because the dismissed events fall within the Pulse window.
-    $reloadedPulse = Livewire::actingAs($user->fresh())
-        ->test(PulseFeed::class)
-        ->assertSee('Nothing new.')
-        ->assertDontSee('No personalized recommendations right now.')
-        ->assertSee('hide for now');
-
-    // 3. Hide for now -> preference persisted and whole Pulse section hidden on reload.
-    homeEmptyTriggerHidePulse($reloadedPulse, $home);
-
-    expect($user->fresh()->preferences['dashboard']['hide_empty_pulse'] ?? false)->toBeTrue();
-
     Livewire::actingAs($user->fresh())
-        ->test(UserUpdates::class)
-        ->call('loadFeeds')
-        ->assertDontSeeText('Pulse')
-        ->assertDontSee('Nothing new.')
-        ->assertDontSee('No personalized recommendations right now.')
+        ->test(PulseFeed::class)
+        ->assertSee('All caught up')
+        ->assertDontSee('No recommendations yet.')
         ->assertDontSee('hide for now');
 
-    // 4. New Pulse event arrives -> section becomes visible again even with hide_empty_pulse set.
+    // 3. New Pulse event arrives -> Pulse shows the new event.
     homeEmptySeedPulseEvent(
         user: $user,
         source: $sources[2],
@@ -451,6 +377,11 @@ it('walks Pulse from events to dismiss all (variant 2) to hide-for-now to hidden
         ->assertSeeText('Pulse')
         ->assertSeeLivewire('pulse.pulse-feed')
         ->assertSee('Source Gamma just surged today.')
-        ->assertDontSee('Nothing new.')
-        ->assertDontSee('No personalized recommendations right now.');
+        ->assertDontSee('No recommendations yet.');
+
+    Livewire::actingAs($user->fresh())
+        ->test(PulseFeed::class)
+        ->assertSee('Source Gamma just surged today.')
+        ->assertDontSee('All caught up')
+        ->assertDontSee('No recommendations yet.');
 });

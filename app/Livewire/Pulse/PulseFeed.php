@@ -5,7 +5,6 @@ namespace App\Livewire\Pulse;
 use App\Services\NotificationService;
 use App\Services\Pulse\PulseActionService;
 use App\Services\Pulse\PulseEventRepository;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -137,18 +136,6 @@ class PulseFeed extends Component
             } else {
                 $this->loadPulseInsights();
             }
-        }
-    }
-
-    public function hideEmptyPulse(): void
-    {
-        $user = Auth::user();
-        if ($user) {
-            $prefs = $user->preferences ?? [];
-            $prefs['dashboard']['hide_empty_pulse'] = true;
-            $user->preferences = $prefs;
-            $user->save();
-            $this->dispatch('preferences-updated');
         }
     }
 

@@ -612,30 +612,6 @@ class UserUpdates extends BaseUpdates
         }
     }
 
-    public function hideEmptySpotlight(): void
-    {
-        $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user) {
-            $prefs = $user->preferences ?? [];
-            $prefs['dashboard']['hide_empty_spotlight'] = true;
-            $user->preferences = $prefs;
-            $user->save();
-            $this->dispatch('preferences-updated');
-        }
-    }
-
-    public function hideEmptyWatchlist(): void
-    {
-        $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user) {
-            $prefs = $user->preferences ?? [];
-            $prefs['dashboard']['hide_empty_watchlist'] = true;
-            $user->preferences = $prefs;
-            $user->save();
-            $this->dispatch('preferences-updated');
-        }
-    }
-
     public function clearRecent(): void
     {
         $this->ensureUserIsAuthenticated();

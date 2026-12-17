@@ -1,13 +1,7 @@
-@php
-  $hideEmptyPulse = auth()->user()?->preferences['dashboard']['hide_empty_pulse'] ?? false;
-  $isPulseVisible = count($pulseInsights) > 0 || ! $hideEmptyPulse;
-@endphp
-<div @class(['hidden' => ! $isPulseVisible])>
+<div>
 
-  <section @class(['flex flex-col' => $isPulseVisible, 'hidden' => ! $isPulseVisible]) @if (! $isPulseVisible) hidden @endif>
-    @if ($isPulseVisible)
-      <x-ui.section-header title="Pulse" />
-    @endif
+  <section class="flex flex-col">
+    <x-ui.section-header title="Pulse" />
 
     @if (count($pulseInsights) > 0)
     <div class="flex flex-col gap-2 w-full">
@@ -73,12 +67,10 @@
         </x-ui.list-card>
       @endforeach
     </div>
-  @elseif (! $hideEmptyPulse)
-    <x-ui.section-empty :message="$hasRecentActivity ? __('Nothing new.') : __('No personalized recommendations right now.')">
-      <button wire:click="hideEmptyPulse" class="text-xs text-amber-500/80 hover:text-amber-500 underline decoration-amber-500/30 transition-colors cursor-pointer">
-        {{ __('hide for now') }}
-      </button>
-    </x-ui.section-empty>
+  @elseif ($hasRecentActivity)
+    <x-ui.all-caught-up-state class="py-6!" />
+  @else
+    <x-ui.section-empty :message="__('No recommendations yet.')" />
   @endif
   </section>
 </div>

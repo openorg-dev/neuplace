@@ -268,7 +268,7 @@ it('walks the PulseFeed journey without backfilling on dismiss or reload and rea
         ->assertSee('Feed Signal 3')
         ->assertDontSee('Feed Signal 4')
         ->assertDontSee('Feed Signal 5')
-        ->assertDontSee('Nothing new.');
+        ->assertDontSee('All caught up');
 
     // Dismiss one -> 3 cards.
     $component->call('handlePulseAction', "p:burst_activity:{$sources[0]->id}", -1)
@@ -299,21 +299,21 @@ it('walks the PulseFeed journey without backfilling on dismiss or reload and rea
     // Dismiss the rest -> empty state.
     $reloaded->call('handlePulseAction', "p:burst_activity:{$sources[1]->id}", -1)
         ->assertCount('pulseInsights', 2)
-        ->assertDontSee('Nothing new.');
+        ->assertDontSee('All caught up');
 
     $reloaded->call('handlePulseAction', "p:burst_activity:{$sources[2]->id}", -1)
         ->assertCount('pulseInsights', 1)
-        ->assertDontSee('Nothing new.');
+        ->assertDontSee('All caught up');
 
     $reloaded->call('handlePulseAction', "p:burst_activity:{$sources[3]->id}", -1)
         ->assertCount('pulseInsights', 0)
-        ->assertSee('Nothing new.');
+        ->assertSee('All caught up');
 
     // Reload after dismissing all -> still empty state.
     Livewire::actingAs($user)
         ->test(PulseFeed::class)
         ->assertCount('pulseInsights', 0)
-        ->assertSee('Nothing new.');
+        ->assertSee('All caught up');
 });
 
 it('does not backfill waiting cards when clicking open_source after dismissing cards in PulseFeed', function () {

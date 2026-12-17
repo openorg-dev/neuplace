@@ -101,7 +101,7 @@ it('skips Spotlight module and poll when spotlight is off while keeping Watchlis
         ->call('refreshIntelligenceSummary')
         ->assertSee($email->subject)
         ->assertDontSeeHtml('wire:poll.')
-        ->assertDontSee('No personalized recommendations right now.');
+        ->assertDontSee('No recommendations yet.');
 
     expect($component->instance()->spotlight)->toBe([])
         ->and($component->instance()->watchlist)->not->toBeEmpty();
@@ -176,16 +176,19 @@ it('updates Watchlist read state via refreshWatchlist while preserving navigatio
         ->and($component->instance()->currentIndex)->toBe(1);
 });
 
-it('respects hide_empty_watchlist when Watchlist is empty', function () {
+it('always shows Watchlist empty state even when hide_empty_watchlist is stored in preferences', function () {
     Livewire::test(UserUpdates::class)
         ->call('loadFeeds')
-        ->assertSee('Watchlist');
+        ->assertSee('Watchlist')
+        ->assertSee('All caught up')
+        ->assertDontSee('hide for now');
 
     $this->user->setPreference('dashboard', ['hide_empty_watchlist' => true]);
 
     Livewire::test(UserUpdates::class)
         ->call('loadFeeds')
-        ->assertDontSee('Watchlist');
+        ->assertSee('Watchlist')
+        ->assertSee('All caught up');
 });
 
 it('respects WatchlistService rules for disabled sources, 5-minute read window, and burst grouping', function () {

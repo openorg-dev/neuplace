@@ -113,15 +113,15 @@ it('closes the topic pages and the button when sources are no longer described',
     Livewire::test(SourcesIndex::class)->assertDontSee('viewer\/topics', escape: false);
 });
 
-it('keeps the Watchlist page reachable after the empty home Watchlist is hidden', function () {
+it('keeps the Watchlist page reachable and shows empty state when Watchlist has no items', function () {
     $icon = 'aria-label="Watchlist"';
     Livewire::test(UserUpdates::class)->call('loadFeeds')->assertDontSee($icon, escape: false);
 
     $source = ($this->follow)('design', setting: ['watchlist_type' => 'always']);
-    Livewire::test(UserUpdates::class)->call('loadFeeds')->assertSee($icon, escape: false)
-        ->call('hideEmptyWatchlist')
-        ->assertDontSee('Your watched sources are quiet right now.');
-    Livewire::test(UserUpdates::class)->call('loadFeeds')->assertSee($icon, escape: false);
+    Livewire::test(UserUpdates::class)->call('loadFeeds')
+        ->assertSee($icon, escape: false)
+        ->assertSee('All caught up')
+        ->assertDontSee('hide for now');
 
     UserSourceSetting::where('source_id', $source->id)->update(['watchlist_type' => null]);
     Livewire::test(UserUpdates::class)->call('loadFeeds')->assertDontSee($icon, escape: false);
