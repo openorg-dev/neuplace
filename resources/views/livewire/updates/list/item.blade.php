@@ -434,11 +434,26 @@
                 size="sm"
                 square
                 class="!hidden md:!inline-flex md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2 md:invisible md:group-hover:visible md:group-focus-within:visible"
-                x-bind:class="actionsOpen ? 'md:!visible md:!static md:!translate-y-0' : ((isSelected || (hasActiveIndicator && !softFeedback)) ? 'md:!visible' : '')"
+                x-bind:class="actionsOpen ? 'md:!visible md:!static md:!translate-y-0' : (isSelected ? 'md:!visible' : '')"
                 title="Source actions"
                 aria-label="Source actions"
                 x-bind:aria-expanded="actionsOpen ? 'true' : 'false'"
                 data-testid="update-row-actions-trigger-desktop"
+                x-on:click.stop="actionsOpen = !actionsOpen"
+              >
+                <x-phosphor-dots-three-bold class="size-5 text-zinc-300" />
+              </flux:button>
+
+              {{-- Resting state next to active indicators: a quiet ghost button; hover swaps in the filled one above. --}}
+              <flux:button
+                variant="ghost"
+                size="sm"
+                square
+                class="!hidden md:!inline-flex md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2 md:group-hover:invisible md:group-focus-within:invisible"
+                x-bind:class="(hasActiveIndicator && !softFeedback && !actionsOpen && !isSelected) ? '' : 'md:!invisible'"
+                title="Source actions"
+                aria-label="Source actions"
+                tabindex="-1"
                 x-on:click.stop="actionsOpen = !actionsOpen"
               >
                 <x-phosphor-dots-three-bold class="size-5 text-zinc-300" />
