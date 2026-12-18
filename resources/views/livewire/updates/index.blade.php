@@ -98,7 +98,7 @@
           {{-- Empty State (Caught Up / No Recommendations Yet) --}}
           @if ($spotlightCount === 0)
             @if ($spotlightInitialCount > 0)
-              <x-ui.section-empty caught-up :message="__('All caught up.')" />
+              <x-ui.section-empty :message="__('All caught up.')" />
             @else
               <x-ui.section-empty :message="__('No recommendations yet.')" />
             @endif
@@ -144,7 +144,7 @@
               ])
             </div>
           @else
-            <x-ui.section-empty caught-up :message="__('All caught up.')" />
+            <x-ui.section-empty :message="__('All caught up.')" />
           @endif
 
           @if ($this->hasWatchedSources)

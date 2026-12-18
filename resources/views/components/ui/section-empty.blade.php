@@ -1,5 +1,5 @@
 {{-- Empty state for a home section (Pulse, Spotlight): a small desert scene in a dotted row. --}}
-@props(['message', 'caughtUp' => false])
+@props(['message'])
 
   @once
   <style @cspNonce>
@@ -85,15 +85,6 @@
           </g>
         </g>
 
-        @if ($caughtUp)
-          {{-- wooden sign --}}
-          <g transform="translate(62, 22)">
-            <rect x="11" y="10" width="2.5" height="9" style="fill: #78350f" />
-            <rect x="0" y="0" width="24" height="11" rx="0.5" style="fill: #92400e" />
-            <rect x="2" y="3" width="20" height="1" class="text-yellow-900 opacity-20" />
-            <rect x="2" y="6.5" width="14" height="1" class="text-yellow-900 opacity-10" />
-          </g>
-        @endif
 
         {{-- rolling tumbleweed --}}
         <g class="pulse-tumbleweed text-teal-600/35 dark:text-teal-500/30">

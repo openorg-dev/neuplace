@@ -76,7 +76,7 @@
       @endforeach
     </div>
   @elseif ($hasRecentActivity)
-    <x-ui.section-empty caught-up :message="__('All caught up.')" />
+    <x-ui.section-empty :message="__('All caught up.')" />
   @else
     <x-ui.section-empty :message="__('No recommendations yet.')" />
   @endif
