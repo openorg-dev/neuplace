@@ -361,6 +361,33 @@ class SourceService
     }
 
     /**
+     * Sources the user follows that are shown under a topic, for the topic aside.
+     * Disabled sources are left out, newest email first. Uncached: only read while a topic page is open.
+     *
+     * @return Collection<int, Source>
+     */
+    public function getTopicSources(int $userId, string $topic, int $limit = 40): Collection
+    {
+        return Source::query()
+            ->forUser($userId)
+            ->shownUnderTag($topic)
+            ->select(['sources.id', 'source_name', 'slug', 'primary_domain', 'source_icon'])
+            ->withEngagementCounts($userId)
+            ->with([
+                'userSettings' => fn ($q) => $q->where('user_id', $userId)
+                    ->whereNull('deleted_at')
+                    ->limit(1),
+            ])
+            ->whereDoesntHave('userSettings', fn ($q) => $q->where('user_id', $userId)
+                ->where('status', 'disabled')
+                ->whereNull('deleted_at'))
+            ->orderByLastEmailSent($userId)
+            ->limit($limit)
+            ->get()
+            ->map(fn (Source $source) => $this->withUserFlags($source));
+    }
+
+    /**
      * Counts and user setting fields expected by sidebar rows.
      */
     private function withUserFlags(Source $source): Source

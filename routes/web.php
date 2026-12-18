@@ -113,7 +113,7 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
     // Mobil aside tam ekran liste adresi (/updates/list, /favorites/list, /watchlist/list)
     Route::get('/{context}/list', function (\Illuminate\Http\Request $request, string $context) {
         $aside = collect(config('asides.asides', []))
-            ->first(fn ($a) => $a['context'] === $context && ! empty($a['component']));
+            ->first(fn ($a) => $a['context'] === $context && ! empty($a['component']) && empty($a['requires']));
         abort_unless($aside !== null, 404);
 
         $routeName = match ($context) {

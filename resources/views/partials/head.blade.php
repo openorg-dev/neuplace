@@ -30,6 +30,7 @@ Fed from the controller via 'View::share'.
       'heading' => $a['heading'],
       'label' => $a['label'],
       'hide_when_empty' => (bool) ($a['hide_when_empty'] ?? false),
+      'requires' => $a['requires'] ?? null,
     ])->values()->all(),
     'suppressedContexts' => config('asides.suppressed_contexts', []),
   ]);

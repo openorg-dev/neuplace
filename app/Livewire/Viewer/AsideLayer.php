@@ -25,7 +25,7 @@ class AsideLayer extends Component
     {
         $def = config("asides.asides.{$aside}");
 
-        abort_unless(is_array($def) && ! empty($def['component']), 404);
+        abort_unless(is_array($def) && ! empty($def['component']) && empty($def['requires']), 404);
 
         $this->aside = $aside;
         $this->title = 'Browse';

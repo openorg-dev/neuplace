@@ -1403,7 +1403,11 @@ document.addEventListener("alpine:init", () => {
                 const layer = this.stack[i];
                 if (!layer || layer.type !== 'list' || this.isOverlay(layer)) continue;
 
-                const matched = asides.find((a) => a.match === 'layer' && a.context === layer.context);
+                // The topic's own sources page lists the same sources, so it carries no aside.
+                if (layer.topicView === 'sources') return null;
+
+                const matched = asides.find((a) => a.match === 'layer' && a.context === layer.context
+                    && !(a.requires === 'topic' && !layer.topic));
                 if (matched) return matched.id;
 
                 if (
@@ -1416,6 +1420,18 @@ document.addEventListener("alpine:init", () => {
                 }
             }
 
+            return null;
+        },
+
+        // Topic key of the page the topic aside belongs to; null when that aside is not active.
+        get activeTopic() {
+            if (this.activeAside !== 'topic') return null;
+            for (let i = this.stack.length - 1; i >= 0; i--) {
+                const layer = this.stack[i];
+                if (layer && layer.type === 'list' && !this.isOverlay(layer) && layer.topic && !layer.topicView) {
+                    return layer.topic;
+                }
+            }
             return null;
         },
 
@@ -1463,7 +1479,7 @@ document.addEventListener("alpine:init", () => {
             const registry = (typeof window !== "undefined" && window.__neuplaceAsides) || { asides: [] };
             const asides = Array.isArray(registry.asides) ? registry.asides : [];
             const def = asides.find((a) => a.id === activeId);
-            if (!def) return null;
+            if (!def || def.requires) return null;
 
             if (sv.stack.length <= 1) {
                 if (def.match !== "root" || def.context !== sv.currentContext) return null;
