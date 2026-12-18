@@ -24,7 +24,7 @@ interface FeedSection
 
     /**
      * Free units left once settled refs are gone, counted in the section's own visual
-     * units (Spotlight counts bursts as one).
+     * units.
      *
      * @param  list<FeedRef>  $shown
      */
