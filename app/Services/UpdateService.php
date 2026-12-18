@@ -81,6 +81,7 @@ class UpdateService implements UpdateQueryService
     {
         return once(fn () => app(self::class)->queryForUpdates($userId)
             ->whereNull('read_at')
+            ->whereNull('saved_at')
             ->whereDoesntHave('source.userSettings', function ($query) use ($userId) {
                 $query->where('user_id', $userId)
                     ->where('status', 'disabled')
@@ -178,7 +179,7 @@ class UpdateService implements UpdateQueryService
                     ]),
             ])
             ->where('user_id', $userId)
-            ->whereNull('saved_at')
+            // Saved updates stay in the list (saving means "read later", not "move away").
             ->orderBy('sent_at', 'desc');
     }
 
