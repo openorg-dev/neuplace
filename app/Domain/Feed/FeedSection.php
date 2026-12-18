@@ -17,6 +17,11 @@ interface FeedSection
     public function name(): string;
 
     /**
+     * Whether the list shows at most one card per source (read from the ref's `source_id` meta).
+     */
+    public function onePerSource(): bool;
+
+    /**
      * How many units the list may show now. 0 hides the section (feature off, learning
      * period, no room at all); every shared method then returns an empty list and no banner.
      */

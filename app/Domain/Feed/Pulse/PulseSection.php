@@ -31,6 +31,11 @@ class PulseSection implements FeedSection
         return 'pulse';
     }
 
+    public function onePerSource(): bool
+    {
+        return false;
+    }
+
     public function limit(User $user, FeedContext $context): int
     {
         if (! $user->showsPulse() || $user->isLearningSources()) {

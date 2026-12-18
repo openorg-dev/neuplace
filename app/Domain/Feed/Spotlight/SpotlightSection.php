@@ -44,6 +44,11 @@ class SpotlightSection implements FeedSection
         return 'spotlight';
     }
 
+    public function onePerSource(): bool
+    {
+        return true;
+    }
+
     public function limit(User $user, FeedContext $context): int
     {
         if (! $user->showsSpotlight() || $user->isLearningSources()) {
@@ -107,7 +112,7 @@ class SpotlightSection implements FeedSection
         $scored = $this->score($candidates, $user, $userAgeDays);
 
         // Diversity rule: at most X items per source in the pool.
-        $diversityLimit = config('spotlight.guardrails.diversity_max_per_source', 3);
+        $diversityLimit = config('spotlight.guardrails.diversity_max_per_source', 1);
         $pool = $scored->sortByDesc('intelligence_score')
             ->filter(fn ($item) => $this->engine->resolveLabel($item, $userAgeDays) !== null)
             ->groupBy('source_id')
@@ -267,6 +272,7 @@ class SpotlightSection implements FeedSection
         return new FeedRef((string) $item->id, [
             'label' => $this->engine->resolveLabel($item, $userAgeDays),
             'score' => (float) $item->intelligence_score,
+            'source_id' => (int) $item->source_id,
         ]);
     }
 

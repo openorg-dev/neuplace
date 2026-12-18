@@ -56,7 +56,7 @@ return [
     |
     */
     'guardrails' => [
-        'diversity_max_per_source' => 3,     // Max items from a single source
+        'diversity_max_per_source' => 1,     // Max items from a single source (one pick per source)
         'onboarding_delay_hours' => 24,      // Exclude new sources < 24h old
     ],
 

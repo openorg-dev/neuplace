@@ -120,10 +120,26 @@ class FeedSnapshotService
 
         $room = $section->room($user, $shown, $limit);
         $pending = [];
+        // One card per source: skip sources already on the list or already picked here.
+        $takenSources = [];
+        if ($section->onePerSource()) {
+            foreach ($shown as $ref) {
+                if (isset($ref->meta['source_id'])) {
+                    $takenSources[$ref->meta['source_id']] = true;
+                }
+            }
+        }
         if ($room > 0) {
             foreach ($section->newCandidates($user, Carbon::parse($snapshot['generated_at'])) as $ref) {
                 if (isset($excluded[$ref->key])) {
                     continue;
+                }
+                $sourceId = $ref->meta['source_id'] ?? null;
+                if ($section->onePerSource() && $sourceId !== null) {
+                    if (isset($takenSources[$sourceId])) {
+                        continue;
+                    }
+                    $takenSources[$sourceId] = true;
                 }
                 $excluded[$ref->key] = true;
                 $pending[] = $ref;
