@@ -7,7 +7,8 @@
 
 @php
   $overlap = match ($size) {
-      'lg', 'md' => '-space-x-3',
+      'lg' => '-space-x-3',
+      'md' => '-space-x-5',
       'sm' => '-space-x-2.5',
       default => '-space-x-2',
   };
