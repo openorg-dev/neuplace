@@ -42,9 +42,9 @@
         <span>Describing again: {{ $this->redescriptionProgress['left'] }} of {{ $this->redescriptionProgress['total'] }} left</span>
       </div>
     @elseif ($this->isCeAdmin && $this->auto_tagging && $this->aiHealthy && ! $this->needsProviderConsent && $this->describedCount > 0)
-      <div class="px-4 md:px-5 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+      <div class="px-4 md:px-5 pb-4 flex flex-wrap items-center gap-2 text-xs text-zinc-400">
         <span>{{ $this->describedCount }} {{ \Illuminate\Support\Str::plural('source', $this->describedCount) }} described</span>
-        <flux:button size="sm" variant="ghost" type="button" wire:click="openDescribeAgainModal">
+        <flux:button size="xs" variant="ghost" type="button" wire:click="openDescribeAgainModal">
           Describe again
         </flux:button>
       </div>
