@@ -140,13 +140,13 @@
           <div class="flex flex-col gap-1.5 md:gap-2 min-w-0 flex-1">
             @if($hasPreview)
               <div class="flex items-center gap-2 min-w-0 md:pr-[8ch]">
-                <div class="truncate min-w-0 text-sm {{ $isBurstItemUnread ? 'text-zinc-200' : 'text-zinc-400/80' }} md:group-hover:text-zinc-300 transition-colors max-md:text-base max-md:font-medium max-md:text-white"
+                <div class="md:hidden truncate min-w-0 text-sm {{ $isBurstItemUnread ? 'text-zinc-200' : 'text-zinc-400/80' }} md:group-hover:text-zinc-300 transition-colors max-md:text-base max-md:font-medium max-md:text-white"
                   :class="localUnreadCount > 0 ? 'md:text-zinc-200' : 'md:text-zinc-400/80'">
                     <span class="opacity-50 mr-2 hidden">&mdash;</span>
                   {{ $previewItem['subject'] ?? '' }}
                 </div>
                 @if ($previewCompactDate)
-                  <flux:text variant="subtle" class="hidden md:block shrink-0 whitespace-nowrap" title="{{ $previewHumanDate }}">{{ $previewCompactDate }}</flux:text>
+                  <flux:text variant="subtle" class="hidden shrink-0 whitespace-nowrap" title="{{ $previewHumanDate }}">{{ $previewCompactDate }}</flux:text>
                 @endif
                 @if ($showAvatar && $showSenderName)
                   <flux:badge size="sm" class="hidden md:inline-flex shrink-0" x-show="localUnreadCount > 0" x-text="localUnreadCount" x-cloak></flux:badge>
@@ -214,7 +214,7 @@
   {{-- Expanded Items --}}
   <div x-show="open || isDesktop" x-collapse x-cloak>
 
-    <div class="ml-4 md:ml-12 space-y-1 border-l-2 border-zinc-800/50 pl-2">
+    <div class="ml-4 md:ml-16 space-y-1 mb-4">
       @foreach (array_slice($burst['items'], 0, 3) as $item)
         @include('livewire.updates.list.item', [
             'update' => $item,
@@ -242,13 +242,10 @@
           @endforeach
         </div>
 
-        <div x-show="!showAll" @click="showAll = true" class="flex items-center pt-2 pb-4 pl-4 gap-2 text-zinc-500/70 text-sm hover:text-zinc-300 transition-colors cursor-pointer group">
-          <div class="p-1 rounded-md bg-zinc-800/50 group-hover:bg-zinc-700/50 transition-colors">
-            <x-phosphor-caret-down-bold class="size-3 shrink-0" />
-          </div>
-          <span class="font-medium">
-            Show {{ $burst['count'] - 3 }} more {{ $burst['count'] - 3 > 1 ? 'messages' : 'message' }}
-          </span>
+        <div x-show="!showAll" class="pt-1">
+          <flux:button size="xs" variant="ghost" icon="chevron-down" x-on:click="showAll = true">
+            Show {{ $burst['count'] - 3 }} more
+          </flux:button>
         </div>
       @endif
     </div>
