@@ -15,12 +15,7 @@ class UpdateSearchService extends BaseSearchService
 
     protected function applyUserScopes($query, int $userId)
     {
-        $query->where('user_id', $userId)
-            ->whereDoesntHave('source.userSettings', function ($q) use ($userId) {
-                $q->where('user_id', $userId)
-                    ->where('status', 'disabled')
-                    ->whereNull('deleted_at');
-            });
+        $query->where('user_id', $userId);
     }
 
     protected function formatResults($paginator, int $userId): LengthAwarePaginator
@@ -59,11 +54,6 @@ class UpdateSearchService extends BaseSearchService
                 ])
                 ->whereIn('extracted_emails.id', $emailIds)
                 ->where('user_id', $userId)
-                ->whereDoesntHave('source.userSettings', function ($q) use ($userId) {
-                    $q->where('user_id', $userId)
-                        ->where('status', 'disabled')
-                        ->whereNull('deleted_at');
-                })
                 ->when($unreadOnly, function ($query) {
                     $query->whereNull('read_at');
                 });
@@ -111,12 +101,7 @@ class UpdateSearchService extends BaseSearchService
                 ])
                 ->whereIn('extracted_emails.id', $emailIds)
                 ->where('user_id', $userId)
-                ->whereNotNull('engaged_at')
-                ->whereDoesntHave('source.userSettings', function ($q) use ($userId) {
-                    $q->where('user_id', $userId)
-                        ->where('status', 'disabled')
-                        ->whereNull('deleted_at');
-                });
+                ->whereNotNull('engaged_at');
 
             // Preserve Typesense result ordering
             if (! empty($emailIds)) {
@@ -161,12 +146,7 @@ class UpdateSearchService extends BaseSearchService
                 ])
                 ->whereIn('extracted_emails.id', $emailIds)
                 ->where('user_id', $userId)
-                ->whereNotNull('saved_at')
-                ->whereDoesntHave('source.userSettings', function ($q) use ($userId) {
-                    $q->where('user_id', $userId)
-                        ->where('status', 'disabled')
-                        ->whereNull('deleted_at');
-                });
+                ->whereNotNull('saved_at');
 
             // Preserve Typesense result ordering
             if (! empty($emailIds)) {
@@ -214,11 +194,6 @@ class UpdateSearchService extends BaseSearchService
                 ->whereIn('extracted_emails.id', $emailIds)
                 ->where('user_id', $userId)
                 ->where('source_id', $sourceId)
-                ->whereDoesntHave('source.userSettings', function ($q) use ($userId) {
-                    $q->where('user_id', $userId)
-                        ->where('status', 'disabled')
-                        ->whereNull('deleted_at');
-                })
                 ->when($unreadOnly, function ($q) {
                     $q->whereNull('read_at');
                 });

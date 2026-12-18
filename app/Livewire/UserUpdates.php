@@ -353,10 +353,11 @@ class UserUpdates extends BaseUpdates
 
         $this->hasRssSources = \App\Models\Source::where('source_type', \App\Enums\SourceType::Rss)->exists();
 
-        // 🧠 Calculate Spotlight limit based on total unread count (excluding muted sources)
+        // 🧠 Spotlight limit uses its own unread count, which still excludes disabled sources
+        // (the badge count below includes them, to match the list)
         $queryService = app(\App\Contracts\UpdateQueryService::class);
-        $unreadCount = $queryService->getUnreadCount($userId);
-        $this->unreadCount = $unreadCount;
+        $this->unreadCount = $queryService->getUnreadCount($userId);
+        $spotlightUnreadCount = $queryService->getSpotlightUnreadCount($userId);
 
         if (! $this->weeklyDeltaLoaded && in_array($this->mode, ['updates', 'unread'], true)) {
             $this->unreadWeeklyDelta = $queryService->getUnreadWeeklyDelta($userId);
@@ -377,7 +378,7 @@ class UserUpdates extends BaseUpdates
         } elseif (! $this->spotlightLoaded) {
             $section = app(SpotlightSection::class);
             $feed = app(FeedSnapshotService::class);
-            $context = new FeedContext(unreadCount: $unreadCount);
+            $context = new FeedContext(unreadCount: $spotlightUnreadCount);
             $sourceType = $this->type !== 'all' ? $this->type : null;
 
             // Page entry prunes read cards and builds the list when there is none; every other
@@ -547,7 +548,7 @@ class UserUpdates extends BaseUpdates
             $view = app(FeedSnapshotService::class)->swap(
                 $user,
                 app(SpotlightSection::class),
-                new FeedContext(unreadCount: app(UpdateQueryService::class)->getUnreadCount($userId)),
+                new FeedContext(unreadCount: app(UpdateQueryService::class)->getSpotlightUnreadCount($userId)),
                 $this->type !== 'all' ? $this->type : null,
             );
             $busy = $view['busy'];
@@ -715,8 +716,7 @@ class UserUpdates extends BaseUpdates
 
         $userId = $user->id;
         $queryService = app(UpdateQueryService::class);
-        $unreadCount = $queryService->getUnreadCount($userId);
-        $this->unreadCount = $unreadCount;
+        $this->unreadCount = $queryService->getUnreadCount($userId);
 
         if (! $this->weeklyDeltaLoaded && in_array($this->mode, ['updates', 'unread'], true)) {
             $this->unreadWeeklyDelta = $queryService->getUnreadWeeklyDelta($userId);
@@ -727,7 +727,7 @@ class UserUpdates extends BaseUpdates
         $hasPending = app(FeedSnapshotService::class)->refresh(
             $user,
             app(SpotlightSection::class),
-            new FeedContext(unreadCount: $unreadCount),
+            new FeedContext(unreadCount: $queryService->getSpotlightUnreadCount($userId)),
         );
 
         if (($this->spotlightPendingCount > 0) === $hasPending) {

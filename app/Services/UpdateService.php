@@ -46,6 +46,11 @@ class UpdateService implements UpdateQueryService
         return self::memoizedUnreadCount($userId);
     }
 
+    public function getSpotlightUnreadCount(int $userId): int
+    {
+        return self::memoizedSpotlightUnreadCount($userId);
+    }
+
     public function getUnreadWeeklyDelta(int $userId): ?int
     {
         $cutoff = now()->subDays(7);
@@ -70,6 +75,18 @@ class UpdateService implements UpdateQueryService
         $unreadThen = (int) ($stats->unread_then ?? 0);
 
         return $this->getUnreadCount($userId) - $unreadThen;
+    }
+
+    private static function memoizedSpotlightUnreadCount(int $userId): int
+    {
+        return once(fn () => app(self::class)->queryForUpdates($userId)
+            ->whereNull('read_at')
+            ->whereDoesntHave('source.userSettings', function ($query) use ($userId) {
+                $query->where('user_id', $userId)
+                    ->where('status', 'disabled')
+                    ->whereNull('deleted_at');
+            })
+            ->count());
     }
 
     private static function memoizedUnreadCount(int $userId): int
@@ -162,11 +179,6 @@ class UpdateService implements UpdateQueryService
             ])
             ->where('user_id', $userId)
             ->whereNull('saved_at')
-            ->whereDoesntHave('source.userSettings', function ($query) use ($userId) {
-                $query->where('user_id', $userId)
-                    ->where('status', 'disabled')
-                    ->whereNull('deleted_at');
-            })
             ->orderBy('sent_at', 'desc');
     }
 
@@ -212,15 +224,13 @@ class UpdateService implements UpdateQueryService
                 'deleted_at',
                 'original_url',
             ])
-            ->with(['source'])
+            ->with([
+                'source.userSettings' => fn ($q) => $q->where('user_id', $userId)
+                    ->whereNull('deleted_at'),
+            ])
             ->where('user_id', $userId)
             ->whereNotNull('engaged_at')
             ->where('is_archived', '!=', 0)
-            ->whereDoesntHave('source.userSettings', function ($query) use ($userId) {
-                $query->where('user_id', $userId)
-                    ->where('status', 'disabled')
-                    ->whereNull('deleted_at');
-            })
             ->orderBy('engaged_at', 'desc');
     }
 
@@ -285,8 +295,8 @@ class UpdateService implements UpdateQueryService
     }
 
     /**
-     * All updates for a topic across the user's sources (including the current source,
-     * excluding disabled sources).
+     * All updates for a topic across the user's sources (including the current source
+     * and sources the user has disabled: disabling only stops new content).
      */
     public function getTopicUpdates(int $userId, string $topic, int $page = 1, int $perPage = 20, bool $unreadOnly = false, ?int $excludeSourceId = null): LengthAwarePaginator
     {
@@ -311,13 +321,9 @@ class UpdateService implements UpdateQueryService
                     ->whereNull('deleted_at'),
             ])
             ->where('user_id', $userId)
-            ->whereHas('source', function ($q) use ($topic, $userId) {
+            ->whereHas('source', function ($q) use ($topic) {
                 // Matches the tag shown in the UI (Source::shownUnderTag).
                 $q->shownUnderTag($topic);
-
-                $q->whereDoesntHave('userSettings', fn ($s) => $s->where('user_id', $userId)
-                    ->where('status', 'disabled')
-                    ->whereNull('deleted_at'));
             });
 
         if ($excludeSourceId !== null) {
