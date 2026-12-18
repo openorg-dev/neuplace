@@ -21,6 +21,8 @@
 <div x-data="{
     open: false,
     showAll: false,
+    // Desktop: the group is always open (no toggle); mobile keeps the collapsed row.
+    isDesktop: window.matchMedia('(min-width: 768px)').matches,
     section: '{{ $sectionName }}',
     context: '{{ $listContext }}',
     sourceId: {{ $burstSourceId ? (int) $burstSourceId : 'null' }},
@@ -44,7 +46,13 @@
         Alpine.store('sourceState').toggle(this.sourceId, 'isSourcePenalized');
         this.$wire.lessFromSource(this.sourceId);
     },
+    destroy() {
+        this._desktopQuery?.removeEventListener('change', this._onViewportChange);
+    },
     init() {
+        this._desktopQuery = window.matchMedia('(min-width: 768px)');
+        this._onViewportChange = (e) => { this.isDesktop = e.matches; };
+        this._desktopQuery.addEventListener('change', this._onViewportChange);
         if (this.sourceId) {
             Alpine.store('sourceState').init(this.sourceId, {
                 isSourceDisabled: {{ ($burstSource['is_disabled'] ?? false) ? 'true' : 'false' }},
@@ -85,8 +93,8 @@
         });
     }
 }" wire:key="burst-container-{{ $burst['id'] }}">
-  <x-ui.list-card density="spacious" @click="open = !open"
-    class="md:flex-row md:items-center justify-between gap-1 mb-2 cursor-pointer">
+  <x-ui.list-card density="spacious" @click="if (!isDesktop) open = !open"
+    class="md:flex-row md:items-center justify-between gap-1 mb-2 cursor-pointer md:cursor-default">
     <div class="flex flex-col md:flex-row md:items-center flex-1 min-w-0 self-stretch">
       <div class="flex flex-row flex-1 min-w-0 md:items-center transition-opacity duration-200" :class="(isSourceDisabled || (section === 'spotlight' && isSourcePenalized)) ? 'opacity-50' : (localUnreadCount === 0 ? 'opacity-40' : '')">
         @if (($showAvatar && !$showSenderName))
@@ -200,15 +208,14 @@
         </flux:text>
 
       </div>
-      <x-phosphor-caret-down-bold class="size-3 text-zinc-500 transition-transform duration-200" ::class="open ? 'rotate-180' : ''" />
     </div>
   </x-ui.list-card>
 
   {{-- Expanded Items --}}
-  <div x-show="open" x-collapse x-cloak>
+  <div x-show="open || isDesktop" x-collapse x-cloak>
 
     <div class="ml-4 md:ml-12 space-y-1 border-l-2 border-zinc-800/50 pl-2">
-      @foreach (array_slice($burst['items'], 0, 5) as $item)
+      @foreach (array_slice($burst['items'], 0, 3) as $item)
         @include('livewire.updates.list.item', [
             'update' => $item,
             'forceRead' => true,
@@ -220,9 +227,9 @@
         ])
       @endforeach
 
-      @if ($burst['count'] > 5)
+      @if ($burst['count'] > 3)
         <div x-show="showAll" x-collapse x-cloak>
-          @foreach (array_slice($burst['items'], 5) as $item)
+          @foreach (array_slice($burst['items'], 3) as $item)
             @include('livewire.updates.list.item', [
                 'update' => $item,
                 'forceRead' => true,
@@ -240,7 +247,7 @@
             <x-phosphor-caret-down-bold class="size-3 shrink-0" />
           </div>
           <span class="font-medium">
-            Show {{ $burst['count'] - 5 }} more {{ $burst['count'] - 5 > 1 ? 'messages' : 'message' }}
+            Show {{ $burst['count'] - 3 }} more {{ $burst['count'] - 3 > 1 ? 'messages' : 'message' }}
           </span>
         </div>
       @endif
