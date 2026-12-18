@@ -11,14 +11,10 @@
   $itemId = $update['id'];
   $sectionName = $section ?? 'all';
   $listContext = $collectionItemType ?? 'updates';
-  // Indicators show in every list. Soft feedback: where the state is implied by the page
-  // (Favorites, Watchlist, Saved, single-source lists) they appear only on hover (Kaan, 2026-12-16).
+  // Indicators show the same way in every list (Kaan, 2026-12-18: no hover-only "soft" variant).
   $hideWatchlistIndicator = false;
   $hideFavoriteIndicator = false;
   $hideSavedIndicator = false;
-  $softFeedback = in_array($listContext, ['favorites', 'watchlist', 'saved'], true)
-      || in_array($sectionName, ['favorites', 'saved'], true)
-      || (($showAvatar ?? true) && ! ($showSenderName ?? true));
   $isRead = ($update['read_at'] ?? null) !== null ? 'true' : 'false';
   $isEngaged = ($update['engaged_at'] ?? null) !== null ? 'true' : 'false';
   $forceRead = ($forceRead ?? true) ? 'true' : 'false';
@@ -99,7 +95,6 @@
     context: '{{ $collectionItemType ?? 'updates' }}',
     hideWatchlistIndicator: {{ $hideWatchlistIndicator ? 'true' : 'false' }},
     hideFavoriteIndicator: {{ $hideFavoriteIndicator ? 'true' : 'false' }},
-    softFeedback: {{ $softFeedback ? 'true' : 'false' }},
     hideSavedIndicator: {{ $hideSavedIndicator ? 'true' : 'false' }},
 
     get isSourceFavorite() {
@@ -428,7 +423,7 @@
 
           @if ($sourceId)
             <div class="relative flex flex-row-reverse items-center gap-2 md:group-hover:visible md:focus-within:visible"
-              x-bind:class="(isSelected || actionsOpen || (hasActiveIndicator && !softFeedback)) ? '' : 'md:invisible'">
+              x-bind:class="(isSelected || actionsOpen || hasActiveIndicator) ? '' : 'md:invisible'">
               <flux:button
                 variant="filled"
                 size="sm"
@@ -450,7 +445,7 @@
                 size="sm"
                 square
                 class="!hidden md:!inline-flex md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2 md:group-hover:invisible md:group-focus-within:invisible"
-                x-bind:class="(hasActiveIndicator && !softFeedback && !actionsOpen && !isSelected) ? '' : 'md:!invisible'"
+                x-bind:class="(hasActiveIndicator && !actionsOpen && !isSelected) ? '' : 'md:!invisible'"
                 title="Source actions"
                 aria-label="Source actions"
                 tabindex="-1"
@@ -475,7 +470,7 @@
 
               {{-- Active Indicators (mobile & desktop while tray is closed) --}}
               <div x-show="!actionsOpen && hasActiveIndicator" x-cloak class="flex items-center gap-2 md:transition-transform md:duration-150 md:group-hover:-translate-x-10 md:group-focus-within:-translate-x-10"
-                x-bind:class="(isSelected || (hasActiveIndicator && !softFeedback)) ? 'md:-translate-x-10' : ''">
+                x-bind:class="(isSelected || hasActiveIndicator) ? 'md:-translate-x-10' : ''">
                 @if (!$hideSavedIndicator)
                   <div x-show="isSaved" x-cloak>
                     <flux:button size="sm" square variant="ghost" class="transition-colors"

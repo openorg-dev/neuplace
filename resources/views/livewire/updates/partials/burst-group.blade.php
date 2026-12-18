@@ -5,9 +5,6 @@
   $showSourceMeta = $showSourceMeta ?? true;
   $sectionName = $section ?? 'all';
   $listContext = $collectionItemType ?? 'updates';
-  $softFeedback = in_array($listContext, ['favorites', 'watchlist', 'saved'], true)
-      || in_array($sectionName, ['favorites', 'saved'], true)
-      || (($showAvatar ?? true) && ! ($showSenderName ?? true));
   $burstSource = $burst['source'] ?? [];
   $burstSourceId = $burstSource['id'] ?? ($burst['items'][0]['source_id'] ?? null);
 @endphp
@@ -27,7 +24,6 @@
     section: '{{ $sectionName }}',
     context: '{{ $listContext }}',
     sourceId: {{ $burstSourceId ? (int) $burstSourceId : 'null' }},
-    softFeedback: {{ $softFeedback ? 'true' : 'false' }},
     items: {{ $burstItemsData }},
     get localUnreadCount() {
         return this.items.filter(i => !i.isRead).length;
@@ -174,7 +170,6 @@
     </div>
 
     <div class="hidden md:flex items-center gap-4 shrink-0 md:min-h-[2rem] transition-opacity duration-200" :class="(isSourceDisabled || (section === 'spotlight' && isSourcePenalized)) ? 'opacity-50' : (localUnreadCount === 0 ? 'opacity-40' : '')">
-      @if (! $softFeedback)
         <div class="flex items-center gap-1">
           <div x-show="isSourceDisabled" x-cloak>
             <flux:button size="sm" square variant="ghost" class="transition-colors"
@@ -195,7 +190,6 @@
             </div>
           @endif
         </div>
-      @endif
       <div class="">
          <flux:text class="flex items-center gap-1">
             {{-- <x-phosphor-lightning-fill class="size-4 text-blue-400" x-show="localUnreadCount > 0" x-cloak /> --}}
