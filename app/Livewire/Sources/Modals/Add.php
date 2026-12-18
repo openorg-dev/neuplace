@@ -107,7 +107,7 @@ class Add extends Component
                 [
                     'source_type' => SourceType::Rss,
                     'source_name' => $fallbackName,
-                    'slug' => Str::slug($fallbackName).'-'.Str::random(4),
+                    'slug' => rtrim(Str::substr(Str::slug($fallbackName), 0, 250), '-').'-'.Str::random(4),
                     'primary_domain' => $cleanDomain,
                     'status_meta' => Source::STATUS_PENDING,
                 ]

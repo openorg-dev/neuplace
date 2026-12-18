@@ -32,7 +32,8 @@ class EmailExtractionService
             return $source;
         }
 
-        $baseSlug = Str::slug($sourceName);
+        // Str::slug can grow a name ("@" → "at"), so keep it within the 255-character column.
+        $baseSlug = rtrim(Str::substr(Str::slug($sourceName), 0, 255), '-');
         $slug = ($baseSlug !== '' && ! \App\Models\Source::where('slug', $baseSlug)->exists())
             ? $baseSlug
             : $this->suffixedSlug($baseSlug);

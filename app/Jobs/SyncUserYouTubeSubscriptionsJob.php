@@ -55,7 +55,7 @@ class SyncUserYouTubeSubscriptionsJob implements ShouldQueue
                             'source_type' => 'rss',
                             'origin' => \App\Enums\SourceOrigin::YouTube,
                             'source_name' => $channel['title'],
-                            'slug' => Str::slug($channel['title'].'-yt-'.substr($channelId, -6)),
+                            'slug' => \App\Models\Source::youtubeSlug($channel['title'], $channelId),
                             'primary_domain' => "youtube.com/channel/{$channelId}",
                             'youtube_refreshed_at' => now(),
                         ]

@@ -339,6 +339,24 @@ class Source extends Model
     /**
      * Get user custom name - FIXED
      */
+    /**
+     * Slug for a YouTube channel source. Unchanged for ordinary titles (existing slugs are
+     * rewritten on every sync, so the format must stay stable); only a title long enough
+     * to overflow the 255-character column is shortened, keeping the channel suffix.
+     */
+    public static function youtubeSlug(string $title, string $channelId): string
+    {
+        $slug = \Illuminate\Support\Str::slug($title.'-yt-'.substr($channelId, -6));
+
+        if (strlen($slug) <= 255) {
+            return $slug;
+        }
+
+        $suffix = \Illuminate\Support\Str::slug('yt-'.substr($channelId, -6));
+
+        return rtrim(substr($slug, 0, 254 - strlen($suffix)), '-').'-'.$suffix;
+    }
+
     public function getUserCustomNameAttribute(): ?string
     {
         if (! auth()->check()) {
