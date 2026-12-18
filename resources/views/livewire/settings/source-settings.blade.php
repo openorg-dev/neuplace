@@ -2,7 +2,8 @@
 
   <x-ui.settings.card :bare="$bare">
 
-    {{-- Auto Tagging --}}
+    {{-- Auto Tagging: the row and its status lines are one block, so the card draws no divider between them --}}
+    <div>
     <x-ui.settings.row title="Describe my sources" description="Work out what each source is about and what kind of thing it is, so you can filter your sources by topic.">
       <x-slot:action>
         {{-- Turning on starts sending source information to a third party, so the switch
@@ -29,7 +30,7 @@
     </x-ui.settings.row>
     <x-ui.settings.ai-notice />
     @if ($this->needsProviderConsent)
-      <div class="px-4 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+      <div class="px-4 md:px-5 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
         <span>Your AI provider is now {{ $this->activeProvider->label() }}.</span>
         <flux:button size="sm" variant="ghost" type="button" wire:click="openAutoTaggingModal">
           Review &amp; accept
@@ -37,17 +38,18 @@
       </div>
     @endif
     @if ($this->isCeAdmin && $this->redescriptionProgress !== null)
-      <div class="px-4 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400" wire:poll.5s="checkRedescription">
+      <div class="px-4 md:px-5 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400" wire:poll.5s="checkRedescription">
         <span>Describing again: {{ $this->redescriptionProgress['left'] }} of {{ $this->redescriptionProgress['total'] }} left</span>
       </div>
     @elseif ($this->isCeAdmin && $this->auto_tagging && $this->aiHealthy && ! $this->needsProviderConsent && $this->describedCount > 0)
-      <div class="px-4 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+      <div class="px-4 md:px-5 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
         <span>{{ $this->describedCount }} {{ \Illuminate\Support\Str::plural('source', $this->describedCount) }} described</span>
         <flux:button size="sm" variant="ghost" type="button" wire:click="openDescribeAgainModal">
           Describe again
         </flux:button>
       </div>
     @endif
+    </div>
 
   </x-ui.settings.card>
 
