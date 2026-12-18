@@ -73,7 +73,7 @@ return [
             'context' => 'topics',
             'match' => 'layer',
             'heading' => 'Sources',
-            'icon' => 'phosphor-rss-fill',
+            'icon' => 'phosphor-database-fill',
             'label' => null,
             'hide_when_empty' => true,
             'requires' => 'topic',
