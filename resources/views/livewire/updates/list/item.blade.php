@@ -434,7 +434,7 @@
                 size="sm"
                 square
                 class="!hidden md:!inline-flex md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2 md:invisible md:group-hover:visible md:group-focus-within:visible"
-                x-bind:class="actionsOpen ? 'md:!visible md:!static md:!translate-y-0' : (isSelected ? 'md:!visible' : '')"
+                x-bind:class="actionsOpen ? 'md:!visible md:!static md:!translate-y-0' : ((isSelected || (hasActiveIndicator && !softFeedback)) ? 'md:!visible' : '')"
                 title="Source actions"
                 aria-label="Source actions"
                 x-bind:aria-expanded="actionsOpen ? 'true' : 'false'"
@@ -460,7 +460,7 @@
 
               {{-- Active Indicators (mobile & desktop while tray is closed) --}}
               <div x-show="!actionsOpen && hasActiveIndicator" x-cloak class="flex items-center gap-2 md:transition-transform md:duration-150 md:group-hover:-translate-x-10 md:group-focus-within:-translate-x-10"
-                x-bind:class="isSelected ? 'md:-translate-x-10' : ''">
+                x-bind:class="(isSelected || (hasActiveIndicator && !softFeedback)) ? 'md:-translate-x-10' : ''">
                 @if (!$hideSavedIndicator)
                   <div x-show="isSaved" x-cloak>
                     <flux:button size="sm" square variant="ghost" class="transition-colors"
