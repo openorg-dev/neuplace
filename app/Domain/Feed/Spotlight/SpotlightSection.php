@@ -5,6 +5,7 @@ namespace App\Domain\Feed\Spotlight;
 use App\Domain\Feed\FeedContext;
 use App\Domain\Feed\FeedRef;
 use App\Domain\Feed\FeedSection;
+use App\Domain\Updates\BurstGrouper;
 use App\Domain\Updates\DTO\UpdateDTO;
 use App\Domain\Updates\SpotlightEngine;
 use App\Domain\Updates\UpdateScorer;
@@ -20,7 +21,7 @@ use Illuminate\Support\Collection;
  * must not change while the list is on screen. Cards are built from the database on every
  * hydrate, so titles, timezone and read state are always current.
  *
- * Each card is its own unit: Spotlight does not group bursts.
+ * Units are what the user sees: a burst of emails from one source counts as one.
  */
 class SpotlightSection implements FeedSection
 {
@@ -35,6 +36,7 @@ class SpotlightSection implements FeedSection
     public function __construct(
         protected SpotlightEngine $engine,
         protected UpdateScorer $scorer,
+        protected BurstGrouper $burstGrouper,
     ) {}
 
     public function name(): string
@@ -218,8 +220,7 @@ class SpotlightSection implements FeedSection
             return [];
         }
 
-        // Spotlight shows every pick on its own row; no burst groups here.
-        return array_values($cards);
+        return $this->burstGrouper->process(collect(array_values($cards)))->values()->all();
     }
 
     public function unitKeys(array $unit): array
