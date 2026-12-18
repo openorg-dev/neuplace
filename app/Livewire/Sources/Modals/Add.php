@@ -98,7 +98,8 @@ class Add extends Component
             }
 
             // 2. Initial State Preparation
-            $fallbackName = $this->newRssName ? strip_tags(trim($this->newRssName)) : $cleanDomain;
+            $typedName = $this->newRssName ? strip_tags(trim($this->newRssName)) : null;
+            $fallbackName = $typedName ?: $cleanDomain;
 
             // 3. Global Source Selection (Global Source Library logic)
             $source = Source::firstOrCreate(
@@ -129,7 +130,7 @@ class Add extends Component
                 $existingSetting->update([
                     'status' => 'active',
                     'deleted_at' => null,
-                    'custom_name' => $existingSetting->custom_name ?: $fallbackName,
+                    'custom_name' => $existingSetting->custom_name ?: $typedName,
                     'custom_domain' => $existingSetting->custom_domain ?: $cleanDomain,
                 ]);
             } else {
@@ -138,7 +139,8 @@ class Add extends Component
                     'source_id' => $source->id,
                     'status' => 'active',
                     'is_favorite' => false,
-                    'custom_name' => $fallbackName,
+                    // Only a name the user typed; otherwise the feed's own title shows once metadata arrives.
+                    'custom_name' => $typedName,
                     'custom_domain' => $cleanDomain,
                 ]);
             }
