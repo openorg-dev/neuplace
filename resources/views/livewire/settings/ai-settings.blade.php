@@ -467,9 +467,9 @@
               <flux:heading size="lg">Use {{ $label }}?</flux:heading>
               <flux:subheading>
                 @if ($hasUsableActive && $activeProvider !== $provider)
-                  Source information will go to {{ $label }} instead of {{ $activeProvider->label() }}. Everyone using "Describe my sources", including you, has to accept this in Settings &gt; Content first. Until then, their new sources are not described.
+                  Source information will go to {{ $label }} instead of {{ $activeProvider->label() }}. If you use "Describe my sources", choosing this counts as your consent. Anyone else using it has to accept in Settings &gt; Content first; until then, their new sources are not described.
                 @else
-                  Source information will go to {{ $label }}. Everyone using "Describe my sources", including you, has to accept this in Settings &gt; Content first. Until then, their new sources are not described.
+                  Source information will go to {{ $label }}. If you use "Describe my sources", choosing this counts as your consent. Anyone else using it has to accept in Settings &gt; Content first; until then, their new sources are not described.
                 @endif
               </flux:subheading>
             </div>
