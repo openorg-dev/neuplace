@@ -125,6 +125,10 @@
           $latestItemTs = collect($burst['items'] ?? [])->pluck('sent_at')->filter()
               ->map(fn($ts) => \Illuminate\Support\Carbon::parse($ts))->max();
           $burstCompactDate = \App\Helpers\DateHelper::compactRelative($latestItemTs, auth()->user()->timezone);
+          // The row shows the preview item's subject, so it shows that item's time too (as an update row does).
+          $previewTs = $previewItem['sent_at'] ?? null;
+          $previewCompactDate = $previewTs ? \App\Helpers\DateHelper::compactRelative($previewTs, auth()->user()->timezone) : null;
+          $previewHumanDate = $previewTs ? \Illuminate\Support\Carbon::parse($previewTs)->timezone(auth()->user()->timezone)->diffForHumans() : null;
         @endphp
 
         {{-- Mobile: preview subject on top as the title, source · time underneath, count + caret on the right (same as update items). --}}
@@ -137,6 +141,9 @@
                     <span class="opacity-50 mr-2 hidden">&mdash;</span>
                   {{ $previewItem['subject'] ?? '' }}
                 </div>
+                @if ($previewCompactDate)
+                  <flux:text variant="subtle" class="hidden md:block shrink-0 whitespace-nowrap" title="{{ $previewHumanDate }}">{{ $previewCompactDate }}</flux:text>
+                @endif
                 @if ($showAvatar && $showSenderName)
                   <flux:badge size="sm" class="hidden md:inline-flex shrink-0" x-show="localUnreadCount > 0" x-text="localUnreadCount" x-cloak></flux:badge>
                 @endif
