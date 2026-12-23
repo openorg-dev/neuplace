@@ -52,11 +52,12 @@ export function rowActionsState(opts = {}) {
             return `transform: translate3d(${-shift}px, 0, 0); opacity: ${1 - this.swipeProgress * 0.2}; --swipe-open: ${openOffset}px; --swipe-progress: ${this.swipeProgress}; transition: ${this.settleTransition(['transform', 'opacity', '--swipe-progress'])};`;
         },
 
-        // Fade only (no shift): the content fades in front of the buttons, as on Sources rows. `inset` is the
+        // The same small shift as rowStyle, and the content fades in front of the buttons, as on Sources rows. `inset` is the
         // width already kept free at the right of the faded element (e.g. the "..." column), in px.
         fadeStyle(inset = 0) {
             if (!this.isMobileViewport) return '';
-            return `--swipe-edge: 0px; --swipe-open: ${Math.max(0, openOffset - inset)}px; --swipe-progress: ${this.swipeProgress}; transition: ${this.settleTransition(['--swipe-progress'])};`;
+            const shift = (this.swipeOffset / openOffset) * SWIPE_ROW_SHIFT;
+            return `transform: translate3d(${-shift}px, 0, 0); --swipe-edge: 0px; --swipe-open: ${Math.max(0, openOffset - inset)}px; --swipe-progress: ${this.swipeProgress}; transition: ${this.settleTransition(['transform', '--swipe-progress'])};`;
         },
 
         // index: counted from right (0 = rightmost), so the rightmost button appears first.
