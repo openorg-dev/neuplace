@@ -337,9 +337,9 @@
     }">
 
     <!-- Left side (Actions & Content) -->
-    {{-- Mobile, menu open: the content makes room for the buttons, so the subject truncates in front of them instead of fading out. --}}
-    <div class="flex flex-col md:flex-row md:items-center flex-1 min-w-0 gap-0 md:gap-6 self-stretch"
-      x-bind:style="isMobileViewport ? `padding-right: ${Math.max(0, swipeOffset - 48)}px; transition: ${settleTransition(['padding-right'])};` : ''">
+    {{-- Mobile, menu open: the content fades in front of the buttons, as on Sources rows (48px = the "..." column already beside it). --}}
+    <div class="source-swipe-row flex flex-col md:flex-row md:items-center flex-1 min-w-0 gap-0 md:gap-6 self-stretch"
+      x-bind:style="fadeStyle(48)">
 
       <div class="hidden" x-on:click.stop="toggle">
         <!-- border-r border-zinc-700/30 -->
