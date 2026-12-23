@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Cache\SpotlightSnapshotCache;
+use App\Cache\FeedSnapshotCache;
 use App\Domain\Updates\SpotlightEngine;
 use App\Domain\Updates\UpdateScorer;
 use App\Enums\SourceType;
@@ -174,6 +174,30 @@ it('walks Spotlight from cards to read all (variant 2) to new card visible again
         }
     }
 
+    // Unread emails older than 30 days: they keep the unread count above the Spotlight threshold
+    // but are never Spotlight candidates, so the list can run out of picks.
+    $oldSource = Source::factory()->create([
+        'source_name' => 'Old Unread Source',
+        'source_type' => SourceType::Email,
+        'created_at' => now()->subDays(90),
+    ]);
+    UserSourceSetting::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $oldSource->id,
+        'status' => 'active',
+        'watchlist_type' => null,
+        'created_at' => now()->subDays(90),
+    ]);
+    for ($i = 0; $i < 15; $i++) {
+        ExtractedEmail::factory()->create([
+            'user_id' => $user->id,
+            'source_id' => $oldSource->id,
+            'subject' => "Old Unread {$i}",
+            'sent_at' => now()->subDays(40)->subMinutes($i),
+            'read_at' => null,
+        ]);
+    }
+
     homeEmptyMockHighUpdateScorer();
 
     // 1. Spotlight has cards.
@@ -192,7 +216,8 @@ it('walks Spotlight from cards to read all (variant 2) to new card visible again
         ->assertDontSee('No recommendations yet.');
 
     // 2. User reads all Spotlight cards -> variant 2 ("All caught up") without "hide for now".
-    ExtractedEmail::whereIn('id', $spotlightIds)->update(['read_at' => now()]);
+    // The feed ran out of picks: every eligible email from the two sources is read.
+    ExtractedEmail::whereIn('source_id', $sources->pluck('id'))->update(['read_at' => now()]);
     Once::flush();
 
     Livewire::actingAs($user->fresh())
@@ -246,7 +271,7 @@ it('walks Spotlight from cards to read all (variant 2) to new card visible again
         ->assertDontSee('No recommendations yet.');
 });
 
-it('treats an old Spotlight snapshot without the new initial-count field as variant 1', function () {
+it('treats a stored empty Spotlight list that never showed anything as variant 1', function () {
     $user = User::factory()->create([
         'created_at' => now()->subDays(60),
         'preferences' => [
@@ -255,11 +280,13 @@ it('treats an old Spotlight snapshot without the new initial-count field as vari
         ],
     ]);
 
-    SpotlightSnapshotCache::put($user->id, [
-        'items' => [],
-        'ids' => [],
+    FeedSnapshotCache::put($user->id, [
+        'shown' => [],
+        'pending' => [],
+        'seen' => [],
+        'hidden' => [],
         'generated_at' => now()->toIso8601String(),
-    ]);
+    ], 'spotlight');
 
     Livewire::actingAs($user)
         ->test(UserUpdates::class)

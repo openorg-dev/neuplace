@@ -322,24 +322,7 @@ function evaluateAlpineCondition(string $expression, array $vars, array $getters
 }
 
 /**
- * Determine whether a DOMElement is inside the actionsOpen tray (as opposed to outside it).
- */
-function isInsideActionsTray(DOMElement $button, DOMElement $rowRoot): bool
-{
-    $node = $button->parentNode;
-    while ($node instanceof DOMElement && $node !== $rowRoot) {
-        $xShow = trim($node->getAttribute('x-show'));
-        if ($xShow === 'actionsOpen') {
-            return true;
-        }
-        $node = $node->parentNode;
-    }
-
-    return false;
-}
-
-/**
- * Find Save toggle buttons INSIDE the actionsOpen tray.
+ * Find Save toggle buttons in the revealed actions cluster (not the resting indicator).
  *
  * @param  array<string, mixed>  $row
  * @return array<int, DOMElement>
@@ -352,18 +335,8 @@ function findSaveToggleButtonsInsideTray(array $row): array
     $xpath = $row['xpath'];
 
     $buttons = [];
-    foreach ($xpath->query('.//button', $root) ?: [] as $button) {
-        if (! $button instanceof DOMElement) {
-            continue;
-        }
-
-        if (! isInsideActionsTray($button, $root)) {
-            continue;
-        }
-
-        $testId = $button->getAttribute('data-testid');
-        $xData = $button->getAttribute('x-data');
-        if ($testId === 'save-toggle' || str_contains($xData, 'saveToggle')) {
+    foreach ($xpath->query('.//button[@data-testid="save-toggle"]', $root) ?: [] as $button) {
+        if ($button instanceof DOMElement) {
             $buttons[] = $button;
         }
     }
@@ -372,79 +345,29 @@ function findSaveToggleButtonsInsideTray(array $row): array
 }
 
 /**
- * Find indicator buttons OUTSIDE the actionsOpen tray for a given action ('favorite'|'watchlist'|'disable'|'saved').
+ * Find the resting indicator buttons (outside the revealed actions cluster) for a given action
+ * ('favorite'|'watchlist'|'disable'|'saved'|'less'). The shared row-actions component marks them
+ * with data-testid="update-row-indicator-{kind}"; the cluster buttons carry no such id.
  *
  * @param  array<string, mixed>  $row
  * @return array<int, DOMElement>
  */
 function findIndicatorButtonsOutsideTray(array $row, string $kind): array
 {
+    if (! in_array($kind, ['favorite', 'watchlist', 'disable', 'saved', 'less'], true)) {
+        throw new InvalidArgumentException("Unknown indicator kind: {$kind}");
+    }
+
     /** @var DOMElement $root */
     $root = $row['element'];
     /** @var DOMXPath $xpath */
     $xpath = $row['xpath'];
 
-    if ($kind === 'saved') {
-        $buttons = [];
-        foreach ($xpath->query('.//button', $root) ?: [] as $button) {
-            if (! $button instanceof DOMElement) {
-                continue;
-            }
-
-            if (isInsideActionsTray($button, $root)) {
-                continue;
-            }
-
-            $clickAttr = $button->getAttribute('x-on:click.stop').' '.$button->getAttribute('x-on:click');
-            $xDataAttr = $button->getAttribute('x-data');
-            $testId = strtolower($button->getAttribute('data-testid'));
-
-            $isOtherAction = str_contains($clickAttr, 'toggleFavorite()')
-                || str_contains($clickAttr, 'toggleWatchlist()')
-                || str_contains($clickAttr, 'toggleDisable()')
-                || $button->getAttribute('aria-label') === 'Watch'
-                || str_contains($testId, 'update-row-actions-trigger');
-
-            if ($isOtherAction) {
-                continue;
-            }
-
-            $isSaveIndicator = str_contains($clickAttr, 'toggleSave')
-                || str_contains($clickAttr, 'toggle-save')
-                || (str_contains($xDataAttr, 'saveToggle') && str_contains($clickAttr, 'toggle'))
-                || str_contains($testId, 'save');
-
-            if ($isSaveIndicator) {
-                $buttons[] = $button;
-            }
-        }
-
-        return $buttons;
-    }
-
-    $handler = match ($kind) {
-        'favorite' => 'toggleFavorite()',
-        'watchlist' => 'toggleWatchlist()',
-        'disable' => 'toggleDisable()',
-        default => throw new InvalidArgumentException("Unknown indicator kind: {$kind}"),
-    };
-
     $buttons = [];
-    foreach ($xpath->query('.//button', $root) ?: [] as $button) {
-        if (! $button instanceof DOMElement) {
-            continue;
+    foreach ($xpath->query('.//button[@data-testid="update-row-indicator-'.$kind.'"]', $root) ?: [] as $button) {
+        if ($button instanceof DOMElement) {
+            $buttons[] = $button;
         }
-
-        $clickAttr = $button->getAttribute('x-on:click.stop').' '.$button->getAttribute('x-on:click');
-        if (! str_contains($clickAttr, $handler)) {
-            continue;
-        }
-
-        if (isInsideActionsTray($button, $root)) {
-            continue;
-        }
-
-        $buttons[] = $button;
     }
 
     return $buttons;
@@ -452,15 +375,15 @@ function findIndicatorButtonsOutsideTray(array $row, string $kind): array
 
 /**
  * Check whether an indicator button (and its ancestors up to the row root) is visible
- * under the row's Alpine state for the given actionsOpen value.
+ * under the row's Alpine state for the given showActions value (x-show chain only; see assertIndicatorRestAndOpenState for the open-state classes).
  *
  * @param  array<string, mixed>  $row
  */
-function isIndicatorButtonVisible(DOMElement $button, array $row, bool $actionsOpen): bool
+function isIndicatorButtonVisible(DOMElement $button, array $row, bool $showActions): bool
 {
     /** @var DOMElement $root */
     $root = $row['element'];
-    $vars = array_merge($row['state'], ['actionsOpen' => $actionsOpen]);
+    $vars = array_merge($row['state'], ['showActions' => $showActions]);
 
     $node = $button;
     while ($node instanceof DOMElement && $node !== $root) {
@@ -481,10 +404,10 @@ function isIndicatorButtonVisible(DOMElement $button, array $row, bool $actionsO
  *
  * @param  array<string, mixed>  $row
  */
-function rowShowsActiveIndicator(array $row, string $kind, bool $actionsOpen = false): bool
+function rowShowsActiveIndicator(array $row, string $kind, bool $showActions = false): bool
 {
     foreach (findIndicatorButtonsOutsideTray($row, $kind) as $button) {
-        if (isIndicatorButtonVisible($button, $row, $actionsOpen)) {
+        if (isIndicatorButtonVisible($button, $row, $showActions)) {
             return true;
         }
     }
@@ -504,15 +427,14 @@ function assertIndicatorVisibleOnMobileAndDesktop(array $row, string $kind): DOM
 
     $visible = array_values(array_filter(
         $buttons,
-        static fn (DOMElement $btn): bool => isIndicatorButtonVisible($btn, $row, actionsOpen: false)
+        static fn (DOMElement $btn): bool => isIndicatorButtonVisible($btn, $row, showActions: false)
     ));
     expect($visible)->not->toBeEmpty("Expected {$kind} indicator to be visible while tray is closed");
 
     $button = $visible[0];
 
-    // Must hide while the tray is open.
-    expect(isIndicatorButtonVisible($button, $row, actionsOpen: true))
-        ->toBeFalse("Expected {$kind} indicator to hide while tray is open");
+    // While the actions are open the indicator gives way to them.
+    assertIndicatorRestAndOpenState($row, $kind);
 
     // Must be a filled Flux button.
     expect($button->hasAttribute('data-flux-button'))->toBeTrue("Expected {$kind} indicator to be a Flux button");
@@ -538,7 +460,7 @@ function assertIndicatorVisibleOnMobileAndDesktop(array $row, string $kind): DOM
     // and must not be trapped in md:sr-only when active.
     /** @var DOMElement $root */
     $root = $row['element'];
-    $vars = array_merge($row['state'], ['actionsOpen' => false]);
+    $vars = array_merge($row['state'], ['showActions' => false]);
     $node = $button;
 
     while ($node instanceof DOMElement && $node !== $root) {
@@ -566,20 +488,21 @@ function assertIndicatorVisibleOnMobileAndDesktop(array $row, string $kind): DOM
 }
 
 /**
- * Assert whether an active indicator's desktop trigger container stays visible at rest
- * (non-soft lists) or is hidden behind md:invisible until hover/focus/selection/open (soft-feedback lists).
+ * Every list shows an active indicator the same way: visible at rest (mobile and desktop), and while the
+ * row's actions are open it gives way to them (invisible on desktop, no pointer events), so the cluster
+ * never overlaps a live button. There is no per-list "soft feedback" variant any more.
  *
  * @param  array<string, mixed>  $row
  */
-function assertIndicatorDesktopRestVisibility(array $row, string $kind, bool $visibleAtRest): void
+function assertIndicatorRestAndOpenState(array $row, string $kind): void
 {
     $buttons = array_values(array_filter(
         findIndicatorButtonsOutsideTray($row, $kind),
-        static fn (DOMElement $btn): bool => isIndicatorButtonVisible($btn, $row, actionsOpen: false)
+        static fn (DOMElement $btn): bool => isIndicatorButtonVisible($btn, $row, showActions: false)
     ));
-    expect($buttons)->not->toBeEmpty("Expected a visible {$kind} indicator button outside the actions tray");
+    expect($buttons)->not->toBeEmpty("Expected a visible {$kind} indicator button outside the actions cluster");
 
-    expect($row['state']['softFeedback'] ?? null)->toBe(! $visibleAtRest);
+    expect($row['state'])->not->toHaveKey('softFeedback');
 
     /** @var DOMElement $root */
     $root = $row['element'];
@@ -587,8 +510,7 @@ function assertIndicatorDesktopRestVisibility(array $row, string $kind, bool $vi
     $container = null;
 
     while ($node instanceof DOMElement && $node !== $root) {
-        $bindClass = trim($node->getAttribute('x-bind:class'));
-        if ($bindClass !== '' && str_contains($bindClass, 'md:invisible')) {
+        if (str_contains(trim($node->getAttribute('x-bind:class')), 'md:invisible')) {
             $container = $node;
 
             break;
@@ -596,35 +518,24 @@ function assertIndicatorDesktopRestVisibility(array $row, string $kind, bool $vi
         $node = $node->parentNode;
     }
 
-    expect($container)->not->toBeNull("Expected an ancestor container with md:invisible binding for {$kind} indicator");
+    expect($container)->not->toBeNull("Expected an ancestor container with a showActions class binding for {$kind} indicator");
 
     $bindClass = trim($container->getAttribute('x-bind:class'));
-    expect(preg_match('/^(.+?)\?\s*[\'"]([^\'"]*)[\'"]\s*:\s*[\'"]([^\'"]*)[\'"]$/s', $bindClass, $m))
-        ->toBe(1, "Expected ternary x-bind:class on indicator container, got: {$bindClass}");
+    expect(preg_match("/'md:invisible'\\s*:\\s*([^,}]+)/", $bindClass, $invisible))->toBe(1, "Unexpected binding: {$bindClass}")
+        ->and(preg_match("/'pointer-events-none'\\s*:\\s*([^,}]+)/", $bindClass, $noPointer))->toBe(1, "Unexpected binding: {$bindClass}");
 
-    $evalClass = static function (array $overrides) use ($m, $row): string {
-        $vars = array_merge($row['state'], ['isSelected' => false, 'actionsOpen' => false], $overrides);
-        $cond = evaluateAlpineCondition($m[1], $vars, $row['getters']);
+    $eval = static fn (string $expr, bool $open): bool => evaluateAlpineCondition($expr, array_merge($row['state'], ['showActions' => $open]), $row['getters']);
 
-        return $cond ? $m[2] : $m[3];
-    };
+    // At rest: nothing hides the indicator.
+    expect($eval($invisible[1], false))->toBeFalse("{$kind} indicator must be visible at rest on desktop")
+        ->and($eval($noPointer[1], false))->toBeFalse();
 
-    $atRestClass = $evalClass([]);
-    if ($visibleAtRest) {
-        expect($atRestClass)->not->toContain('md:invisible');
-    } else {
-        $staticClasses = preg_split('/\s+/', trim($container->getAttribute('class'))) ?: [];
-        expect($atRestClass)->toContain('md:invisible')
-            ->and($staticClasses)->toContain('md:group-hover:visible')
-            ->and($staticClasses)->toContain('md:focus-within:visible');
-    }
-
-    // Selecting the row or opening the actions tray always reveals the container on desktop.
-    expect($evalClass(['isSelected' => true]))->not->toContain('md:invisible')
-        ->and($evalClass(['actionsOpen' => true]))->not->toContain('md:invisible');
+    // Open: it steps aside and cannot be clicked through the cluster.
+    expect($eval($invisible[1], true))->toBeTrue("{$kind} indicator must hide while the actions are open")
+        ->and($eval($noPointer[1], true))->toBeTrue();
 }
 
-it('shows the Favorite indicator outside the tray in every list, visible at rest in normal lists and hover-only on desktop in soft-feedback lists', function (): void {
+it('shows the Favorite indicator outside the tray in every list, visible at rest on desktop in every list and giving way to the actions when they open', function (): void {
     $user = User::factory()->create([
         'preferences' => [
             'auto_tagging' => true,
@@ -669,42 +580,42 @@ it('shows the Favorite indicator outside the tray in every list, visible at rest
         'source_type' => 'email',
     ]);
 
-    // 1. Normal (non-soft) list: Home feed (Today) — visible at rest on desktop
+    // 1. List: Home feed (Today) — visible at rest on desktop
     $homeHtml = Livewire::test(UserUpdates::class, ['mode' => 'updates'])
         ->call('loadFeeds')
         ->html();
     $homeRow = findUpdateRow($homeHtml, 'Alpha Favorite Issue', section: 'today');
 
     assertIndicatorVisibleOnMobileAndDesktop($homeRow, 'favorite');
-    assertIndicatorDesktopRestVisibility($homeRow, 'favorite', visibleAtRest: true);
+    assertIndicatorRestAndOpenState($homeRow, 'favorite');
     expect(rowShowsActiveIndicator($homeRow, 'watchlist'))->toBeFalse()
         ->and(rowShowsActiveIndicator($homeRow, 'disable'))->toBeFalse();
 
-    // 2. Soft-feedback list: Saved — indicator rendered, hover-only on desktop at rest
+    // 2. List: Saved — indicator rendered, visible at rest on desktop
     $savedHtml = Livewire::test(UserUpdates::class, ['mode' => 'saved'])
         ->call('loadFeeds')
         ->html();
     $savedRow = findUpdateRow($savedHtml, 'Alpha Favorite Saved Issue');
 
     assertIndicatorVisibleOnMobileAndDesktop($savedRow, 'favorite');
-    assertIndicatorDesktopRestVisibility($savedRow, 'favorite', visibleAtRest: false);
+    assertIndicatorRestAndOpenState($savedRow, 'favorite');
 
-    // 3. Normal (non-soft) list: TopicList — visible at rest on desktop
+    // 3. List: TopicList — visible at rest on desktop
     $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
     $topicRow = findUpdateRow($topicHtml, 'Alpha Favorite Issue');
 
     assertIndicatorVisibleOnMobileAndDesktop($topicRow, 'favorite');
-    assertIndicatorDesktopRestVisibility($topicRow, 'favorite', visibleAtRest: true);
+    assertIndicatorRestAndOpenState($topicRow, 'favorite');
 
-    // 4. Soft-feedback list: Favorites — Favorite indicator still renders outside the tray, hover-only on desktop at rest
+    // 4. List: Favorites — Favorite indicator still renders outside the tray, visible at rest on desktop
     $favoritesHtml = Livewire::test(UserUpdates::class, ['mode' => 'favorites'])
         ->call('loadFeeds')
         ->html();
     $favoritesRow = findUpdateRow($favoritesHtml, 'Alpha Favorite Issue');
 
     assertIndicatorVisibleOnMobileAndDesktop($favoritesRow, 'favorite');
-    assertIndicatorDesktopRestVisibility($favoritesRow, 'favorite', visibleAtRest: false);
-    expect($favoritesHtml)->toContain('x-show="actionsOpen"')
+    assertIndicatorRestAndOpenState($favoritesRow, 'favorite');
+    expect($favoritesHtml)->toContain('data-row-actions')
         ->and($favoritesHtml)->toContain('toggleFavorite()');
 });
 
@@ -778,11 +689,11 @@ it('shows the Watchlist indicator outside the tray in normal lists but omits it 
     $watchlistRow = findUpdateRow($watchlistHtml, 'Beta Watched Update');
 
     expect(rowShowsActiveIndicator($watchlistRow, 'watchlist'))->toBeTrue()
-        ->and($watchlistHtml)->toContain('x-show="actionsOpen"')
+        ->and($watchlistHtml)->toContain('data-row-actions')
         ->and($watchlistHtml)->toContain('toggleWatchlist()');
 });
 
-it('renders both Favorite and Watchlist indicators in Favorites and Watchlist lists with soft-feedback hover-only visibility on desktop', function (): void {
+it('renders both Favorite and Watchlist indicators in Favorites and Watchlist lists visible at rest on desktop and giving way to the actions when they open', function (): void {
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -806,7 +717,7 @@ it('renders both Favorite and Watchlist indicators in Favorites and Watchlist li
         'processed_at' => now()->subMinutes(10),
     ]);
 
-    // In Favorites list (soft-feedback): both Favorite and Watchlist render, hover-only on desktop at rest
+    // In Favorites list: both Favorite and Watchlist render, visible at rest on desktop
     $favoritesHtml = Livewire::test(UserUpdates::class, ['mode' => 'favorites'])
         ->call('loadFeeds')
         ->html();
@@ -814,10 +725,10 @@ it('renders both Favorite and Watchlist indicators in Favorites and Watchlist li
 
     assertIndicatorVisibleOnMobileAndDesktop($favoritesRow, 'favorite');
     assertIndicatorVisibleOnMobileAndDesktop($favoritesRow, 'watchlist');
-    assertIndicatorDesktopRestVisibility($favoritesRow, 'favorite', visibleAtRest: false);
-    assertIndicatorDesktopRestVisibility($favoritesRow, 'watchlist', visibleAtRest: false);
+    assertIndicatorRestAndOpenState($favoritesRow, 'favorite');
+    assertIndicatorRestAndOpenState($favoritesRow, 'watchlist');
 
-    // In Watchlist list (soft-feedback): both Watchlist and Favorite render, hover-only on desktop at rest
+    // In Watchlist list: both Watchlist and Favorite render, visible at rest on desktop
     $watchlistHtml = Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])
         ->call('loadFeeds')
         ->html();
@@ -825,8 +736,8 @@ it('renders both Favorite and Watchlist indicators in Favorites and Watchlist li
 
     assertIndicatorVisibleOnMobileAndDesktop($watchlistRow, 'watchlist');
     assertIndicatorVisibleOnMobileAndDesktop($watchlistRow, 'favorite');
-    assertIndicatorDesktopRestVisibility($watchlistRow, 'watchlist', visibleAtRest: false);
-    assertIndicatorDesktopRestVisibility($watchlistRow, 'favorite', visibleAtRest: false);
+    assertIndicatorRestAndOpenState($watchlistRow, 'watchlist');
+    assertIndicatorRestAndOpenState($watchlistRow, 'favorite');
 });
 
 it('shows the Disable indicator outside the tray for a disabled source', function (): void {
@@ -1042,12 +953,11 @@ it('keeps date, Play, Save, and actions triggers intact alongside active indicat
     expect($html)
         ->toContain('whitespace-nowrap')
         ->toContain('aria-label="Watch"')
-        ->toContain('data-testid="update-row-actions-trigger-desktop"')
         ->toContain('data-testid="update-row-actions-trigger-mobile"')
-        ->toContain('x-show="actionsOpen"');
+        ->toContain('data-row-actions');
 });
 
-it('shows the Saved indicator outside the tray in every list, visible at rest in normal lists and hover-only on desktop in soft-feedback lists', function (): void {
+it('shows the Saved indicator outside the tray in every list, visible at rest on desktop in every list and giving way to the actions when they open', function (): void {
     $user = User::factory()->create([
         'preferences' => [
             'auto_tagging' => true,
@@ -1081,40 +991,40 @@ it('shows the Saved indicator outside the tray in every list, visible at rest in
         'source_type' => 'email',
     ]);
 
-    // 1. Soft-feedback list: Favorites — Saved indicator renders, hover-only on desktop at rest
+    // 1. List: Favorites — Saved indicator renders, visible at rest on desktop
     $favoritesHtml = Livewire::test(UserUpdates::class, ['mode' => 'favorites'])
         ->call('loadFeeds')
         ->html();
     $favoritesRow = findUpdateRow($favoritesHtml, 'Theta Saved Article');
 
     assertIndicatorVisibleOnMobileAndDesktop($favoritesRow, 'saved');
-    assertIndicatorDesktopRestVisibility($favoritesRow, 'saved', visibleAtRest: false);
+    assertIndicatorRestAndOpenState($favoritesRow, 'saved');
     expect(findSaveToggleButtonsInsideTray($favoritesRow))->not->toBeEmpty();
 
-    // 2. Soft-feedback list: Watchlist — Saved indicator renders, hover-only on desktop at rest
+    // 2. List: Watchlist — Saved indicator renders, visible at rest on desktop
     $watchlistHtml = Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])
         ->call('loadFeeds')
         ->html();
     $watchlistRow = findUpdateRow($watchlistHtml, 'Theta Saved Article');
 
     assertIndicatorVisibleOnMobileAndDesktop($watchlistRow, 'saved');
-    assertIndicatorDesktopRestVisibility($watchlistRow, 'saved', visibleAtRest: false);
+    assertIndicatorRestAndOpenState($watchlistRow, 'saved');
 
-    // 3. Normal (non-soft) list: TopicList — Saved indicator renders and stays visible at rest on desktop
+    // 3. List: TopicList — Saved indicator renders and stays visible at rest on desktop
     $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
     $topicRow = findUpdateRow($topicHtml, 'Theta Saved Article');
 
     assertIndicatorVisibleOnMobileAndDesktop($topicRow, 'saved');
-    assertIndicatorDesktopRestVisibility($topicRow, 'saved', visibleAtRest: true);
+    assertIndicatorRestAndOpenState($topicRow, 'saved');
 
-    // 4. Soft-feedback list: Saved — Saved indicator still renders outside the tray, hover-only on desktop at rest, while Save toggle stays inside the tray
+    // 4. List: Saved — Saved indicator still renders outside the tray, visible at rest on desktop, while Save toggle stays inside the tray
     $savedHtml = Livewire::test(UserUpdates::class, ['mode' => 'saved'])
         ->call('loadFeeds')
         ->html();
     $savedRow = findUpdateRow($savedHtml, 'Theta Saved Article');
 
     assertIndicatorVisibleOnMobileAndDesktop($savedRow, 'saved');
-    assertIndicatorDesktopRestVisibility($savedRow, 'saved', visibleAtRest: false);
+    assertIndicatorRestAndOpenState($savedRow, 'saved');
     expect(findSaveToggleButtonsInsideTray($savedRow))->not->toBeEmpty();
 });
 
@@ -1206,7 +1116,7 @@ it('updates the Saved indicator across a user toggle journey (off, on, off, on a
     expect(rowShowsActiveIndicator(findUpdateRow($topicHtml, 'Kappa Save Journey Article'), 'saved'))
         ->toBeFalse();
 
-    // 2. Off -> On: Saved indicator appears at rest in TopicList and hover-only on desktop in Saved list
+    // 2. Off -> On: Saved indicator appears at rest in TopicList and in the Saved list
     Livewire::test(GlobalSaveHandler::class)
         ->dispatch('toggle-save', updateId: $email->id)
         ->assertDispatched(
@@ -1221,13 +1131,13 @@ it('updates the Saved indicator across a user toggle journey (off, on, off, on a
     $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
     $topicRow = findUpdateRow($topicHtml, 'Kappa Save Journey Article');
     assertIndicatorVisibleOnMobileAndDesktop($topicRow, 'saved');
-    assertIndicatorDesktopRestVisibility($topicRow, 'saved', visibleAtRest: true);
+    assertIndicatorRestAndOpenState($topicRow, 'saved');
 
     $saved = Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds')
         ->assertSee('Kappa Save Journey Article');
     $savedRow = findUpdateRow($saved->html(), 'Kappa Save Journey Article');
     assertIndicatorVisibleOnMobileAndDesktop($savedRow, 'saved');
-    assertIndicatorDesktopRestVisibility($savedRow, 'saved', visibleAtRest: false);
+    assertIndicatorRestAndOpenState($savedRow, 'saved');
 
     // 3. On -> Off (undo): Saved indicator disappears from TopicList and row leaves Saved list
     Livewire::test(GlobalSaveHandler::class)
@@ -1248,7 +1158,7 @@ it('updates the Saved indicator across a user toggle journey (off, on, off, on a
     Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds')
         ->assertDontSee('Kappa Save Journey Article');
 
-    // 4. Off -> On again: Saved indicator reappears at rest in TopicList and hover-only on desktop in Saved list
+    // 4. Off -> On again: Saved indicator reappears at rest in TopicList and in the Saved list
     Livewire::test(GlobalSaveHandler::class)
         ->dispatch('toggle-save', updateId: $email->id)
         ->assertDispatched(
@@ -1263,11 +1173,11 @@ it('updates the Saved indicator across a user toggle journey (off, on, off, on a
     $topicHtml = Livewire::test(TopicList::class, ['topic' => 'design'])->html();
     $topicRowAgain = findUpdateRow($topicHtml, 'Kappa Save Journey Article');
     assertIndicatorVisibleOnMobileAndDesktop($topicRowAgain, 'saved');
-    assertIndicatorDesktopRestVisibility($topicRowAgain, 'saved', visibleAtRest: true);
+    assertIndicatorRestAndOpenState($topicRowAgain, 'saved');
 
     $savedAgain = Livewire::test(UserUpdates::class, ['mode' => 'saved'])->call('loadFeeds')
         ->assertSee('Kappa Save Journey Article');
     $savedRowAgain = findUpdateRow($savedAgain->html(), 'Kappa Save Journey Article');
     assertIndicatorVisibleOnMobileAndDesktop($savedRowAgain, 'saved');
-    assertIndicatorDesktopRestVisibility($savedRowAgain, 'saved', visibleAtRest: false);
+    assertIndicatorRestAndOpenState($savedRowAgain, 'saved');
 });

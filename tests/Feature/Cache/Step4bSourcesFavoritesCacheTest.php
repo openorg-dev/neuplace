@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Cache\SpotlightSnapshotCache;
+use App\Cache\FeedSnapshotCache;
 use App\Events\Cache\SourcesChanged;
 use App\Events\Cache\SourceSettingsChanged;
 use App\Events\Cache\UpdatesDeleted;
@@ -107,13 +107,13 @@ it('recomputes paginated sources, favorites, and active tags on cache invalidati
     'SourceSettingsChanged' => [fn (int $userId, int $sourceId) => SourceSettingsChanged::dispatch($userId, $sourceId)],
 ]);
 
-it('recomputes favorites on UserSourceSettingService::markViewed without clearing SpotlightSnapshotCache', function () {
+it('recomputes favorites on UserSourceSettingService::markViewed without clearing the Spotlight feed snapshot', function () {
     [$user, $source] = createUserWithTaggedFavoriteSource();
 
     $sourceService = app(SourceService::class);
     $settingService = app(UserSourceSettingService::class);
 
-    SpotlightSnapshotCache::put($user->id, ['items' => [['id' => 1]], 'generated_at' => now()->toIso8601String()]);
+    FeedSnapshotCache::put($user->id, ['items' => [['id' => 1]], 'generated_at' => now()->toIso8601String()], 'spotlight');
 
     $initial = $sourceService->getUserFavoritesWithCounts($user->id);
     expect($initial->first()->userSettings->first()->last_viewed_at)->toBeNull();
@@ -122,7 +122,7 @@ it('recomputes favorites on UserSourceSettingService::markViewed without clearin
 
     $refreshed = $sourceService->getUserFavoritesWithCounts($user->id);
     expect($refreshed->first()->userSettings->first()->last_viewed_at)->not->toBeNull()
-        ->and(SpotlightSnapshotCache::get($user->id))->not->toBeNull();
+        ->and(FeedSnapshotCache::get($user->id, 'spotlight'))->not->toBeNull();
 });
 
 it('dispatches UpdatesRead engaged when engaging an already-read email', function () {
@@ -161,7 +161,7 @@ it('dispatches UpdatesRead engaged when engaging an already-read email', functio
     Event::assertDispatched(UpdatesRead::class, fn (UpdatesRead $e) => $e->userId === $user->id && $e->scope === 'engaged');
 });
 
-it('refreshes source list without clearing SpotlightSnapshotCache when engaging an already-read email', function () {
+it('refreshes source list without clearing the Spotlight feed snapshot when engaging an already-read email', function () {
     $user = User::factory()->create();
     $source = Source::factory()->create();
     UserSourceSetting::factory()->create([
@@ -192,7 +192,7 @@ it('refreshes source list without clearing SpotlightSnapshotCache when engaging 
     };
 
     $sourceService = app(SourceService::class);
-    SpotlightSnapshotCache::put($user->id, ['items' => [['id' => 99]], 'generated_at' => now()->toIso8601String()]);
+    FeedSnapshotCache::put($user->id, ['items' => [['id' => 99]], 'generated_at' => now()->toIso8601String()], 'spotlight');
 
     expect($sourceService->getUserSourcesWithPagination($user->id)->first()->unread_emails_count)->toBe(0);
 
@@ -207,7 +207,7 @@ it('refreshes source list without clearing SpotlightSnapshotCache when engaging 
     $reader->open($email);
 
     expect($sourceService->getUserSourcesWithPagination($user->id)->first()->unread_emails_count)->toBe(1)
-        ->and(SpotlightSnapshotCache::get($user->id))->not->toBeNull();
+        ->and(FeedSnapshotCache::get($user->id, 'spotlight'))->not->toBeNull();
 });
 
 it('preserves fresh reads for getUserFavoritesWithCounts(useCache: false) and UserSourceSettingService toggles', function () {

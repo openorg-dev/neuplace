@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Domain\Feed\FeedContext;
+use App\Domain\Feed\FeedSnapshotService;
+use App\Domain\Feed\Spotlight\SpotlightSection;
 use App\Domain\Updates\SpotlightEngine;
 use App\Domain\Updates\UpdateScorer;
 use App\Enums\SourceType;
@@ -86,9 +89,11 @@ it('caps Spotlight at 4 cards when more than 50 unread and 6+ candidates exist',
     app()->instance(UpdateScorer::class, $scorerMock);
 
     $engine = app(SpotlightEngine::class);
-    $result = $engine->spotlight($user->id);
+    $view = app(FeedSnapshotService::class)->enter($user, app(SpotlightSection::class), new FeedContext(unreadCount: 56));
 
-    expect($result['items'])->toHaveCount(4)
+    // Eight sources, one pick each: the list is cut to four.
+    expect($view['cards'])->toHaveCount(4)
+        ->and(collect($view['cards'])->pluck('source_id')->unique())->toHaveCount(4)
         ->and($engine->getDynamicLimit(14))->toBe(0)
         ->and($engine->getDynamicLimit(30))->toBe(2)
         ->and($engine->getDynamicLimit(50))->toBe(3)

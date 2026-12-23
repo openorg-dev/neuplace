@@ -82,9 +82,6 @@ class Phase3Test extends TestCase
     #[Test]
     public function recon_engine_runs_all_three_modules_together()
     {
-        $this->mock(\App\Domain\Updates\SpotlightEngine::class, function ($mock) {
-            $mock->shouldReceive('spotlight')->andReturn(['items' => []]);
-        });
         $this->mock(\App\Services\Pulse\PulseEngine::class, function ($mock) {
             $mock->shouldReceive('run')->andReturn(collect([]));
         });
@@ -103,65 +100,8 @@ class Phase3Test extends TestCase
 
         $results = app(ReconEngine::class)->run($user, $context);
 
-        $this->assertArrayHasKey('spotlight', $results);
+        $this->assertArrayNotHasKey('spotlight', $results);
         $this->assertArrayHasKey('pulse', $results);
         $this->assertArrayHasKey('source-spotlight', $results);
-    }
-
-    #[Test]
-    public function remove_item_from_cache_removes_single_item_from_snapshot()
-    {
-        $userId = 1;
-        $engine = app(\App\Domain\Updates\SpotlightEngine::class);
-
-        \App\Cache\SpotlightSnapshotCache::put($userId, [
-            'items' => [
-                ['id' => 10, 'type' => 'update', 'subject' => 'Test'],
-                ['id' => 20, 'type' => 'update', 'subject' => 'Test 2'],
-            ],
-            'ids' => [10, 20],
-            'generated_at' => now()->toIso8601String(),
-        ]);
-
-        $engine->removeItemFromCache($userId, 10);
-
-        $snap = \App\Cache\SpotlightSnapshotCache::get($userId);
-        $this->assertCount(1, $snap['items']);
-        $this->assertEquals(20, $snap['items'][0]['id']);
-        $this->assertNotContains(10, $snap['ids']);
-    }
-
-    #[Test]
-    public function remove_item_from_cache_handles_burst_cards_correctly()
-    {
-        $userId = 1;
-        $engine = app(\App\Domain\Updates\SpotlightEngine::class);
-        \App\Cache\SpotlightSnapshotCache::put($userId, [
-            'items' => [
-                [
-                    'type' => 'burst',
-                    'count' => 2,
-                    'items' => [
-                        ['id' => 30, 'type' => 'update'],
-                        ['id' => 40, 'type' => 'update'],
-                    ],
-                ],
-            ],
-            'ids' => [30, 40],
-            'generated_at' => now()->toIso8601String(),
-        ]);
-
-        $engine->removeItemFromCache($userId, 30);
-
-        $snap = \App\Cache\SpotlightSnapshotCache::get($userId);
-        $this->assertCount(1, $snap['items']);
-        $this->assertCount(1, $snap['items'][0]['items']);
-        $this->assertEquals(40, $snap['items'][0]['items'][0]['id']);
-        $this->assertNotContains(30, $snap['ids']);
-
-        $engine->removeItemFromCache($userId, 40);
-        $snap2 = \App\Cache\SpotlightSnapshotCache::get($userId);
-        $this->assertCount(0, $snap2['items']);
-        $this->assertEmpty($snap2['ids']);
     }
 }

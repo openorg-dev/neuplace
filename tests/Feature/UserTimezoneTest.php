@@ -1,6 +1,6 @@
 <?php
 
-use App\Cache\SpotlightSnapshotCache;
+use App\Cache\FeedSnapshotCache;
 use App\Cache\WatchlistCache;
 use App\Livewire\UserUpdates;
 use App\Models\ExtractedEmail;
@@ -65,28 +65,29 @@ test('invalid timezone returns 422 and leaves user timezone unchanged', function
 test('posting the same timezone is a no-op and does not invalidate caches', function () {
     $user = User::factory()->create(['timezone' => 'Europe/Istanbul']);
 
-    SpotlightSnapshotCache::remember($user->id, fn () => 'cached-spotlight');
+    FeedSnapshotCache::remember($user->id, fn () => 'cached-spotlight', 'spotlight');
     WatchlistCache::remember($user->id, fn () => 'cached-watchlist');
 
     $this->actingAs($user)
         ->postJson(route('user.timezone.update'), ['timezone' => 'Europe/Istanbul'])
         ->assertNoContent();
 
-    expect(SpotlightSnapshotCache::remember($user->id, fn () => 'recomputed-spotlight'))->toBe('cached-spotlight')
+    expect(FeedSnapshotCache::remember($user->id, fn () => 'recomputed-spotlight', 'spotlight'))->toBe('cached-spotlight')
         ->and(WatchlistCache::remember($user->id, fn () => 'recomputed-watchlist'))->toBe('cached-watchlist');
 });
 
-test('changing timezone invalidates SpotlightSnapshotCache and WatchlistCache for the user', function () {
+test('changing timezone invalidates WatchlistCache but keeps the feed snapshot, which holds references only', function () {
     $user = User::factory()->create(['timezone' => 'UTC']);
 
-    SpotlightSnapshotCache::remember($user->id, fn () => 'cached-spotlight');
+    FeedSnapshotCache::remember($user->id, fn () => 'cached-spotlight', 'spotlight');
     WatchlistCache::remember($user->id, fn () => 'cached-watchlist');
 
     $this->actingAs($user)
         ->postJson(route('user.timezone.update'), ['timezone' => 'Europe/Istanbul'])
         ->assertNoContent();
 
-    expect(SpotlightSnapshotCache::remember($user->id, fn () => 'recomputed-spotlight'))->toBe('recomputed-spotlight')
+    // Cards are built from the database on every render, so the stored list needs no reset.
+    expect(FeedSnapshotCache::remember($user->id, fn () => 'recomputed-spotlight', 'spotlight'))->toBe('cached-spotlight')
         ->and(WatchlistCache::remember($user->id, fn () => 'recomputed-watchlist'))->toBe('recomputed-watchlist');
 });
 

@@ -62,15 +62,15 @@ it('leaves out sources on other topics', function () {
         ->assertDontSee('Belongs elsewhere');
 });
 
-it('leaves out a source the reader disabled', function () {
+it('keeps the existing updates of a source the reader disabled', function () {
     $kept = sourceOnTopic($this->user, 'design');
     $silenced = sourceOnTopic($this->user, 'design', status: 'disabled');
     updateOn($this->user, $kept, 'Still wanted');
-    updateOn($this->user, $silenced, 'Deliberately silenced');
+    updateOn($this->user, $silenced, 'Silenced since, still on the topic');
 
     Livewire::test(TopicList::class, ['topic' => 'design'])
         ->assertSee('Still wanted')
-        ->assertDontSee('Deliberately silenced');
+        ->assertSee('Silenced since, still on the topic');
 });
 
 it('never shows an update belonging to somebody else', function () {

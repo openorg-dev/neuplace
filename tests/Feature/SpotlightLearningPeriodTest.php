@@ -28,7 +28,7 @@ it('keeps Spotlight and Pulse quiet for the first days after Gmail is connected'
     $user = userWithGmailConnectedAt(now()->subHours(6));
 
     expect($user->isLearningSources())->toBeTrue()
-        ->and(app(NotificationService::class)->getDynamicPulseInsightsViaRecon($user->id))->toBe([]);
+        ->and(app(NotificationService::class)->getPulseCandidates($user->id))->toBe([]);
 
     Livewire::actingAs($user)->test(UserUpdates::class)
         ->call('loadFeeds')

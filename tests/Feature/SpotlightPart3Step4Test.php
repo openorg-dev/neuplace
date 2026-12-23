@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
-use App\Domain\Updates\SpotlightEngine;
+use App\Cache\FeedSnapshotCache;
+use App\Domain\Feed\FeedContext;
+use App\Domain\Feed\FeedSnapshotService;
+use App\Domain\Feed\Spotlight\SpotlightSection;
 use App\Domain\Updates\UpdateScorer;
 use App\Enums\SourceType;
 use App\Models\ExtractedEmail;
@@ -15,6 +18,32 @@ use Illuminate\Support\Facades\Cache;
 beforeEach(function () {
     Cache::flush();
 });
+
+/**
+ * Page entry for Spotlight with a limit that is not the bottleneck.
+ *
+ * @return array<string, mixed>
+ */
+function spotlightEntry(User $user): array
+{
+    return app(FeedSnapshotService::class)->enter($user, app(SpotlightSection::class), new FeedContext(unreadCount: 60));
+}
+
+/**
+ * A background poll (after the quiet period): recompute what waits behind the banner, then read the view.
+ *
+ * @return array<string, mixed>
+ */
+function spotlightPoll(User $user): array
+{
+    test()->travel(31)->minutes();
+    $service = app(FeedSnapshotService::class);
+    $section = app(SpotlightSection::class);
+    $context = new FeedContext(unreadCount: 60);
+    $service->refresh($user, $section, $context);
+
+    return $service->view($user, $section, $context);
+}
 
 it('excludes unread emails younger than 24 hours from initial Spotlight generation and pending items', function () {
     $user = User::factory()->create(['created_at' => now()->subDays(60)]);
@@ -52,11 +81,10 @@ it('excludes unread emails younger than 24 hours from initial Spotlight generati
         'read_at' => null,
     ]);
 
-    $engine = app(SpotlightEngine::class);
-    $initial = $engine->spotlight($user->id);
+    $initial = spotlightEntry($user);
 
-    expect($initial['items'])->toBe([])
-        ->and($initial['ids'])->not->toContain($freshEmail->id);
+    expect($initial['cards'])->toBe([])
+        ->and(FeedSnapshotCache::get($user->id, 'spotlight')['seen'])->not->toContain((string) $freshEmail->id);
 
     // Another < 24h email arrives -> still excluded from pending items
     ExtractedEmail::factory()->create([
@@ -67,8 +95,8 @@ it('excludes unread emails younger than 24 hours from initial Spotlight generati
         'read_at' => null,
     ]);
 
-    $afterPoll = $engine->spotlight($user->id);
-    expect($afterPoll['pending_count'] ?? 0)->toBe(0);
+    $afterPoll = spotlightPoll($user);
+    expect($afterPoll['pending_count'])->toBe(0);
 });
 
 it('includes 25h-10d missed emails from engaged sources via label_score without going empty and orders by ranking', function () {
@@ -123,12 +151,12 @@ it('includes 25h-10d missed emails from engaged sources via label_score without 
     ]);
 
     // Use real UpdateScorer (no mock)
-    $result = app(SpotlightEngine::class)->spotlight($user->id);
+    $result = spotlightEntry($user);
 
-    expect($result['ids'])->toBe([$fresherMissed->id, $olderMissed->id])
-        ->and($result['items'])->toHaveCount(2)
-        ->and($result['items'][0]['label'])->toBe('important')
-        ->and($result['items'][1]['label'])->toBe('important');
+    expect(collect($result['cards'])->pluck('id')->all())->toBe([$fresherMissed->id, $olderMissed->id])
+        ->and($result['cards'])->toHaveCount(2)
+        ->and($result['cards'][0]['label'])->toBe('important')
+        ->and($result['cards'][1]['label'])->toBe('important');
 });
 
 it('surfaces a pending item when an unread email crosses the 24h threshold after snapshot generation', function () {
@@ -166,9 +194,8 @@ it('surfaces a pending item when an unread email crosses the 24h threshold after
         'read_at' => null,
     ]);
 
-    $engine = app(SpotlightEngine::class);
-    $initial = $engine->spotlight($user->id);
-    expect($initial['items'])->toBe([]);
+    $initial = spotlightEntry($user);
+    expect($initial['cards'])->toBe([]);
 
     // Advance 2 hours (now at T0 + 2h): crossingEmail is now 25h old (crossed 24h since T0)
     $this->travel(2)->hours();
@@ -182,10 +209,9 @@ it('surfaces a pending item when an unread email crosses the 24h threshold after
         'read_at' => null,
     ]);
 
-    $afterCross = $engine->spotlight($user->id);
+    $afterCross = spotlightPoll($user);
     expect($afterCross['pending_count'])->toBe(1)
-        ->and($afterCross['pending_items'])->toHaveCount(1)
-        ->and($afterCross['pending_items'][0]['id'])->toBe($crossingEmail->id);
+        ->and(array_column(FeedSnapshotCache::get($user->id, 'spotlight')['pending'], 'key'))->toBe([(string) $crossingEmail->id]);
 });
 
 it('never produces a spiking label or spike bonus in Spotlight', function () {
@@ -219,9 +245,8 @@ it('never produces a spiking label or spike bonus in Spotlight', function () {
     $spikeMock->shouldNotReceive('getSpikingSourceIds');
     app()->instance(SpikeDetectionService::class, $spikeMock);
 
-    $engine = app(SpotlightEngine::class);
-    $initial = $engine->spotlight($user->id);
-    expect($initial['items'])->toBe([]);
+    $initial = spotlightEntry($user);
+    expect($initial['cards'])->toBe([]);
 
     // Even if a new email crosses 24h, SpikeDetectionService is not called and no spiking label is assigned
     ExtractedEmail::factory()->create([
@@ -233,8 +258,8 @@ it('never produces a spiking label or spike bonus in Spotlight', function () {
     ]);
     $this->travel(2)->hours();
 
-    $afterCross = $engine->spotlight($user->id);
-    expect($afterCross['pending_count'] ?? 0)->toBe(0);
+    $afterCross = spotlightPoll($user);
+    expect($afterCross['pending_count'])->toBe(0);
 
     // And UpdateScorer never applies a spike bonus
     $scorer = new UpdateScorer;

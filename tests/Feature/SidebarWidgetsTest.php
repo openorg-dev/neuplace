@@ -196,7 +196,7 @@ it('seeds the global unread count in the sidebar layout', function () {
         'saved_at' => null,
     ]);
 
-    // Read update and muted-source unread update should not be counted
+    // A read update is not counted; a muted source's existing updates stay in the lists, so they are counted
     ExtractedEmail::factory()->create([
         'user_id' => $this->user->id,
         'source_id' => $activeSource->id,
@@ -211,5 +211,5 @@ it('seeds the global unread count in the sidebar layout', function () {
     ]);
 
     $this->blade('<x-layouts.app.shell>body</x-layouts.app.shell>')
-        ->assertSee('setTotalUnread(3)', escape: false);
+        ->assertSee('setTotalUnread(4)', escape: false);
 });

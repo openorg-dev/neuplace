@@ -19,6 +19,9 @@ it('handles feed query failure with a quiet error state and user notification', 
     $mockQueryService->shouldReceive('getUnreadCount')
         ->with($user->id)
         ->andReturn(0);
+    $mockQueryService->shouldReceive('getSpotlightUnreadCount')
+        ->with($user->id)
+        ->andReturn(0);
     $mockQueryService->shouldReceive('getUnreadWeeklyDelta')
         ->with($user->id)
         ->andReturn(null);
@@ -44,6 +47,9 @@ it('clears error state when retrying via loadData', function () {
 
     $mockQueryService = Mockery::mock(UpdateQueryService::class);
     $mockQueryService->shouldReceive('getUnreadCount')
+        ->with($user->id)
+        ->andReturn(0);
+    $mockQueryService->shouldReceive('getSpotlightUnreadCount')
         ->with($user->id)
         ->andReturn(0);
     $mockQueryService->shouldReceive('getUnreadWeeklyDelta')

@@ -761,13 +761,16 @@ it('queues the waiting sources when the owner switches back to a provider that w
         ->assertHasNoErrors();
     Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
 
-    // Switching to Ollama queues nothing: the owner has not accepted Ollama
+    // Confirming the switch to Ollama counts as the owner's consent to it, so their waiting sources are queued
     $ai->call('useProvider', 'ollama')->assertHasNoErrors();
-    Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
+    Bus::assertDispatchedTimes(BackfillSourceClassificationJob::class, 1);
+    expect($owner->fresh()->preferences['auto_tagging_provider'])->toBe('ollama');
 
     // Switching back to Gemini with the same key queues the sources that arrived in between
+    $resetBackfill();
     $ai->call('useProvider', 'gemini')->assertHasNoErrors();
     Bus::assertDispatchedTimes(BackfillSourceClassificationJob::class, 1);
+    expect($owner->fresh()->preferences['auto_tagging_provider'])->toBe('gemini');
 
     // Disconnecting Gemini and reconnecting Gemini with the same values queues waiting sources
     $resetBackfill();

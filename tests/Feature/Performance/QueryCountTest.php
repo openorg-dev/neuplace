@@ -159,10 +159,17 @@ it('keeps updates page queries bounded and avoids duplicate unread count and use
 
     expect($result['total'])->toBeLessThanOrEqual(40);
 
+    // The badge count and Spotlight's own count (which leaves out muted sources) are two different
+    // queries; each runs exactly once.
     $unreadCountQueries = collect($result['counts'])
-        ->filter(fn ($count, $sql) => str_contains($sql, 'select count(*) as aggregate from "extracted_emails"') && str_contains($sql, '"read_at" is null'))
+        ->filter(fn ($count, $sql) => str_contains($sql, 'select count(*) as aggregate from "extracted_emails"') && str_contains($sql, '"read_at" is null') && ! str_contains($sql, 'not exists'))
         ->sum();
     expect($unreadCountQueries)->toBe(1);
+
+    $spotlightUnreadCountQueries = collect($result['counts'])
+        ->filter(fn ($count, $sql) => str_contains($sql, 'select count(*) as aggregate from "extracted_emails"') && str_contains($sql, '"read_at" is null') && str_contains($sql, 'not exists'))
+        ->sum();
+    expect($spotlightUnreadCountQueries)->toBe(1);
 
     $userFindQueries = collect($result['counts'])
         ->filter(fn ($count, $sql) => str_contains($sql, 'from "users" where "users"."id" = ?'))

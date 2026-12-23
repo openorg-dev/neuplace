@@ -187,7 +187,7 @@ it('marks only active watched sources as read in watchlist mode and clears cache
     ]);
 
     \App\Cache\WatchlistCache::remember($this->user->id, fn () => ['stale']);
-    \App\Cache\SpotlightSnapshotCache::put($this->user->id, ['stale']);
+    \App\Cache\FeedSnapshotCache::put($this->user->id, ['stale'], 'spotlight');
 
     Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])
         ->call('markAllAsRead');
@@ -196,5 +196,5 @@ it('marks only active watched sources as read in watchlist mode and clears cache
         ->and($disabledMail->fresh()->read_at)->toBeNull()
         ->and($unwatchedMail->fresh()->read_at)->toBeNull()
         ->and(\App\Cache\WatchlistCache::remember($this->user->id, fn () => ['fresh']))->not->toBe(['stale'])
-        ->and(\App\Cache\SpotlightSnapshotCache::get($this->user->id))->toBe(['stale']);
+        ->and(\App\Cache\FeedSnapshotCache::get($this->user->id, 'spotlight'))->toBe(['stale']);
 });

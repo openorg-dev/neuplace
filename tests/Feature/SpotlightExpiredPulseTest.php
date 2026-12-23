@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Domain\Updates\SpotlightEngine;
+use App\Domain\Feed\Spotlight\SpotlightSection;
 use App\Domain\Updates\UpdateScorer;
 use App\Enums\SourceType;
 use App\Models\ExtractedEmail;
@@ -88,10 +88,10 @@ it('does not pull read emails into Spotlight candidates when their Pulse event i
         ]);
     app()->instance(UpdateScorer::class, $scorerMock);
 
-    $result = app(SpotlightEngine::class)->spotlight($user->id);
+    $ids = array_map(fn ($ref) => (int) $ref->key, app(SpotlightSection::class)->candidates($user));
 
-    expect($result['ids'])->not->toBeEmpty()
-        ->and($result['ids'])->not->toContain($readEmail->id);
+    expect($ids)->not->toBeEmpty()
+        ->and($ids)->not->toContain($readEmail->id);
 });
 
 it('still pulls read emails into Spotlight candidates when their Pulse event is unread', function () {
@@ -164,8 +164,8 @@ it('still pulls read emails into Spotlight candidates when their Pulse event is 
         ]);
     app()->instance(UpdateScorer::class, $scorerMock);
 
-    $result = app(SpotlightEngine::class)->spotlight($user->id);
+    $ids = array_map(fn ($ref) => (int) $ref->key, app(SpotlightSection::class)->candidates($user));
 
-    expect($result['ids'])->not->toBeEmpty()
-        ->and($result['ids'])->toContain($readEmail->id);
+    expect($ids)->not->toBeEmpty()
+        ->and($ids)->toContain($readEmail->id);
 });

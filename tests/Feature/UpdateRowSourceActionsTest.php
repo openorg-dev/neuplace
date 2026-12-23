@@ -129,8 +129,8 @@ function seedSpotlightAndTodaySources(User $user, int $sourceCount = 4, int $ema
 function assertUpdateRowActionsRendered(string $html): void
 {
     expect($html)
-        ->toContain('actionsOpen: false')
-        ->toContain('x-show="actionsOpen"')
+        ->toContain('withRowActions(')
+        ->toContain('data-row-actions')
         ->toContain('data-testid="update-row-actions-trigger')
         ->toContain('data-testid="save-toggle"')
         ->toContain('toggleWatchlist()')
@@ -268,14 +268,13 @@ it('satisfies the binding DOM order, distinct trigger test ids, mobile flex-row,
 
     assertUpdateRowActionsRendered($html);
 
-    // Distinct data-testid for desktop and mobile triggers (Second plan round #4)
+    // One shared "..." trigger per row: it is always in the DOM and CSS shows it on hover (desktop) or always (mobile)
     preg_match_all('/data-testid="([^"]*update-row-actions-trigger[^"]*)"/', $html, $triggerMatches);
-    expect($triggerMatches[1])->toHaveCount(2)
-        ->and(array_unique($triggerMatches[1]))->toHaveCount(2);
+    expect($triggerMatches[1])->toBe(['update-row-actions-trigger-mobile']);
 
-    // Trigger appears before the tray in the DOM for forward Tab navigation (Second plan round #2)
+    // Trigger appears before the revealed cluster in the DOM for forward Tab navigation (Second plan round #2)
     $firstTriggerPos = strpos($html, 'data-testid="'.$triggerMatches[1][0].'"');
-    $trayPos = strpos($html, 'x-show="actionsOpen"');
+    $trayPos = strpos($html, 'data-testid="save-toggle"');
     expect($firstTriggerPos)->not->toBeFalse()
         ->and($trayPos)->not->toBeFalse()
         ->and($firstTriggerPos)->toBeLessThan($trayPos);
@@ -297,7 +296,7 @@ it('satisfies the binding DOM order, distinct trigger test ids, mobile flex-row,
         ->toContain('isSourceDisabled: false');
 });
 
-it('omits the trigger and tray when sourceId is null while keeping null-safe Alpine state', function (): void {
+it('omits the trigger and actions cluster when sourceId is null while keeping null-safe Alpine state', function (): void {
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -326,9 +325,10 @@ it('omits the trigger and tray when sourceId is null while keeping null-safe Alp
 
     expect($html)
         ->toContain('sourceId: null')
-        ->toContain('actionsOpen: false')
+        ->toContain('withRowActions(')
         ->not->toContain('update-row-actions-trigger')
-        ->not->toContain('x-show="actionsOpen"')
+        ->not->toContain('data-swipe=')
+        ->not->toContain('data-testid="save-toggle"')
         ->not->toContain('aria-label="Source actions"')
         ->not->toContain('Add to Watchlist')
         ->not->toContain('Add to Favorites')
@@ -547,7 +547,7 @@ it('handles the first-time disable modal cancel, confirm, and re-enable undo flo
     expect($setting->fresh()->status)->toBe('active');
 });
 
-it('keeps disabled source updates in place in Today updates and Spotlight until reload in UserUpdates', function (): void {
+it('keeps disabled source updates in Today updates for good but drops the source from Spotlight on reload in UserUpdates', function (): void {
     $user = User::factory()->create([
         'created_at' => now()->subDays(60),
         'preferences' => [
@@ -605,11 +605,12 @@ it('keeps disabled source updates in place in Today updates and Spotlight until 
     $reloaded = Livewire::test(UserUpdates::class, ['mode' => 'updates'])
         ->call('loadFeeds');
 
-    expect(collect($reloaded->get('updates'))->map($extractSourceId)->all())->not->toContain($targetSourceId)
+    // A disabled source only stops new content: its existing updates stay in the list, Spotlight leaves it out.
+    expect(collect($reloaded->get('updates'))->map($extractSourceId)->all())->toContain($targetSourceId)
         ->and(collect($reloaded->get('spotlight'))->map($extractSourceId)->all())->not->toContain($targetSourceId);
 });
 
-it('keeps disabled source updates in place in Topics\\TopicList until reload', function (): void {
+it('keeps disabled source updates in Topics\\TopicList, also after reload', function (): void {
     $user = User::factory()->create([
         'preferences' => [
             'auto_tagging' => true,
@@ -672,7 +673,7 @@ it('keeps disabled source updates in place in Topics\\TopicList until reload', f
 
     Livewire::test(TopicList::class, ['topic' => 'design'])
         ->assertSee('Still Wanted On Design')
-        ->assertDontSee('Kept Until Reload On Disable');
+        ->assertSee('Kept Until Reload On Disable');
 });
 
 it('keeps saved items visible after disabling their source without reloading and reflects is_disabled on reload', function (): void {
@@ -803,7 +804,7 @@ it('prevents a non-owner from marking another user source as less', function ():
         ->and($stranger->can('view', $source))->toBeFalse();
 });
 
-it('renders the Save toggle inside the actions tray as first or last button and keeps Play in the hover bar', function (): void {
+it('renders the Save toggle inside the actions cluster as first or last button and keeps Play in the hover bar', function (): void {
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -857,8 +858,8 @@ it('renders the Save toggle inside the actions tray as first or last button and 
 
     $xpath = new DOMXPath($dom);
 
-    // 1. Save toggle renders inside the actionsOpen tray as first or last button, targeting the update ID.
-    $trayNodes = $xpath->query('//*[@x-show="actionsOpen"]');
+    // 1. Save toggle renders inside the revealed actions cluster as first or last button, targeting the update ID.
+    $trayNodes = $xpath->query('//*[contains(@class, "absolute") and contains(@class, "inset-y-0")][.//button[@data-testid="save-toggle"]]');
     expect($trayNodes)->not->toBeFalse()
         ->and($trayNodes->length)->toBeGreaterThanOrEqual(1);
 
@@ -884,7 +885,7 @@ it('renders the Save toggle inside the actions tray as first or last button and 
         }
     }
 
-    expect($saveIndexes)->toHaveCount(1, 'Expected Save toggle to render inside the actionsOpen tray')
+    expect($saveIndexes)->toHaveCount(1, 'Expected Save toggle to render inside the actions cluster')
         ->and(in_array($saveIndexes[0], [0, count($trayButtons) - 1], true))
         ->toBeTrue('Expected Save toggle to be the first or last button in the actions tray');
 
@@ -911,7 +912,7 @@ it('renders the Save toggle inside the actions tray as first or last button and 
     $hasHoverRevealAncestor = false;
     $node = $playButton->parentNode;
     while ($node instanceof DOMElement) {
-        if (trim($node->getAttribute('x-show')) === 'actionsOpen') {
+        if ($node->isSameNode($tray)) {
             $insideTray = true;
         }
 

@@ -333,6 +333,30 @@ it('walks Spotlight from items to read empty state and back to items without hid
         }
     }
 
+    // Unread emails older than 30 days: they keep the unread count above the Spotlight threshold
+    // but are never Spotlight candidates, so the list can run out of picks.
+    $oldSource = Source::factory()->create([
+        'source_name' => 'Old Unread Source',
+        'source_type' => SourceType::Email,
+        'created_at' => now()->subDays(90),
+    ]);
+    UserSourceSetting::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $oldSource->id,
+        'status' => 'active',
+        'watchlist_type' => null,
+        'created_at' => now()->subDays(90),
+    ]);
+    for ($i = 0; $i < 15; $i++) {
+        ExtractedEmail::factory()->create([
+            'user_id' => $user->id,
+            'source_id' => $oldSource->id,
+            'subject' => "Old Unread {$i}",
+            'sent_at' => now()->subDays(40)->subMinutes($i),
+            'read_at' => null,
+        ]);
+    }
+
     // Keep Watchlist non-empty so "All caught up" on the page comes strictly from Spotlight.
     $watchedSource = Source::factory()->create([
         'source_name' => 'Active Watchlist Source',
@@ -375,7 +399,8 @@ it('walks Spotlight from items to read empty state and back to items without hid
         ->assertDontSee('No recommendations yet.');
 
     // 2. User reads all Spotlight items -> Spotlight shows "All caught up" with no hide-for-now.
-    ExtractedEmail::whereIn('id', $spotlightIds)->update(['read_at' => now()]);
+    // The feed ran out of picks: every eligible email from the two sources is read.
+    ExtractedEmail::whereIn('source_id', $sources->pluck('id'))->update(['read_at' => now()]);
     Once::flush();
 
     $afterRead = Livewire::actingAs($user->fresh())

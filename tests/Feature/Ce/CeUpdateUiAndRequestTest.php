@@ -103,9 +103,12 @@ it('writes single-line version atomically to updater_requests and rejects invali
     // Once request is queued, wire:poll.2s.visible activates
     $component->assertSee('wire:poll.2s.visible', false);
 
-    // Duplicate request is rejected while pending
+    // A duplicate click (or second tab) is rejected quietly: the status area already shows the queued request
+    $component->assertSee('Starting…');
     $component->call('triggerUpdate')
-        ->assertSee('An update request is already queued.');
+        ->assertSee('Starting…')
+        ->assertDontSee('Could not start the update');
+    expect($disk->get('request'))->toBe("v0.7.0\n");
 
     // Direct service validation rejects malformed strings, downgrades, and non-admins
     $disk->delete('request');
@@ -143,9 +146,11 @@ it('handles missing or corrupt status.json safely and renders rollback guidance 
     ]));
 
     Livewire::test(SystemUpdate::class)
-        ->assertSee('Update rolled back')
-        ->assertSee('Database migrations are not rolled back automatically')
-        ->assertSee('pre-update-v0.6.3-to-v0.7.0.sql.gz')
+        ->assertSee('The update was undone')
+        ->assertSee('went back to v0.6.3')
+        ->assertSee('Details: Healthcheck failed.')
+        ->assertSee('Try again')
+        ->assertSee('migrations are never rolled back automatically')
         ->assertDontSee('wire:poll');
 });
 
@@ -167,7 +172,7 @@ it('uses ghcr.io/openorg-dev/neuplace-ce by default and no other registry owner 
     expect(array_values(array_unique($owners[1])))->toBe(['openorg-dev']);
 });
 
-it('renders update-in-progress flag and restarting markup only while active and disables Refresh loading state', function () {
+it('marks the page as updating and shows the step list only while an update is active, with Refresh hidden then', function () {
     $disk = Storage::fake('updater_requests');
     config(['app.version' => 'v0.7.1']);
     seedCachedRelease('v0.7.2');
@@ -176,18 +181,18 @@ it('renders update-in-progress flag and restarting markup only while active and 
     allowCeUser($owner);
     $this->actingAs($owner);
 
-    // Idle state: flag is false, restarting markup is absent, Refresh button has no data-flux-loading
+    // Idle state: not updating, no step list, Refresh button has no data-flux-loading
     $idle = Livewire::test(SystemUpdate::class)
-        ->assertSee('x-init="window.__ceUpdateInProgress = false"', false)
-        ->assertDontSee('x-init="window.__ceUpdateInProgress = true"', false)
-        ->assertDontSee('Restarting services…')
-        ->assertDontSee('data-ce-step-spinner', false);
+        ->assertSee('data-updating="false"', false)
+        ->assertDontSee('data-updating="true"', false)
+        ->assertDontSee('Neuplace is restarting')
+        ->assertDontSee('aria-current="step"', false);
 
     $idleHtml = $idle->html();
     expect($idleHtml)->toMatch('/<button[^>]*wire:click="refreshStatus"[^>]*>/')
         ->and($idleHtml)->not->toMatch('/<button[^>]*wire:click="refreshStatus"[^>]*data-flux-loading/');
 
-    // Active state (e.g., pulling): flag is true, restarting markup + active card spinner are present
+    // Active state (e.g., pulling): updating flag is true, the step list marks the current step, the restart screen is rendered
     $disk->put('status.json', json_encode([
         'state' => 'pulling',
         'target_version' => 'v0.7.2',
@@ -195,12 +200,15 @@ it('renders update-in-progress flag and restarting markup only while active and 
     ]));
 
     $active = Livewire::test(SystemUpdate::class)
-        ->assertSee('x-init="window.__ceUpdateInProgress = true"', false)
-        ->assertDontSee('x-init="window.__ceUpdateInProgress = false"', false)
-        ->assertSee('Restarting services…');
+        ->assertSee('data-updating="true"', false)
+        ->assertDontSee('data-updating="false"', false)
+        ->assertSee('Updating to v0.7.2')
+        ->assertSee('Step 3 of 6')
+        ->assertSee('Neuplace is restarting');
 
-    // The active step card carries its own spinner (not just the hidden restart card).
-    expect($active->html())->toContain('data-ce-step-spinner');
+    // Exactly one step is current, and Refresh is gone while the update runs.
+    expect(substr_count($active->html(), 'aria-current="step"'))->toBe(1)
+        ->and($active->html())->not->toMatch('/<button[^>]*wire:click="refreshStatus"[^>]*>/');
 
     // Terminal state again: flag clears back to false and restarting markup disappears
     $disk->put('status.json', json_encode([
@@ -210,7 +218,8 @@ it('renders update-in-progress flag and restarting markup only while active and 
     ]));
 
     Livewire::test(SystemUpdate::class)
-        ->assertSee('x-init="window.__ceUpdateInProgress = false"', false)
-        ->assertDontSee('x-init="window.__ceUpdateInProgress = true"', false)
-        ->assertDontSee('Restarting services…');
+        ->assertSee('data-updating="false"', false)
+        ->assertDontSee('data-updating="true"', false)
+        ->assertDontSee('Neuplace is restarting')
+        ->assertDontSee('aria-current="step"', false);
 });

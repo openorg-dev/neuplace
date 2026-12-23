@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Cache\SpotlightSnapshotCache;
+use App\Cache\FeedSnapshotCache;
 use App\Events\Cache\SourcesChanged;
 use App\Events\Cache\SourceSettingsChanged;
 use App\Events\Cache\UpdatesDeleted;
@@ -88,13 +88,13 @@ it('recomputes watched sources on cache invalidation events', function (callable
     'SourceSettingsChanged' => [fn (int $userId, int $sourceId) => SourceSettingsChanged::dispatch($userId, $sourceId)],
 ]);
 
-it('recomputes watched sources on UserSourceSettingService::markViewed without clearing SpotlightSnapshotCache', function () {
+it('recomputes watched sources on UserSourceSettingService::markViewed without clearing the Spotlight feed snapshot', function () {
     [$user, $source] = createUserWithWatchedSource();
 
     $sourceService = app(SourceService::class);
     $settingService = app(UserSourceSettingService::class);
 
-    SpotlightSnapshotCache::put($user->id, ['items' => [['id' => 1]], 'generated_at' => now()->toIso8601String()]);
+    FeedSnapshotCache::put($user->id, ['items' => [['id' => 1]], 'generated_at' => now()->toIso8601String()], 'spotlight');
 
     $initial = $sourceService->getUserWatchedWithCounts($user->id);
     expect($initial->first()->userSettings->first()->last_viewed_at)->toBeNull();
@@ -103,7 +103,7 @@ it('recomputes watched sources on UserSourceSettingService::markViewed without c
 
     $refreshed = $sourceService->getUserWatchedWithCounts($user->id);
     expect($refreshed->first()->userSettings->first()->last_viewed_at)->not->toBeNull()
-        ->and(SpotlightSnapshotCache::get($user->id))->not->toBeNull();
+        ->and(FeedSnapshotCache::get($user->id, 'spotlight'))->not->toBeNull();
 });
 
 it('preserves fresh reads for getUserWatchedWithCounts(useCache: false)', function () {

@@ -115,6 +115,9 @@ it('walks the PulseFeed empty-state journey from cards to dismiss all to a new i
     app()->forgetInstance(ReconEngine::class);
     PulseInsightsCache::invalidate($user->id);
 
+    // The banner stays quiet for a while after the list was built.
+    $this->travel(31)->minutes();
+
     $component->call('refreshPulse')
         ->assertCount('pulseInsights', 0)
         ->assertSee('All caught up')

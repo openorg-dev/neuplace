@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Cache\SpotlightSnapshotCache;
+use App\Cache\FeedSnapshotCache;
 use App\Domain\Updates\UpdateScorer;
 use App\Enums\SourceType;
 use App\Livewire\GlobalDisableHandler;
@@ -104,7 +104,7 @@ it('keeps disabled rows in place, allows opening reader, and restores on undo be
     expect(collect($reloaded->get('updates'))->pluck('id')->all())->toContain($email->id);
 });
 
-it('syncs lessFromSource across multiple Spotlight cards of the same source, allows undo, and excludes on reload when penalized', function () {
+it('syncs lessFromSource for the source\'s Spotlight card, allows undo, and excludes on reload when penalized', function () {
     $user = User::factory()->create([
         'created_at' => now()->subDays(60),
         'preferences' => [
@@ -179,13 +179,14 @@ it('syncs lessFromSource across multiple Spotlight cards of the same source, all
     $home = Livewire::test(UserUpdates::class, ['mode' => 'updates'])
         ->call('loadFeeds');
 
-    expect(collect($home->get('spotlight'))->pluck('id')->all())->toContain($email1->id, $email2->id);
+    // One pick per source: the newer email is shown, the other stays out.
+    expect(collect($home->get('spotlight'))->pluck('id')->all())->toContain($email1->id)->not->toContain($email2->id);
     expect($home->html())
         ->toContain('get isSourcePenalized()')
         ->toContain("Alpine.store('sourceState').get(this.sourceId).isSourcePenalized")
         ->toContain('data-testid="update-row-indicator-less"');
 
-    // Click Less on card 1 -> both cards stay in Spotlight and snapshot, store event syncs both
+    // Click Less on the card -> it stays in Spotlight and in the snapshot, the store event syncs it
     $home->call('lessFromSource', $source->id)
         ->assertDispatched(
             'business.list.status.changed',
@@ -195,14 +196,14 @@ it('syncs lessFromSource across multiple Spotlight cards of the same source, all
         );
 
     expect((float) $setting->fresh()->intelligence_weight)->toBe(0.5)
-        ->and(collect($home->get('spotlight'))->pluck('id')->all())->toContain($email1->id, $email2->id)
-        ->and(SpotlightSnapshotCache::get($user->id)['ids'] ?? [])->toContain($email1->id, $email2->id);
+        ->and(collect($home->get('spotlight'))->pluck('id')->all())->toContain($email1->id)
+        ->and(array_column(FeedSnapshotCache::get($user->id, 'spotlight')['shown'] ?? [], 'key'))->toContain((string) $email1->id);
 
     // Clicking subject on dimmed card still opens reader
     $home->call('selectListItem', $email1->id, 'spotlight');
     expect($home->get('update_item')['id'] ?? null)->toBe($email1->id);
 
-    // Undo from card 2 -> restores weight to 1.0 and dispatches isSourcePenalized: false
+    // Undo from the card -> restores weight to 1.0 and dispatches isSourcePenalized: false
     $home->call('lessFromSource', $source->id)
         ->assertDispatched(
             'business.list.status.changed',
@@ -221,7 +222,7 @@ it('syncs lessFromSource across multiple Spotlight cards of the same source, all
     expect(collect($reloaded->get('spotlight'))->pluck('id')->all())->not->toContain($email1->id, $email2->id);
 });
 
-it('renders burst card SourceStateStore dimming and undo indicators in spotlight/today and hides indicators at rest on softFeedback lists', function () {
+it('renders burst card SourceStateStore dimming and undo indicators in spotlight/today and shows the disable indicator in every list but the penalty one only in spotlight', function () {
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -287,8 +288,9 @@ it('renders burst card SourceStateStore dimming and undo indicators in spotlight
         'previewLastUpdate' => true,
     ])->render();
 
+    // Indicators are shown the same way in every list; only the penalty marker is Spotlight-only.
     expect($savedHtml)
         ->toContain('isSourceDisabled')
-        ->not->toContain('data-testid="burst-indicator-disable"')
+        ->toContain('data-testid="burst-indicator-disable"')
         ->not->toContain('data-testid="burst-indicator-less"');
 });

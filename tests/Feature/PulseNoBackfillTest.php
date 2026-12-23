@@ -72,6 +72,24 @@ function seedPulseEvent(
     ]);
 }
 
+/**
+ * One Pulse list load: rank the candidates, show the first few and commit that list
+ * (records fresh insights, expires active events that did not make the cut).
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function loadPulseNotices(User $user): array
+{
+    $service = app(NotificationService::class);
+    $entries = $service->getPulseCandidates($user->id);
+    $notices = array_column($entries, 'notice');
+    $fresh = array_column(array_filter($entries, fn (array $entry) => $entry['fresh']), 'notice');
+
+    $service->commitPulseList($user, array_column($notices, 'id'), $fresh);
+
+    return $notices;
+}
+
 function resetPulseSingletons(): void
 {
     app()->forgetInstance(PulseEngine::class);
@@ -110,7 +128,7 @@ it('cuts six active unread events to four, expires the rest, never backfills on 
     $actionService = app(PulseActionService::class);
 
     // 1. Six active unread events -> four notices; the two beyond the cut are expired.
-    $firstLoad = $notificationService->getDynamicPulseInsightsViaRecon($user->id);
+    $firstLoad = loadPulseNotices($user);
 
     expect($firstLoad)->toHaveCount(4);
 
@@ -128,7 +146,7 @@ it('cuts six active unread events to four, expires the rest, never backfills on 
     // 2. Dismiss one of the four -> next load returns three, not four; dismissed stays dismissed.
     $actionService->handle($user, 'burst_activity', 'dismiss', ['source_id' => $sources[0]->id]);
 
-    $secondLoad = $notificationService->getDynamicPulseInsightsViaRecon($user->id);
+    $secondLoad = loadPulseNotices($user);
 
     expect($secondLoad)->toHaveCount(3)
         ->and(array_column($secondLoad, 'id'))->toBe([
@@ -143,7 +161,7 @@ it('cuts six active unread events to four, expires the rest, never backfills on 
         $actionService->handle($user, 'burst_activity', 'dismiss', ['source_id' => $sources[$index]->id]);
     }
 
-    $thirdLoad = $notificationService->getDynamicPulseInsightsViaRecon($user->id);
+    $thirdLoad = loadPulseNotices($user);
 
     expect($thirdLoad)->toBeEmpty();
 
@@ -179,7 +197,7 @@ it('cuts six active unread events to four, expires the rest, never backfills on 
             resolvedAt: now()->toIso8601String(),
         ));
 
-    $fourthLoad = $notificationService->getDynamicPulseInsightsViaRecon($user->id);
+    $fourthLoad = loadPulseNotices($user);
 
     expect($fourthLoad)->toHaveCount(1)
         ->and($fourthLoad[0]['id'])->toBe("p:comeback_source:{$freshSource->id}");
@@ -236,7 +254,7 @@ it('expires read events beyond the cut and same-source skipped events while leav
         dismissedAt: now()->subMinutes(30),
     );
 
-    $notices = app(NotificationService::class)->getDynamicPulseInsightsViaRecon($user->id);
+    $notices = loadPulseNotices($user);
 
     expect($notices)->toHaveCount(4)
         ->and($sameSourceSkipped->fresh()->status)->toBe('expired')
@@ -383,7 +401,7 @@ it('keeps expired cut events in cooldown so the next provider run after a dismis
 
     // First load cuts events 4 and 5 to expired.
     $notificationService = app(NotificationService::class);
-    $initial = $notificationService->getDynamicPulseInsightsViaRecon($user->id);
+    $initial = loadPulseNotices($user);
 
     expect($initial)->toHaveCount(4)
         ->and($events[4]->fresh()->status)->toBe('expired')
@@ -425,7 +443,7 @@ it('keeps expired cut events in cooldown so the next provider run after a dismis
     resetPulseSingletons();
 
     // Next provider run must respect cooldown on the expired event and NOT re-record it as unread.
-    $afterDismiss = $notificationService->getDynamicPulseInsightsViaRecon($user->id);
+    $afterDismiss = loadPulseNotices($user);
 
     expect($afterDismiss)->toHaveCount(3)
         ->and(array_column($afterDismiss, 'id'))->not->toContain("p:burst_activity:{$expiredSource->id}")

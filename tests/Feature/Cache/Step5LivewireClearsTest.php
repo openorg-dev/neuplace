@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Cache\FeedSnapshotCache;
 use App\Cache\PulseDatasetCache;
 use App\Cache\PulseInsightsCache;
-use App\Cache\SpotlightSnapshotCache;
 use App\Domain\Updates\WatchlistService;
 use App\Livewire\GlobalMarkReadHandler;
 use App\Livewire\Pulse\PulseCard;
@@ -65,7 +65,7 @@ it('recomputes caches on BaseUpdates::markAllAsRead for updates, source, watchli
     $sourceSpotlight = app(SourceSpotlightService::class);
 
     // Prime caches before marking read
-    SpotlightSnapshotCache::put($user->id, ['items' => [['id' => 1]], 'generated_at' => now()->toIso8601String()]);
+    FeedSnapshotCache::put($user->id, ['items' => [['id' => 1]], 'generated_at' => now()->toIso8601String()], 'spotlight');
     if ($branch === 'watchlist') {
         expect($watchlist->getItems($user->id))->toHaveCount(1);
     } else {
@@ -90,7 +90,7 @@ it('recomputes caches on BaseUpdates::markAllAsRead for updates, source, watchli
         expect(\App\Cache\WatchlistCache::get($user->id))->toBeNull();
     }
 
-    expect(SpotlightSnapshotCache::get($user->id))->not->toBeNull();
+    expect(FeedSnapshotCache::get($user->id, 'spotlight'))->not->toBeNull();
 
     // SourceSpotlightCache is cleared on every branch: a new active source appears.
     $source2 = Source::factory()->create();
@@ -135,14 +135,14 @@ it('recomputes caches on GlobalMarkReadHandler::markAsRead', function () {
     $sourceService = app(SourceService::class);
     $sourceSpotlight = app(SourceSpotlightService::class);
 
-    SpotlightSnapshotCache::put($user->id, ['items' => [['id' => 1]], 'generated_at' => now()->toIso8601String()]);
+    FeedSnapshotCache::put($user->id, ['items' => [['id' => 1]], 'generated_at' => now()->toIso8601String()], 'spotlight');
     expect($watchlist->getItems($user->id)[0]['read_at'])->toBeNull()
         ->and($sourceService->getUserSourcesWithPagination($user->id)->first()->unread_emails_count)->toBe(1);
     $sourceSpotlight->getForUser($user->id, 5);
 
     Livewire::test(GlobalMarkReadHandler::class)->call('markAsRead', $source->id);
 
-    expect(SpotlightSnapshotCache::get($user->id))->not->toBeNull()
+    expect(FeedSnapshotCache::get($user->id, 'spotlight'))->not->toBeNull()
         ->and($watchlist->getItems($user->id)[0]['read_at'])->not->toBeNull()
         ->and($sourceService->getUserSourcesWithPagination($user->id)->first()->unread_emails_count)->toBe(0);
 
@@ -164,7 +164,7 @@ it('does not clear caches when markAllAsRead or GlobalMarkReadHandler finds zero
     ]);
 
     $snapshot = ['items' => [['id' => 1]], 'generated_at' => now()->toIso8601String()];
-    SpotlightSnapshotCache::put($user->id, $snapshot);
+    FeedSnapshotCache::put($user->id, $snapshot, 'spotlight');
     \App\Cache\WatchlistCache::put($user->id, [['id' => 'kept']]);
     \App\Cache\SourceListCache::put($user->id, 'kept', '1:20:all:none:any');
     \App\Cache\SourceSpotlightCache::put($user->id, 'kept', 'limit:5:'.now()->format('YmdH'));
@@ -176,7 +176,7 @@ it('does not clear caches when markAllAsRead or GlobalMarkReadHandler finds zero
 
     Livewire::test(GlobalMarkReadHandler::class)->call('markAsRead', $source->id);
 
-    expect(SpotlightSnapshotCache::get($user->id))->toBe($snapshot)
+    expect(FeedSnapshotCache::get($user->id, 'spotlight'))->toBe($snapshot)
         ->and(\App\Cache\WatchlistCache::get($user->id))->toBe([['id' => 'kept']])
         ->and(\App\Cache\SourceListCache::get($user->id, '1:20:all:none:any'))->toBe('kept')
         ->and(\App\Cache\SourceSpotlightCache::get($user->id, 'limit:5:'.now()->format('YmdH')))->toBe('kept');

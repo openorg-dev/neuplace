@@ -2,13 +2,11 @@
 
 namespace Tests\Unit\Recon;
 
-use App\Domain\Updates\SpotlightEngine;
 use App\Livewire\Pulse\PulseFeed;
 use App\Models\User;
 use App\Recon\DTO\ReconContext;
 use App\Recon\DTO\ReconResult;
 use App\Recon\Modules\PulseModule;
-use App\Recon\ReconEngine;
 use App\Services\Pulse\PulseDatasetBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -67,31 +65,6 @@ class Phase2Test extends TestCase
             $datasetA->sourcesMeta->count(),
             $datasetB->sourcesMeta->count()
         );
-    }
-
-    #[Test]
-    public function recon_engine_spotlight_result_matches_direct_engine_call()
-    {
-        $user = User::factory()->create();
-        $context = new ReconContext(user: $user);
-
-        $this->mock(SpotlightEngine::class, function ($mock) {
-            $mock->shouldReceive('spotlight')->andReturn([
-                'items' => [['id' => 1], ['id' => 2]],
-                'generated_at' => now()->toIso8601String(),
-                'ids' => [1, 2],
-            ]);
-        });
-
-        $reconResult = app(ReconEngine::class)->runModule('spotlight', $user, $context);
-
-        $directResult = app(SpotlightEngine::class)->spotlight($user->id);
-
-        $this->assertEquals(
-            count($directResult['items'] ?? []),
-            count($reconResult->signals)
-        );
-        $this->assertArrayNotHasKey('watchlist', $reconResult->meta);
     }
 
     #[Test]

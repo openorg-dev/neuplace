@@ -6,7 +6,7 @@ use App\Models\User;
 use App\Recon\Contracts\ReconModule;
 use App\Recon\DTO\ReconContext;
 use App\Recon\DTO\ReconResult;
-use App\Recon\Modules\SpotlightModule;
+use App\Recon\Modules\PulseModule;
 use App\Recon\ReconEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
@@ -20,18 +20,9 @@ class ReconEngineTest extends TestCase
     public function it_runs_all_enabled_modules()
     {
         // Arrange
-        config(['recon.modules.spotlight.enabled' => true]);
         config(['recon.modules.pulse.enabled' => true]);
 
         // Mock dependencies for modules to avoid hitting DB or heavy logic
-        $this->mock(\App\Domain\Updates\SpotlightEngine::class, function ($mock) {
-            $mock->shouldReceive('spotlight')->andReturn([
-                'items' => [],
-                'generated_at' => now()->toIso8601String(),
-                'ids' => [],
-            ]);
-        });
-
         $this->mock(\App\Services\Pulse\PulseEngine::class, function ($mock) {
             $mock->shouldReceive('run')->andReturn(collect([]));
         });
@@ -59,17 +50,16 @@ class ReconEngineTest extends TestCase
         $results = $engine->run($user, $context);
 
         // Assert
-        $this->assertArrayHasKey('spotlight', $results);
+        $this->assertArrayNotHasKey('spotlight', $results);
         $this->assertArrayHasKey('pulse', $results);
-        $this->assertInstanceOf(ReconResult::class, $results['spotlight']);
+        $this->assertInstanceOf(ReconResult::class, $results['pulse']);
     }
 
     #[Test]
     public function it_skips_disabled_modules()
     {
-        config(['recon.modules.spotlight.enabled' => false]);
+        config(['recon.modules.pulse.enabled' => false]);
 
-        // Mock pulse to pass
         $this->mock(\App\Services\Pulse\PulseEngine::class, function ($mock) {
             $mock->shouldReceive('run')->andReturn(collect([]));
         });
@@ -90,7 +80,7 @@ class ReconEngineTest extends TestCase
         $user = User::factory()->create();
         $results = $engine->run($user, new ReconContext($user));
 
-        $this->assertArrayNotHasKey('spotlight', $results);
+        $this->assertArrayNotHasKey('pulse', $results);
     }
 
     #[Test]
@@ -98,12 +88,12 @@ class ReconEngineTest extends TestCase
     {
         $this->expectNotToPerformAssertions();
 
-        $this->app->bind(SpotlightModule::class, function () {
+        $this->app->bind(PulseModule::class, function () {
             return new class implements ReconModule
             {
                 public function name(): string
                 {
-                    return 'spotlight';
+                    return 'pulse';
                 }
 
                 public function version(): string
@@ -133,7 +123,7 @@ class ReconEngineTest extends TestCase
         $registry = app(ReconEngine::class)->registry();
         $names = array_column($registry, 'name');
 
-        $this->assertContains('spotlight', $names);
+        $this->assertNotContains('spotlight', $names);
         $this->assertContains('pulse', $names);
         $this->assertContains('source-spotlight', $names);
     }
