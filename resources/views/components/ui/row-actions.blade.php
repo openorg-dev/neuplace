@@ -52,12 +52,15 @@
   $fadeStyle = "window.innerWidth < 768 ? `opacity: \${1 - (swipeOffset / 90)}; transition: \${isSwiping ? 'none' : 'opacity 300ms ease-out'};` : ''";
 
   // Resting indicators: on desktop (hover) they give way to the cluster on hover, focus, selection and touch devices.
-  $indicatorsClass = $hover
-    ? 'md:group-hover:invisible md:group-focus-within:invisible md:[@media(hover:none)]:invisible'
-    : '';
+  // Desktop (hover): indicators stay put; the open cluster covers them.
+  $indicatorsClass = '';
   $indicatorsBind = $hover
-    ? "{ 'pointer-events-none': showActions, 'md:invisible': isSelected }"
+    ? "{ 'pointer-events-none': showActions, 'md:invisible': showActions }"
     : "{ 'pointer-events-none': showActions }";
+  // Desktop (hover): "..." appears on hover/focus (always on touch devices) and keeps its space so nothing shifts.
+  $triggerClass = $hover
+    ? 'md:invisible md:group-hover:visible md:group-focus-within:visible md:[@media(hover:none)]:!visible'
+    : '';
 @endphp
 
 @if (! $source)
@@ -97,15 +100,15 @@
           @endforeach
         </div>
 
-        <div class="{{ $hover ? 'md:hidden' : '' }}"
-          x-bind:class="showActions ? 'pointer-events-none' : ''"
+        <div class="{{ $triggerClass }}"
+          x-bind:class="showActions ? 'pointer-events-none md:!invisible' : (isSelected ? 'md:!visible' : '')"
           x-bind:style="{{ $fadeStyle }}">
           <flux:button variant="ghost" square
             title="Source actions"
             aria-label="Source actions"
             data-testid="update-row-actions-trigger-mobile"
             x-bind:aria-expanded="showActions ? 'true' : 'false'"
-            x-on:click.stop="openActions()">
+            x-on:click.stop="showActions ? closeActions() : openActions()">
             <x-phosphor-dots-three-bold class="size-5" />
           </flux:button>
         </div>
@@ -115,11 +118,11 @@
     </div>
   @endif
 
-    {{-- Revealed cluster. Mobile: slides in from the right edge. Desktop inline: static, always visible. Desktop hover: overlays the right edge on hover, focus or selection (always on touch devices). --}}
+    {{-- Revealed cluster. Mobile: slides in from the right edge. Desktop inline: static, always visible. Desktop hover: "..." shows on hover and opens it over the right edge. --}}
     <div
       @if ($hover)
-        class="absolute inset-y-0 right-6 md:right-4 flex items-center justify-end z-20 pointer-events-none md:pointer-events-auto md:group-hover:visible md:group-focus-within:visible"
-        x-bind:class="(isSelected || showActions) ? '' : 'md:[@media(hover:hover)]:invisible'"
+        class="absolute inset-y-0 right-6 md:right-4 flex items-center justify-end z-20 pointer-events-none"
+        x-bind:class="showActions ? 'md:pointer-events-auto' : 'md:invisible'"
       @else
         class="absolute inset-y-0 right-0 pointer-events-none md:pointer-events-auto md:static md:w-auto md:pl-4 flex-shrink-0 flex items-center justify-end z-20"
       @endif
