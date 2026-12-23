@@ -337,9 +337,11 @@
     }">
 
     <!-- Left side (Actions & Content) -->
-    {{-- Mobile, menu open: the content fades in front of the buttons, as on Sources rows (48px = the "..." column already beside it). --}}
+    {{-- Mobile, menu open: the content fades in front of the buttons, as on Sources rows. Update rows have less room
+         (larger avatar, one more button, the "..." column beside this block), so the fade ends just before the buttons
+         instead of leaving Sources' spare 44px: 88 = 36 (open-offset padding) + 52 ("..." column and gap). --}}
     <div class="source-swipe-row flex flex-col md:flex-row md:items-center flex-1 min-w-0 gap-0 md:gap-6 self-stretch"
-      x-bind:style="fadeStyle(48)">
+      x-bind:style="fadeStyle(88)">
 
       <div class="hidden" x-on:click.stop="toggle">
         <!-- border-r border-zinc-700/30 -->
