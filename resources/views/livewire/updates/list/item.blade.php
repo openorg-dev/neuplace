@@ -333,14 +333,9 @@
         <flux:checkbox x-bind:checked="isSelected" x-bind:disabled="isDisabled" />
       </div>
 
-      <div class="flex flex-row flex-1 min-w-0 cursor-pointer md:items-center transition-opacity" :class="{
-            'opacity-50': isDisabled || isSourceDisabled || (section === 'spotlight' && isSourcePenalized),
-            'pointer-events-none': isDisabled,
-            'opacity-40': (isRead && forceRead)
-        }">
-
+{{-- Outside the dimmed block: the group's source stays readable when its first row is read. --}}
         @if ($inGroup)
-          <div class="hidden md:flex items-center gap-3 shrink-0 md:w-64 md:pr-4 min-w-0">
+          <div class="hidden md:flex items-center gap-3 shrink-0 md:w-58 min-w-0">
             @if ($groupLead)
               <div class="min-w-0">
                 <x-sources.meta :source="$update['source'] ?? []" size="sm" avatarSize="md" toggleViewer="true"
@@ -350,6 +345,13 @@
             @endif
           </div>
         @endif
+
+      <div class="flex flex-row flex-1 min-w-0 cursor-pointer md:items-center transition-opacity" :class="{
+            'opacity-50': isDisabled || isSourceDisabled || (section === 'spotlight' && isSourcePenalized),
+            'pointer-events-none': isDisabled,
+            'opacity-40': (isRead && forceRead)
+        }">
+
 
         @if (($showAvatar && !$showSenderName))
         <div class="shrink-0 mr-5 md:w-16 md:mr-0 md:pr-4">            
