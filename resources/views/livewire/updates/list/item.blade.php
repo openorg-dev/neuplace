@@ -341,7 +341,6 @@
                 <x-sources.meta :source="$update['source'] ?? []" size="sm" avatarSize="md" toggleViewer="true"
                   :showAvatar="true" :showName="true" :disableCut="true" />
               </div>
-              <flux:badge size="sm" class="shrink-0" x-show="localUnreadCount > 0" x-text="localUnreadCount" x-cloak></flux:badge>
             @endif
           </div>
         @endif
