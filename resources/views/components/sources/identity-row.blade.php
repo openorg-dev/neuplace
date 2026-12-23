@@ -13,7 +13,7 @@
 ])
 
 <div class="w-full">
-  {{-- Mobile (<768px): meta + reveal-actions --}}
+  {{-- Mobile (<768px): meta + row-actions --}}
   <div
     class="md:hidden w-full"
     x-data="sourceListItem(
@@ -22,7 +22,8 @@
       Boolean($store.sourceState.sources[String({{ $sourceIdExpr }})] ? $store.sourceState.sources[String({{ $sourceIdExpr }})].isSourceFavorited : {{ $isFavoriteExpr }}),
       Boolean($store.sourceState.sources[String({{ $sourceIdExpr }})] ? $store.sourceState.sources[String({{ $sourceIdExpr }})].isSourceWatched : {{ $isWatchedExpr }}),
       {{ $nameExpr }} || '',
-      {{ $primaryDomainExpr }} || ''
+      {{ $primaryDomainExpr }} || '',
+      {{ 3 + (int) config('sources.edit_enabled') }}
     )"
     x-on:click.outside="closeActions()"
     {{-- When actions are open, swiping this row closes the menu instead of the reader; when closed, touches bubble to pop the layer. --}}
@@ -30,7 +31,7 @@
     x-on:touchmove="if (showActions) { handleTouchMove($event); }"
     x-on:touchend="if (showActions) { $event.stopPropagation(); handleTouchEnd($event); }"
   >
-    <x-sources.reveal-actions :edit-url-expr="$editUrlExpr">
+    <x-ui.row-actions :swipe="false" :edit-url-expr="$editUrlExpr">
       @if ($clickExpr)
         <button
           type="button"
@@ -64,7 +65,7 @@
           />
         </div>
       @endif
-    </x-sources.reveal-actions>
+    </x-ui.row-actions>
   </div>
 
   {{-- Tablet & up (>=768px): meta + inline actions without type label --}}

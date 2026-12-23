@@ -215,6 +215,7 @@
       @foreach (array_slice($burst['items'], 0, 3) as $item)
         @include('livewire.updates.list.item', [
             'update' => $item,
+            'rowSwipe' => true,
             'inGroup' => true,
             'groupLead' => $loop->first,
             'forceRead' => true,
@@ -231,6 +232,7 @@
           @foreach (array_slice($burst['items'], 3) as $item)
             @include('livewire.updates.list.item', [
                 'update' => $item,
+                'rowSwipe' => true,
                 'inGroup' => true,
                 'forceRead' => true,
                 'showAvatar' => false,

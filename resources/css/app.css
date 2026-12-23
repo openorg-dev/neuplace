@@ -476,9 +476,9 @@ select:focus[data-flux-control] {
 
 @media (max-width: 767px) {
     /* The row barely moves; instead the name fades out just before the
-       revealed buttons (180px at full open), so avatar and name stay legible. */
+       revealed buttons (--swipe-open at full open, 180px with 3 buttons), so avatar and name stay legible. */
     .source-swipe-row {
-        --swipe-reveal: calc(var(--swipe-progress) * 180px);
+        --swipe-reveal: calc(var(--swipe-progress) * var(--swipe-open, 180px));
         /* Fade the left edge as well so the sliding avatar does not clip abruptly. */
         --swipe-edge: calc(var(--swipe-progress) * 32px);
         -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--swipe-edge), #000 calc(100% - var(--swipe-reveal) - min(32px, var(--swipe-reveal))), transparent calc(100% - var(--swipe-reveal)));

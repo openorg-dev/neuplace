@@ -42,6 +42,7 @@
           @else
             @include('livewire.updates.list.item', [
               'update' => $update,
+              'rowSwipe' => true,
               'forceRead' => $forceRead ?? false,
               'showAvatar' => $showAvatar ?? true,
               'showSenderName' => $showSenderName ?? true,

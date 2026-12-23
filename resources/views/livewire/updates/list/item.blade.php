@@ -11,10 +11,10 @@
   $itemId = $update['id'];
   $sectionName = $section ?? 'all';
   $listContext = $collectionItemType ?? 'updates';
-  // Indicators show the same way in every list (Kaan, 2026-12-18: no hover-only "soft" variant).
-  $hideWatchlistIndicator = false;
-  $hideFavoriteIndicator = false;
-  $hideSavedIndicator = false;
+  // Swipe-to-reveal only in the main lists; inside the reader layer a horizontal swipe closes the reader (wiki reader.md).
+  $rowSwipe = $rowSwipe ?? false;
+  // Save, Watchlist, Favorite, Disable, plus Less in Spotlight and Edit when enabled: sizes the swipe-to-reveal offset.
+  $rowActionCount = 4 + ($sectionName === 'spotlight' ? 1 : 0) + (int) config('sources.edit_enabled');
   $isRead = ($update['read_at'] ?? null) !== null ? 'true' : 'false';
   $isEngaged = ($update['engaged_at'] ?? null) !== null ? 'true' : 'false';
   $forceRead = ($forceRead ?? true) ? 'true' : 'false';
@@ -31,6 +31,8 @@
   $publicId = $update['public_id'] ?? null;
   $sourceData = $update['source'] ?? [];
   $sourceId = $sourceData['id'] ?? ($update['source_id'] ?? null);
+  // No source, no menu: a row without one must not swipe to an empty gap.
+  $rowSwipe = $rowSwipe && $sourceId;
   $sourceSlug = $sourceData['slug'] ?? null;
   $renderUrl = ($publicId && auth()->id())
     ? \App\Support\EmailRenderUrl::generate($publicId, auth()->id())
@@ -78,13 +80,24 @@
       ],
     ],
   ] : null;
+
+  $openItemCall = 'openItem('.\Illuminate\Support\Js::from($stackPayload).')';
+  // In the main lists a tap on an open row closes the menu on mobile instead of opening the item.
+  $rowClick = $rowSwipe
+    ? 'if (showActions && window.innerWidth < 768) { closeActions(); $event.preventDefault(); $event.stopPropagation(); } else { '.$openItemCall.' }'
+    : $openItemCall;
+  // Touch handlers exist only when the row swipes; touchmove is not passive because it calls preventDefault.
+  $attributesSwipe = new \Illuminate\View\ComponentAttributeBag($rowSwipe ? [
+    'x-on:touchstart.passive' => 'handleTouchStart',
+    'x-on:touchmove' => 'handleTouchMove',
+    'x-on:touchend.passive' => 'handleTouchEnd',
+  ] : []);
 @endphp
 
-<div wire:key="list-item-{{ $itemId }}" x-data="{
+<div wire:key="list-item-{{ $itemId }}" x-data="withRowActions({
     id: '{{ $itemId }}',
     section: '{{ $sectionName }}',
     sourceId: {{ $sourceId ? (int) $sourceId : 'null' }},
-    actionsOpen: false,
     _pendingDisableToastId: null,
     _disableFailedCleanup: null,
     _saveFailedCleanup: null,
@@ -96,9 +109,6 @@
     isVisible: true,
     forceRead: {{ $forceRead }},
     context: '{{ $collectionItemType ?? 'updates' }}',
-    hideWatchlistIndicator: {{ $hideWatchlistIndicator ? 'true' : 'false' }},
-    hideFavoriteIndicator: {{ $hideFavoriteIndicator ? 'true' : 'false' }},
-    hideSavedIndicator: {{ $hideSavedIndicator ? 'true' : 'false' }},
 
     get isSourceFavorite() {
         return this.sourceId ? Alpine.store('sourceState').get(this.sourceId).isSourceFavorited : false;
@@ -112,12 +122,12 @@
     get isSourcePenalized() {
         return this.sourceId ? Alpine.store('sourceState').get(this.sourceId).isSourcePenalized : false;
     },
-    get hasActiveIndicator() {
-        return (this.isSaved && !this.hideSavedIndicator)
-            || (this.isSourceWatched && !this.hideWatchlistIndicator)
-            || (this.isSourceFavorite && !this.hideFavoriteIndicator)
-            || this.isSourceDisabled
-            || (this.section === 'spotlight' && this.isSourcePenalized);
+    // Names the shared row-actions component reads.
+    get isWatched() {
+        return this.isSourceWatched;
+    },
+    get isFavorite() {
+        return this.isSourceFavorite;
     },
 
     toggleLess() {
@@ -128,7 +138,7 @@
 
     openItem(payload) {
         if (this.isDisabled) return;
-        if (this.actionsOpen) { this.actionsOpen = false; return; }
+        if (this.showActions) { this.closeActions(); return; }
         // Optimistically mark as read; open reader immediately if URL is fresh (<25m), otherwise fall back to server push
         if (this.forceRead) this.isRead = true;
         const isUrlFresh = payload && payload.urlIssuedAt && ((Date.now() / 1000) - payload.urlIssuedAt) < (25 * 60);
@@ -308,13 +318,14 @@
         this._saveFailedCleanup = null;
     }
 
-}" x-init="init()" x-show="isVisible" x-transition.opacity.duration.300ms @destroy.window="destroy()">
+}, { buttonCount: {{ $rowActionCount }} })" x-init="init()" x-show="isVisible" x-transition.opacity.duration.300ms @destroy.window="destroy()">
 
   <x-ui.list-card density="spacious" data-testid="source-card" :variant="$inGroup ? 'nested' : 'list'"
-    x-on:click="openItem({{ \Illuminate\Support\Js::from($stackPayload) }})"
-    x-on:click.outside="actionsOpen = false"
-    x-on:keydown.escape.window="if (actionsOpen) actionsOpen = false"
-    x-bind:data-row-actions-open="actionsOpen ? '' : null"
+    x-on:click="{!! $rowClick !!}"
+    x-on:click.outside="closeActions()"
+    x-on:keydown.escape.window="if (showActions) closeActions()"
+    x-bind:data-row-actions-open="showActions ? '' : null"
+    {{ $attributesSwipe }}
     class="
         !flex-row items-center md:flex-row md:items-center justify-between gap-1
         {{ $inGroup ? 'mb-2 md:mb-0' : 'mb-2' }}
@@ -326,7 +337,8 @@
     }">
 
     <!-- Left side (Actions & Content) -->
-    <div class="flex flex-col md:flex-row md:items-center flex-1 min-w-0 gap-0 md:gap-6 self-stretch">
+    <div class="flex flex-col md:flex-row md:items-center flex-1 min-w-0 gap-0 md:gap-6 self-stretch {{ $rowSwipe ? 'source-swipe-row' : '' }}"
+      @if ($rowSwipe) x-bind:style="rowStyle" @endif>
 
       <div class="hidden" x-on:click.stop="toggle">
         <!-- border-r border-zinc-700/30 -->
@@ -427,181 +439,8 @@
     <div class="{{ $sourceId ? 'flex' : 'hidden md:flex' }} md:static items-center justify-end md:self-stretch shrink-0 md:min-h-[2rem] gap-4">
 
 
-      <!-- Desktop Action Menu (Play/Spotlight thumbs-down visible on hover/focus or if selected/open/penalized; active indicators & trigger also visible when an indicator is active) -->
-      <div class="flex items-center justify-end transition-opacity duration-200 cursor-default">
-        <div class="flex items-center gap-2">
-
-          @php
-            $showPlay = $showPlay ?? true;
-            $youtubeVideoId = $update['youtube_video_id'] ?? null;
-          @endphp
-
-
-          @if ($sourceId)
-            <div class="relative flex flex-row-reverse items-center gap-2 md:group-hover:visible md:focus-within:visible"
-              x-bind:class="(isSelected || actionsOpen || hasActiveIndicator) ? '' : 'md:invisible'">
-              <flux:button
-                variant="filled"
-                size="sm"
-                square
-                class="!hidden md:!inline-flex md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2 md:invisible md:group-hover:visible md:group-focus-within:visible"
-                x-bind:class="actionsOpen ? 'md:!visible md:!static md:!translate-y-0' : (isSelected ? 'md:!visible' : '')"
-                title="Source actions"
-                aria-label="Source actions"
-                x-bind:aria-expanded="actionsOpen ? 'true' : 'false'"
-                data-testid="update-row-actions-trigger-desktop"
-                x-on:click.stop="actionsOpen = !actionsOpen"
-              >
-                <x-phosphor-dots-three-bold class="size-5 text-zinc-300" />
-              </flux:button>
-
-              {{-- Resting state next to active indicators: a quiet ghost button; hover swaps in the filled one above. --}}
-              <flux:button
-                variant="ghost"
-                size="sm"
-                square
-                class="!hidden md:!inline-flex md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2 md:group-hover:invisible md:group-focus-within:invisible"
-                x-bind:class="(hasActiveIndicator && !actionsOpen && !isSelected) ? '' : 'md:!invisible'"
-                title="Source actions"
-                aria-label="Source actions"
-                tabindex="-1"
-                x-on:click.stop="actionsOpen = !actionsOpen"
-              >
-                <x-phosphor-dots-three-bold class="size-5 text-zinc-300" />
-              </flux:button>
-
-              <flux:button
-                variant="ghost"
-                size="sm"
-                square
-                class="md:hidden"
-                title="Source actions"
-                aria-label="Source actions"
-                x-bind:aria-expanded="actionsOpen ? 'true' : 'false'"
-                data-testid="update-row-actions-trigger-mobile"
-                x-on:click.stop="actionsOpen = !actionsOpen"
-              >
-                <x-phosphor-dots-three-bold class="size-5 text-zinc-300" />
-              </flux:button>
-
-              {{-- Active Indicators (mobile & desktop while tray is closed) --}}
-              <div x-show="!actionsOpen && hasActiveIndicator" x-cloak class="flex items-center gap-2 md:transition-transform md:duration-150 md:group-hover:-translate-x-10 md:group-focus-within:-translate-x-10"
-                x-bind:class="(isSelected || hasActiveIndicator) ? 'md:-translate-x-10' : ''">
-                @if (!$hideSavedIndicator)
-                  <div x-show="isSaved" x-cloak>
-                    <flux:button size="sm" square variant="ghost" class="transition-colors"
-                      data-testid="update-row-indicator-saved"
-                      x-on:click.stop="toggleSave()"
-                      x-bind:title="isSaved ? 'Unsave' : 'Save'"
-                      x-bind:aria-label="isSaved ? 'Unsave' : 'Save'">
-                      <x-phosphor-bookmark-simple-fill class="size-5 text-amber-500" x-show="isSaved" x-cloak />
-                      <x-phosphor-bookmark-simple class="size-5 text-zinc-400" x-show="!isSaved" x-cloak />
-                    </flux:button>
-                  </div>
-                @endif
-
-                @if (!$hideWatchlistIndicator)
-                  <div x-show="isSourceWatched" x-cloak>
-                    <flux:button size="sm" square variant="ghost" class="transition-colors"
-                      data-testid="update-row-indicator-watchlist"
-                      x-on:click.stop="toggleWatchlist()"
-                      x-bind:title="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'"
-                      x-bind:aria-label="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'">
-                      <x-phosphor-eye class="size-5 text-zinc-400" x-show="!isSourceWatched" x-cloak />
-                      <x-phosphor-eye-fill class="size-5 text-amber-500" x-show="isSourceWatched" x-cloak />
-                    </flux:button>
-                  </div>
-                @endif
-
-                @if (!$hideFavoriteIndicator)
-                  <div x-show="isSourceFavorite" x-cloak>
-                    <flux:button size="sm" square variant="ghost" class="transition-colors"
-                      data-testid="update-row-indicator-favorite"
-                      x-on:click.stop="toggleFavorite()"
-                      x-bind:title="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
-                      x-bind:aria-label="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'">
-                      <x-phosphor-star-fill class="size-5 text-amber-500" x-show="isSourceFavorite" x-cloak />
-                      <x-phosphor-star-bold class="size-5 text-zinc-400" x-show="!isSourceFavorite" x-cloak />
-                    </flux:button>
-                  </div>
-                @endif
-
-                <div x-show="isSourceDisabled" x-cloak>
-                  <flux:button size="sm" square variant="ghost" class="transition-colors"
-                    data-testid="update-row-indicator-disable"
-                    x-on:click.stop="toggleDisable()"
-                    x-bind:title="isSourceDisabled ? 'Enable Source' : 'Disable Source'"
-                    x-bind:aria-label="isSourceDisabled ? 'Enable Source' : 'Disable Source'">
-                    <x-phosphor-prohibit-fill class="size-5 text-red-500" x-show="isSourceDisabled" x-cloak />
-                    <x-phosphor-prohibit class="size-5 text-zinc-400" x-show="!isSourceDisabled" x-cloak />
-                  </flux:button>
-                </div>
-
-                @if (($section ?? '') === 'spotlight')
-                  <div x-show="isSourcePenalized" x-cloak>
-                    <flux:button size="sm" square variant="ghost" class="transition-colors"
-                      data-testid="update-row-indicator-less"
-                      x-on:click.stop="toggleLess()"
-                      title="Less from this source" aria-label="Less from this source">
-                      <x-phosphor-thumbs-down-fill class="size-5 text-red-400" />
-                    </flux:button>
-                  </div>
-                @endif
-              </div>
-
-              <div x-show="actionsOpen" x-cloak x-transition.opacity.duration.150ms x-on:click.stop class="flex items-center gap-2">
-                <flux:button size="sm" square variant="filled" class="transition-colors"
-                  data-testid="save-toggle"
-                  x-on:click.stop="toggleSave(); actionsOpen = false"
-                  x-bind:title="isSaved ? 'Unsave' : 'Save'"
-                  x-bind:aria-label="isSaved ? 'Unsave' : 'Save'"
-                  x-bind:class="isSaved ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
-                  <x-phosphor-bookmark-simple-fill class="size-5 text-amber-500" x-show="isSaved" x-cloak />
-                  <x-phosphor-bookmark-simple class="size-5 text-zinc-400" x-show="!isSaved" x-cloak />
-                </flux:button>
-
-                <flux:button size="sm" square variant="filled" class="transition-colors"
-                  x-on:click.stop="toggleWatchlist(); actionsOpen = false"
-                  x-bind:title="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'"
-                  x-bind:aria-label="isSourceWatched ? 'Remove from Watchlist' : 'Add to Watchlist'"
-                  x-bind:class="isSourceWatched ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
-                  <x-phosphor-eye class="size-5 text-zinc-400" x-show="!isSourceWatched" x-cloak />
-                  <x-phosphor-eye-fill class="size-5 text-amber-500" x-show="isSourceWatched" x-cloak />
-                </flux:button>
-
-                <flux:button size="sm" square variant="filled" class="transition-colors"
-                  x-on:click.stop="toggleFavorite(); actionsOpen = false"
-                  x-bind:title="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
-                  x-bind:aria-label="isSourceFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
-                  x-bind:class="isSourceFavorite ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
-                  <x-phosphor-star-fill class="size-5 text-amber-500" x-show="isSourceFavorite" x-cloak />
-                  <x-phosphor-star-bold class="size-5 text-zinc-400" x-show="!isSourceFavorite" x-cloak />
-                </flux:button>
-
-                <flux:button size="sm" square variant="filled" class="transition-colors"
-                  x-on:click.stop="toggleDisable(); actionsOpen = false"
-                  x-bind:title="isSourceDisabled ? 'Enable Source' : 'Disable Source'"
-                  x-bind:aria-label="isSourceDisabled ? 'Enable Source' : 'Disable Source'"
-                  x-bind:class="isSourceDisabled ? 'text-red-500 bg-red-500/10 hover:bg-red-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
-                  <x-phosphor-prohibit-fill class="size-5 text-red-500" x-show="isSourceDisabled" x-cloak />
-                  <x-phosphor-prohibit class="size-5 text-zinc-400" x-show="!isSourceDisabled" x-cloak />
-                </flux:button>
-
-                @if (($section ?? '') === 'spotlight')
-                  <flux:button size="sm" square variant="filled" class="transition-colors"
-                    data-testid="update-row-less"
-                    x-on:click.stop="toggleLess(); actionsOpen = false"
-                    title="Less from this source" aria-label="Less from this source"
-                    x-bind:class="isSourcePenalized ? 'text-red-400 bg-red-500/10 hover:bg-red-500/20' : 'text-zinc-400 hover:bg-zinc-800'">
-                    <x-phosphor-thumbs-down-fill class="size-5 text-red-400" x-show="isSourcePenalized" x-cloak />
-                    <x-phosphor-thumbs-down-bold class="size-5 text-zinc-400" x-show="!isSourcePenalized" x-cloak />
-                  </flux:button>
-                @endif
-              </div>
-            </div>
-          @endif
-        </div>
-      </div>
+      <x-ui.row-actions desktop="hover" :save="true" :less="$sectionName === 'spotlight'" :source="(bool) $sourceId"
+        id-expr="sourceId" :swipe="$rowSwipe" />
     </div>
   </x-ui.list-card>
 </div>

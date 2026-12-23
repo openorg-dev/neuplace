@@ -23,6 +23,7 @@ import "./echo";
 
 import updateListItem from "./components/updateListItem.js";
 import sourceListItem from "./components/source-list-item";
+import rowActions, { withRowActions } from "./components/row-actions";
 import sourceMeta from "./components/sourceMeta.js";
 import { SidebarNavStore } from "./stores/SidebarNavStore.js";
 import favoritesSidebar from "./stores/favoritesSidebar";
@@ -35,6 +36,10 @@ import toastCenter from "./components/toastCenter.js";
 import mediaScreenStore from "./stores/mediaScreenStore.js";
 import { syncUserTimezone } from "./utils/userTimezone.js";
 
+// Inline x-data on update rows calls this while Alpine scans the DOM, so it must exist before
+// Alpine starts: keep it at module top level, not inside registerAlpineComponents.
+window.withRowActions = withRowActions;
+
 if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", syncUserTimezone, { once: true });
 } else {
@@ -46,6 +51,7 @@ const registerAlpineComponents = () => {
     
     Alpine.plugin(updateListItem);
     Alpine.plugin(sourceListItem);
+    Alpine.plugin(rowActions);
     Alpine.plugin(sourceMeta);
     Alpine.store("toastCenter", toastCenter());
     Alpine.store("mediaScreen", mediaScreenStore());
