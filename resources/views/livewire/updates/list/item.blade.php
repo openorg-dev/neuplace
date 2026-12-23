@@ -24,6 +24,9 @@
   $maxSubjectLength = $maxSubjectLength ?? null;
   $showAvatar = $showAvatar ?? true;
   $showSenderName = $showSenderName ?? true;
+  // Inside a burst group: desktop shows a shared source column; only the lead row fills it.
+  $inGroup = $inGroup ?? false;
+  $groupLead = $groupLead ?? false;
 
   $publicId = $update['public_id'] ?? null;
   $sourceData = $update['source'] ?? [];
@@ -307,14 +310,14 @@
 
 }" x-init="init()" x-show="isVisible" x-transition.opacity.duration.300ms @destroy.window="destroy()">
 
-  <x-ui.list-card density="spacious" data-testid="source-card"
+  <x-ui.list-card density="spacious" data-testid="source-card" :variant="$inGroup ? 'nested' : 'list'"
     x-on:click="openItem({{ \Illuminate\Support\Js::from($stackPayload) }})"
     x-on:click.outside="actionsOpen = false"
     x-on:keydown.escape.window="if (actionsOpen) actionsOpen = false"
     x-bind:data-row-actions-open="actionsOpen ? '' : null"
     class="
         !flex-row items-center md:flex-row md:items-center justify-between gap-1
-        mb-2
+        {{ $inGroup ? 'mb-2 md:mb-0' : 'mb-2' }}
         cursor-pointer
         " x-bind:class="{
         'ring-1 ring-zinc-400/50 bg-zinc-600/10': isSelected,
@@ -335,6 +338,18 @@
             'pointer-events-none': isDisabled,
             'opacity-40': (isRead && forceRead)
         }">
+
+        @if ($inGroup)
+          <div class="hidden md:flex items-center gap-3 shrink-0 md:w-64 md:pr-4 min-w-0">
+            @if ($groupLead)
+              <div class="min-w-0">
+                <x-sources.meta :source="$update['source'] ?? []" size="sm" avatarSize="md" toggleViewer="true"
+                  :showAvatar="true" :showName="true" :disableCut="true" />
+              </div>
+              <flux:badge size="sm" class="shrink-0" x-show="localUnreadCount > 0" x-text="localUnreadCount" x-cloak></flux:badge>
+            @endif
+          </div>
+        @endif
 
         @if (($showAvatar && !$showSenderName))
         <div class="shrink-0 mr-5 md:w-16 md:mr-0 md:pr-4">            

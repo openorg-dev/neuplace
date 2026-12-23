@@ -93,8 +93,8 @@
         });
     }
 }" wire:key="burst-container-{{ $burst['id'] }}">
-  <x-ui.list-card density="spacious" @click="if (!isDesktop) open = !open"
-    class="md:flex-row md:items-center justify-between gap-1 mb-2 cursor-pointer md:cursor-default">
+  <x-ui.list-card density="spacious" @click="open = !open"
+    class="md:hidden justify-between gap-1 mb-2 cursor-pointer">
     <div class="flex flex-col md:flex-row md:items-center flex-1 min-w-0 self-stretch">
       <div class="flex flex-row flex-1 min-w-0 md:items-center transition-opacity duration-200" :class="(isSourceDisabled || (section === 'spotlight' && isSourcePenalized)) ? 'opacity-50' : (localUnreadCount === 0 ? 'opacity-40' : '')">
         @if (($showAvatar && !$showSenderName))
@@ -214,10 +214,12 @@
   {{-- Expanded Items --}}
   <div x-show="open || isDesktop" x-collapse x-cloak>
 
-    <div class="ml-4 md:ml-16 space-y-1 mb-4">
+    <div class="ml-4 md:ml-0 space-y-1 md:space-y-0 mb-4 md:mb-2 md:bg-white/5 md:rounded-2xl md:p-1">
       @foreach (array_slice($burst['items'], 0, 3) as $item)
         @include('livewire.updates.list.item', [
             'update' => $item,
+            'inGroup' => true,
+            'groupLead' => $loop->first,
             'forceRead' => true,
             'showAvatar' => false,
             'showSenderName' => false,
@@ -232,6 +234,7 @@
           @foreach (array_slice($burst['items'], 3) as $item)
             @include('livewire.updates.list.item', [
                 'update' => $item,
+                'inGroup' => true,
                 'forceRead' => true,
                 'showAvatar' => false,
                 'showSenderName' => false,
@@ -242,7 +245,7 @@
           @endforeach
         </div>
 
-        <div x-show="!showAll" class="pt-1">
+        <div x-show="!showAll" class="pt-1 md:ml-64 md:pl-2 md:pb-1">
           <flux:button size="xs" variant="ghost" icon="chevron-down" x-on:click="showAll = true">
             Show {{ $burst['count'] - 3 }} more
           </flux:button>
