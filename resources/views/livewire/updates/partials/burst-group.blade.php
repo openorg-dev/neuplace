@@ -148,9 +148,6 @@
                 @if ($previewCompactDate)
                   <flux:text variant="subtle" class="hidden shrink-0 whitespace-nowrap" title="{{ $previewHumanDate }}">{{ $previewCompactDate }}</flux:text>
                 @endif
-                @if ($showAvatar && $showSenderName)
-                  <flux:badge size="sm" class="hidden md:inline-flex shrink-0" x-show="localUnreadCount > 0" x-text="localUnreadCount" x-cloak></flux:badge>
-                @endif
               </div>
             @else
               <flux:heading size="lg" class="truncate md:hidden">{{ $burstSourceName }}</flux:heading>
@@ -164,7 +161,7 @@
               <flux:text variant="subtle" class="shrink-0">{{ $burstCompactDate }}</flux:text>
               <flux:text class="flex items-center gap-1 shrink-0 ml-1">
                 {{-- <x-phosphor-lightning-fill class="size-4 text-blue-400" x-show="localUnreadCount > 0" x-cloak /> --}}
-                <flux:badge variant="solid" color="blue" size="xs" x-show="localUnreadCount > 0" class="" x-text="localUnreadCount" x-cloak></flux:badge>
+                <flux:badge size="sm" x-show="localUnreadCount > 0" x-text="localUnreadCount" x-cloak></flux:badge>
                 <span class="opacity-50 text-sm" x-show="localUnreadCount === 0" x-cloak>No new</span>
               </flux:text>
             </div>
