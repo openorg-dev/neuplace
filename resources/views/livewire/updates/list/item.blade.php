@@ -404,9 +404,11 @@
               x-bind:class="isRead ? 'md:text-zinc-400' : 'md:text-zinc-200'">
               {{ $maxSubjectLength ? Str::limit($update['subject'] ?? '—', $maxSubjectLength) : ($update['subject'] ?? '—') }}
             </flux:text>
-              <flux:text variant="subtle" class="hidden md:block shrink-0 whitespace-nowrap" title="{{ $humanDate }}">{{ $compactDate }}</flux:text>
+              <flux:text variant="subtle" class="hidden md:block shrink-0 whitespace-nowrap" title="{{ $humanDate }}"
+                x-bind:class="showActions ? 'md:invisible' : ''">{{ $compactDate }}</flux:text>
           @if ($showPlay && $youtubeVideoId)
-            <div class="hidden md:flex shrink-0">
+            {{-- The open actions cluster covers the date and play button: hide them meanwhile. --}}
+            <div class="hidden md:flex shrink-0" x-bind:class="showActions ? 'md:invisible' : ''">
               <flux:button
                     variant="filled" class="shrink-0" data-testid="update-row-play"
                     size="xs"
