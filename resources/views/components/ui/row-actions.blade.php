@@ -48,6 +48,8 @@
 
   // Same order as the cluster, without Edit (it has no state to indicate).
   $indicatorOrder = array_values(array_filter($order, fn (string $key): bool => $key !== 'edit'));
+  // An active indicator keeps "..." visible at rest, so it does not stand alone on the row.
+  $anyIndicatorExpr = $indicatorOrder === [] ? 'false' : '('.implode(' || ', array_map(fn (string $key): string => $defs[$key]['flag'], $indicatorOrder)).')';
 
   $fadeStyle = "window.innerWidth < 768 ? `opacity: \${1 - (swipeOffset / 90)}; transition: \${isSwiping ? 'none' : 'opacity 300ms ease-out'};` : ''";
 
@@ -101,7 +103,7 @@
         </div>
 
         <div class="{{ $triggerClass }}"
-          x-bind:class="showActions ? 'pointer-events-none md:!invisible' : ((typeof isSelected !== 'undefined' && isSelected) ? 'md:!visible' : '')"
+          x-bind:class="showActions ? 'pointer-events-none md:!invisible' : (((typeof isSelected !== 'undefined' && isSelected) || {{ $anyIndicatorExpr }}) ? 'md:!visible' : '')"
           x-bind:style="{{ $fadeStyle }}">
           <flux:button variant="ghost" square
             title="Source actions"
