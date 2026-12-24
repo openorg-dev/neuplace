@@ -16,10 +16,45 @@
           <x-ui.count-indicator :count="$unreadCount ?? 0" :total="$totalCount ?? 0" reactive />
         </x-slot:primary> --}}
         <x-slot:actions>
+          {{-- Mobile: the header links collapse into one "..." menu so the title keeps its room. --}}
+          @php
+            $headerLinks = [
+              ['label' => 'Favorites', 'icon' => 'star', 'context' => 'favorites', 'title' => 'Favorites', 'url' => route('favorites.viewer')],
+              ['label' => 'Watchlist', 'icon' => 'eye', 'context' => 'watchlist', 'title' => 'Watchlist', 'url' => route('watchlist.viewer'), 'show' => $this->hasWatchedSources],
+              ['label' => 'Saved', 'icon' => 'bookmark-simple', 'context' => 'saved', 'title' => 'Saved', 'url' => route('saved.viewer')],
+              ['label' => 'History', 'icon' => 'clock', 'context' => 'recently-read', 'title' => 'Recently Read', 'url' => route('recently-read.viewer')],
+            ];
+            $hasSources = auth()->user()->sources()->exists();
+          @endphp
+          <div class="md:hidden">
+            <flux:dropdown position="bottom" align="end">
+              <flux:button variant="ghost" square title="More" aria-label="More">
+                <x-phosphor-dots-three-bold class="size-5" />
+              </flux:button>
+              <flux:menu>
+                @if ($hasSources)
+                <flux:menu.item
+                  @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'unread', title: 'Unread', icon: 'envelope-simple', url: '{{ route('unread.viewer') }}' })">
+                  <x-slot:icon><x-phosphor-envelope-simple-fill class="size-5 me-2" data-flux-menu-item-icon /></x-slot:icon>
+                  Unread
+                </flux:menu.item>
+                @endif
+                @foreach ($headerLinks as $link)
+                  @continue(! ($link['show'] ?? true))
+                  <flux:menu.item
+                    @click="Livewire.dispatch('ui.stack.push', {{ Js::from(['type' => 'list', 'context' => $link['context'], 'title' => $link['title'], 'icon' => $link['icon'], 'url' => $link['url']]) }})">
+                    <x-slot:icon><x-dynamic-component :component="'phosphor-'.$link['icon'].'-fill'" class="size-5 me-2" data-flux-menu-item-icon /></x-slot:icon>
+                    {{ $link['label'] }}
+                  </flux:menu.item>
+                @endforeach
+              </flux:menu>
+            </flux:dropdown>
+          </div>
+
           {{-- Live unread count comes from the store; initial value is server-rendered. --}}
-          <div class="flex items-center gap-1">
+          <div class="hidden md:flex items-center gap-1">
             {{-- Hide "0 unread" when the user has no sources yet; the welcome banner already provides the connect action. --}}
-            @if (! auth()->user()->sources()->exists())
+            @if (! $hasSources)
             <flux:text variant="subtle" class="mr-2">No sources yet</flux:text>
             @else
             <flux:button variant="ghost" size="sm" class="mr-2"
