@@ -173,3 +173,37 @@ it('keeps the second email of a source out of the pool while the first is merely
         expect(count(array_intersect($swapped, collect($pair)->pluck('id')->all())))->toBeLessThanOrEqual(1);
     }
 });
+
+it('keeps a read-through Spotlight caught up and a dismissed card hidden until the snapshot expires', function (): void {
+    $user = User::factory()->create(['created_at' => now()->subDays(30)]);
+    $alpha = spotlightJourneySource($user, 'Alpha');
+    $beta = spotlightJourneySource($user, 'Beta');
+    spotlightJourneyEmail($user, $alpha, 'Alpha one', 1);
+    spotlightJourneyEmail($user, $beta, 'Beta one', 1);
+
+    $service = app(FeedSnapshotService::class);
+    $section = app(SpotlightSection::class);
+    $context = new FeedContext(unreadCount: 60);
+
+    // 1. Two cards, one per source.
+    $first = spotlightJourneyShownIds($service->enter($user, $section, $context));
+    expect($first)->toHaveCount(2);
+
+    // 2. Dismiss one card: it leaves the list.
+    [$dismissed, $other] = $first;
+    $service->hide($user, $section, (string) $dismissed);
+    expect(spotlightJourneyShownIds($service->enter($user, $section, $context)))->toBe([$other]);
+
+    // 3. Read the other: the list is caught up, and the dismissed card does not come back.
+    ExtractedEmail::whereKey($other)->update(['read_at' => now()]);
+    $caughtUp = $service->enter($user, $section, $context);
+    expect($caughtUp['cards'])->toBe([])
+        ->and($caughtUp['caught_up'])->toBeTrue();
+
+    // 4. Entering again changes nothing.
+    expect($service->enter($user, $section, $context)['cards'])->toBe([]);
+
+    // 5. Once the snapshot expires, the list is built again.
+    $this->travel(config('feed.snapshot_ttl_hours', 6) * 60 + 1)->minutes();
+    expect(spotlightJourneyShownIds($service->enter($user, $section, $context)))->toBe([$dismissed]);
+});

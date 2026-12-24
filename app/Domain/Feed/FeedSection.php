@@ -22,6 +22,12 @@ interface FeedSection
     public function onePerSource(): bool;
 
     /**
+     * Whether a list the user has read through stays empty ("all caught up") until the banner
+     * offers new items or the snapshot expires, instead of being rebuilt on the next entry.
+     */
+    public function staysCaughtUp(): bool;
+
+    /**
      * How many units the list may show now. 0 hides the section (feature off, learning
      * period, no room at all); every shared method then returns an empty list and no banner.
      */

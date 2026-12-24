@@ -44,6 +44,11 @@ class SpotlightSection implements FeedSection
         return 'spotlight';
     }
 
+    public function staysCaughtUp(): bool
+    {
+        return true;
+    }
+
     public function onePerSource(): bool
     {
         return true;

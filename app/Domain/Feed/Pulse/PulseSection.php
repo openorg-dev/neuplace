@@ -31,6 +31,11 @@ class PulseSection implements FeedSection
         return 'pulse';
     }
 
+    public function staysCaughtUp(): bool
+    {
+        return false;
+    }
+
     public function onePerSource(): bool
     {
         return false;

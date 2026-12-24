@@ -58,6 +58,18 @@ class FeedSnapshotService
 
                 return $this->viewOf($user, $section, $snapshot, $sourceType);
             }
+
+            // Everything shown has been read or dismissed: the list stays empty ("all caught
+            // up") until refresh finds new items for the banner or the snapshot expires.
+            // Rebuilding here would pull in older items and bring dismissed ones back.
+            if ($section->staysCaughtUp() && $snapshot['seen'] !== []) {
+                $snapshot['shown'] = [];
+                if ($persist) {
+                    $this->store($user, $section, $snapshot);
+                }
+
+                return $this->viewOf($user, $section, $snapshot, $sourceType, true);
+            }
         }
 
         return $this->coldBuild($user, $section, $limit, $persist, $sourceType, $snapshot !== null && $snapshot['shown'] !== [], $snapshot['generated_at'] ?? null);

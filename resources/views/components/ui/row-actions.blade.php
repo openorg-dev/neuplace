@@ -43,7 +43,7 @@
     'watchlist' => ['flag' => 'isWatched', 'toggle' => 'toggleWatchlist()', 'on' => 'Remove from Watchlist', 'off' => 'Add to Watchlist', 'fill' => 'phosphor-eye-fill', 'line' => 'phosphor-eye', 'tone' => 'text-amber-500', 'testid' => null, 'indicator' => 'watchlist'],
     'favorite' => ['flag' => 'isFavorite', 'toggle' => 'toggleFavorite()', 'on' => 'Remove from Favorites', 'off' => 'Add to Favorites', 'fill' => 'phosphor-star-fill', 'line' => 'phosphor-star-bold', 'tone' => 'text-amber-500', 'testid' => null, 'indicator' => 'favorite'],
     'disable' => ['flag' => 'isSourceDisabled', 'toggle' => 'toggleDisable()', 'on' => 'Enable Source', 'off' => 'Disable Source', 'fill' => 'phosphor-prohibit-fill', 'line' => 'phosphor-prohibit', 'tone' => 'text-red-500', 'testid' => null, 'indicator' => 'disable'],
-    'less' => ['flag' => 'isSourcePenalized', 'toggle' => 'toggleLess()', 'on' => 'Less from this source', 'off' => 'Less from this source', 'fill' => 'phosphor-thumbs-down-fill', 'line' => 'phosphor-thumbs-down-bold', 'tone' => 'text-red-400', 'testid' => 'update-row-less', 'indicator' => 'less'],
+    'less' => ['flag' => 'isSourcePenalized', 'toggle' => 'toggleLess()', 'on' => 'Restore source preference', 'off' => 'Less from this source', 'fill' => 'phosphor-thumbs-down-fill', 'line' => 'phosphor-thumbs-down-bold', 'tone' => 'text-red-400', 'testid' => 'update-row-less', 'indicator' => 'less'],
   ];
 
   // Same order as the cluster, without Edit (it has no state to indicate).
@@ -101,7 +101,7 @@
         </div>
 
         <div class="{{ $triggerClass }}"
-          x-bind:class="showActions ? 'pointer-events-none md:!invisible' : (isSelected ? 'md:!visible' : '')"
+          x-bind:class="showActions ? 'pointer-events-none md:!invisible' : ((typeof isSelected !== 'undefined' && isSelected) ? 'md:!visible' : '')"
           x-bind:style="{{ $fadeStyle }}">
           <flux:button variant="ghost" square
             title="Source actions"

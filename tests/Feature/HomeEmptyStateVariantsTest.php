@@ -256,6 +256,8 @@ it('walks Spotlight from cards to read all (variant 2) to new card visible again
     }
 
     SpotlightEngine::clearCache($user->id);
+    // A read-through Spotlight stays "all caught up" until its snapshot expires.
+    $this->travel(config('feed.snapshot_ttl_hours', 6) * 60 + 1)->minutes();
 
     $reappeared = Livewire::actingAs($user->fresh())
         ->test(UserUpdates::class)

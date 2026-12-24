@@ -440,6 +440,8 @@ it('walks Spotlight from items to read empty state and back to items without hid
     }
 
     SpotlightEngine::clearCache($user->id);
+    // A read-through Spotlight stays "all caught up" until its snapshot expires.
+    $this->travel(config('feed.snapshot_ttl_hours', 6) * 60 + 1)->minutes();
     Once::flush();
 
     $reappeared = Livewire::actingAs($user->fresh())
