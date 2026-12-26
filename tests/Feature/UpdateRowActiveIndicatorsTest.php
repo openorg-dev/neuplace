@@ -672,7 +672,7 @@ it('shows the Watchlist indicator outside the tray in normal lists but omits it 
         ->and(rowShowsActiveIndicator($todayRow, 'disable'))->toBeFalse();
 
     $homeWatchlistRow = findUpdateRow($homeHtml, 'Beta Watched Update', section: 'watchlist');
-    // Shown in the Watchlist too (decision 2026-12-16)
+    // Shown in the Watchlist too
     expect(rowShowsActiveIndicator($homeWatchlistRow, 'watchlist'))->toBeTrue();
 
     // 2. Normal list (Saved): shows Watchlist indicator
@@ -682,7 +682,7 @@ it('shows the Watchlist indicator outside the tray in normal lists but omits it 
     $savedRow = findUpdateRow($savedHtml, 'Beta Watched Saved Update');
     assertIndicatorVisibleOnMobileAndDesktop($savedRow, 'watchlist');
 
-    // 3. Dedicated Watchlist list: Watchlist indicator is shown too (decision 2026-12-16)
+    // 3. Dedicated Watchlist list: Watchlist indicator is shown too
     $watchlistHtml = Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])
         ->call('loadFeeds')
         ->html();

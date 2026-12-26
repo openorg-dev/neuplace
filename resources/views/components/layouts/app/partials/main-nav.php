@@ -7,7 +7,7 @@ return [
             'label' => 'Updates',
             'click' => "if (\$store.stackViewer.stack.length > 0) { \$store.stackViewer.closeAll(); } else { window.scrollTo({ top: 0, behavior: 'smooth' }); }",
         ],
-        // Favorites hidden from the main nav for now (2026-12-16); route and viewer stay.
+        // Favorites hidden from the main nav for now; route and viewer stay.
         // [
         //     'context' => 'favorites',
         //     'label' => 'Favorites',
