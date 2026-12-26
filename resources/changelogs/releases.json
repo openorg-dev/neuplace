@@ -1,5 +1,20 @@
 [
   {
+    "version": "v0.9.2",
+    "date": "2026-12-26",
+    "audience": "all",
+    "features": [
+      "calm_home_feeds",
+      "spotlight_one_per_source",
+      "shared_row_actions",
+      "burst_groups_open",
+      "sync_on_start",
+      "topic_sources_aside",
+      "update_status_steps"
+    ],
+    "highlight": false
+  },
+  {
     "version": "v0.9.1",
     "date": "2026-12-17",
     "audience": "all",
