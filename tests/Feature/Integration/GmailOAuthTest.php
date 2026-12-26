@@ -4,6 +4,7 @@ use App\Models\GoogleToken;
 use App\Models\Integration;
 use App\Models\User;
 use App\Services\AuthorizationService;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\Mail;
 use Mockery\MockInterface;
 
@@ -85,7 +86,7 @@ it('allows reconnecting after full disconnect via revoked state', function () {
         'requested_scope_type' => 'basic',
     ]);
 
-    $tokenMock = \App\Models\GoogleToken::factory()->create([
+    $tokenMock = GoogleToken::factory()->create([
         'user_id' => $this->user->id,
         'google_email' => 'reconnect@example.com',
     ]);
@@ -94,7 +95,7 @@ it('allows reconnecting after full disconnect via revoked state', function () {
         ->with('valid_code', $this->user->id)
         ->andReturn($tokenMock);
 
-    Illuminate\Support\Facades\Mail::fake();
+    Mail::fake();
 
     $response = $this->actingAs($this->user)->get(
         '/google/callback?state=valid_state&code=valid_code&scope=https://www.googleapis.com/auth/gmail.readonly'
@@ -119,7 +120,7 @@ it('allows reconnecting from failed state', function () {
         'requested_scope_type' => 'basic',
     ]);
 
-    $tokenMock = \App\Models\GoogleToken::factory()->create([
+    $tokenMock = GoogleToken::factory()->create([
         'user_id' => $this->user->id,
         'google_email' => 'retry@example.com',
     ]);
@@ -127,7 +128,7 @@ it('allows reconnecting from failed state', function () {
     $this->authServiceMock->shouldReceive('fetchAndStoreTokens')
         ->andReturn($tokenMock);
 
-    Illuminate\Support\Facades\Mail::fake();
+    Mail::fake();
 
     $response = $this->actingAs($this->user)->get(
         '/google/callback?state=valid_state&code=valid_code&scope=https://www.googleapis.com/auth/gmail.readonly'
@@ -138,7 +139,7 @@ it('allows reconnecting from failed state', function () {
 });
 
 it('marks the welcome and sync failure alerts as read once Gmail is connected', function () {
-    $notifications = app(\App\Services\NotificationService::class);
+    $notifications = app(NotificationService::class);
     $welcome = $notifications->notify(
         userId: $this->user->id,
         type: 'auth.welcome',

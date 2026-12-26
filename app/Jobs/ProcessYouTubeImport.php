@@ -2,10 +2,16 @@
 
 namespace App\Jobs;
 
+use App\Enums\SourceOrigin;
 use App\Events\Cache\SourcesChanged;
 use App\Events\YouTubeImportCompleted;
+use App\Events\YouTubeImportProgress;
+use App\Exceptions\InvalidIntegrationTransitionException;
+use App\Helpers\SourceDescription;
+use App\Models\Integration;
 use App\Models\Source;
 use App\Models\UserSourceSetting;
+use App\Services\NotificationService;
 use App\Services\Tagging\SourceClassificationDispatcher;
 use App\Services\YouTubeService;
 use Illuminate\Bus\Queueable;
@@ -14,7 +20,6 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 class ProcessYouTubeImport implements ShouldQueue
 {
@@ -48,17 +53,17 @@ class ProcessYouTubeImport implements ShouldQueue
             $totalActive = 0;
 
             if ($totalImported === 0) {
-                $integration = \App\Models\Integration::where('user_id', $this->userId)
+                $integration = Integration::where('user_id', $this->userId)
                     ->where('provider', 'youtube')->first();
                 if ($integration) {
                     try {
-                        $integration->transitionTo(\App\Models\Integration::PHASE_DONE, 'No subscriptions found.');
-                    } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+                        $integration->transitionTo(Integration::PHASE_DONE, 'No subscriptions found.');
+                    } catch (InvalidIntegrationTransitionException $e) {
                         Log::warning('Phase transition skipped: '.$e->getMessage());
                     }
                 }
 
-                app(\App\Services\NotificationService::class)->notify(
+                app(NotificationService::class)->notify(
                     userId: $this->userId,
                     type: 'integration.youtube.import.completed',
                     message: 'YouTube synced — no subscriptions',
@@ -80,7 +85,7 @@ class ProcessYouTubeImport implements ShouldQueue
             $classificationEnabled = SourceClassificationDispatcher::hasOptedIn($this->userId);
 
             // Broadcast initial saving state
-            event(new \App\Events\YouTubeImportProgress($this->userId, 'saving', 0, $totalImported));
+            event(new YouTubeImportProgress($this->userId, 'saving', 0, $totalImported));
 
             foreach ($subscriptions as $channel) {
                 try {
@@ -88,15 +93,15 @@ class ProcessYouTubeImport implements ShouldQueue
                     $feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id={$channelId}";
 
                     // 2. Upsert Source (source_icon is managed separately below)
-                    $channelDescription = \App\Helpers\SourceDescription::clean($channel['description'] ?? null);
+                    $channelDescription = SourceDescription::clean($channel['description'] ?? null);
 
                     $source = Source::updateOrCreate(
                         ['feed_url' => $feedUrl],
                         [
                             'source_type' => 'rss',
-                            'origin' => \App\Enums\SourceOrigin::YouTube,
+                            'origin' => SourceOrigin::YouTube,
                             'source_name' => $channel['title'],
-                            'slug' => Str::slug($channel['title'].'-yt-'.substr($channelId, -6)),
+                            'slug' => Source::youtubeSlug($channel['title'], $channelId),
                             'primary_domain' => "youtube.com/channel/{$channelId}",
                             'youtube_refreshed_at' => now(),
                             // We no longer track initial last_activity_at here
@@ -157,7 +162,7 @@ class ProcessYouTubeImport implements ShouldQueue
 
                     // Broadcast progress every 10 channels to avoid spamming pusher
                     if ($processedCount % 10 === 0 || $processedCount === $totalImported) {
-                        event(new \App\Events\YouTubeImportProgress($this->userId, 'saving', $processedCount, $totalImported));
+                        event(new YouTubeImportProgress($this->userId, 'saving', $processedCount, $totalImported));
                     }
                 } catch (\Exception $e) {
                     Log::warning("Skipped a YouTube channel for user {$this->userId} due to error: ".$e->getMessage());
@@ -172,13 +177,13 @@ class ProcessYouTubeImport implements ShouldQueue
             }
 
             // 5. Update Integration Phase
-            $integration = \App\Models\Integration::where('user_id', $this->userId)
+            $integration = Integration::where('user_id', $this->userId)
                 ->where('provider', 'youtube')
                 ->first();
-            if ($integration && $integration->phase === \App\Models\Integration::PHASE_CONNECTING) {
+            if ($integration && $integration->phase === Integration::PHASE_CONNECTING) {
                 try {
-                    $integration->transitionTo(\App\Models\Integration::PHASE_DONE);
-                } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+                    $integration->transitionTo(Integration::PHASE_DONE);
+                } catch (InvalidIntegrationTransitionException $e) {
                     Log::warning('Phase transition skipped: '.$e->getMessage());
                 }
             }
@@ -192,7 +197,7 @@ class ProcessYouTubeImport implements ShouldQueue
                 ? 'Your new YouTube subscriptions have been added to your sources.'
                 : "All {$totalImported} of your subscriptions are already in your sources.";
 
-            app(\App\Services\NotificationService::class)->notify(
+            app(NotificationService::class)->notify(
                 userId: $this->userId,
                 type: 'integration.youtube.import.completed',
                 message: $message,
@@ -209,18 +214,18 @@ class ProcessYouTubeImport implements ShouldQueue
                 'trace' => $e->getTraceAsString(),
             ]);
 
-            $integration = \App\Models\Integration::where('user_id', $this->userId)
+            $integration = Integration::where('user_id', $this->userId)
                 ->where('provider', 'youtube')
                 ->first();
             if ($integration) {
                 try {
-                    $integration->transitionTo(\App\Models\Integration::PHASE_FAILED, 'Import failed. Please try again.');
-                } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+                    $integration->transitionTo(Integration::PHASE_FAILED, 'Import failed. Please try again.');
+                } catch (InvalidIntegrationTransitionException $e) {
                     Log::warning('Phase transition skipped: '.$e->getMessage());
                 }
             }
 
-            app(\App\Services\NotificationService::class)->notify(
+            app(NotificationService::class)->notify(
                 userId: $this->userId,
                 type: 'integration.youtube.import.failed',
                 message: 'YouTube Import Failed',
@@ -240,17 +245,17 @@ class ProcessYouTubeImport implements ShouldQueue
         Log::error("❌ ProcessYouTubeImport permanently failed for user {$this->userId}", [
             'error' => $exception->getMessage(),
         ]);
-        $integration = \App\Models\Integration::where('user_id', $this->userId)
+        $integration = Integration::where('user_id', $this->userId)
             ->where('provider', 'youtube')
             ->first();
         if ($integration) {
             try {
-                $integration->transitionTo(\App\Models\Integration::PHASE_FAILED, 'YouTube import permanently failed.');
-            } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+                $integration->transitionTo(Integration::PHASE_FAILED, 'YouTube import permanently failed.');
+            } catch (InvalidIntegrationTransitionException $e) {
                 Log::warning('Phase transition skipped: '.$e->getMessage());
             }
         }
 
-        event(new \App\Events\YouTubeImportCompleted($this->userId, 0, 0)); // Unblock UI
+        event(new YouTubeImportCompleted($this->userId, 0, 0)); // Unblock UI
     }
 }

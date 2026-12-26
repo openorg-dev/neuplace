@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use App\Jobs\ClassifySourceJob;
+use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
 use App\Services\Ai\AiProviderConfig;
+use App\Services\Ai\AiSettings;
 use App\Services\Tagging\Contracts\SourceClassifier;
 use App\Services\Tagging\DTO\ClassificationInput;
 use App\Services\Tagging\DTO\ClassificationResult;
@@ -64,7 +66,7 @@ class FakePlatformPage extends NewsletterPlatformPage
 
 function runJob(Source $source, User $user, RecordingClassifier $classifier, bool $force = false, ?NewsletterPlatformPage $platformPage = null): void
 {
-    (new ClassifySourceJob($source->id, $user->id, $force))->handle($classifier, $platformPage ?? new FakePlatformPage, app(\App\Services\Ai\AiSettings::class));
+    (new ClassifySourceJob($source->id, $user->id, $force))->handle($classifier, $platformPage ?? new FakePlatformPage, app(AiSettings::class));
 }
 
 it('writes the topic and purpose onto the shared source', function () {
@@ -97,7 +99,7 @@ it('sends nothing to the provider when the triggering user no longer exists', fu
     $userId = $user->id;
     $user->delete();
 
-    (new ClassifySourceJob($source->id, $userId))->handle($classifier = new RecordingClassifier, new FakePlatformPage, app(\App\Services\Ai\AiSettings::class));
+    (new ClassifySourceJob($source->id, $userId))->handle($classifier = new RecordingClassifier, new FakePlatformPage, app(AiSettings::class));
 
     expect($classifier->calls)->toBe(0);
 });
@@ -197,7 +199,7 @@ function platformSource(User $user, string $senderEmail, string $domain = 'subst
         'description' => 'The app for independent voices',
     ]);
 
-    \App\Models\ExtractedEmail::factory()->create([
+    ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
         'sender_email' => $senderEmail,

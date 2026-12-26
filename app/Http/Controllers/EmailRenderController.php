@@ -2,10 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\SourceType;
+use App\Exceptions\GoogleAuthException;
+use App\Exceptions\GoogleReconnectRequiredException;
 use App\Models\ExtractedEmail;
+use App\Services\EmailExtractionService;
 use DOMDocument;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Mews\Purifier\Facades\Purifier;
 use Symfony\Component\HttpFoundation\Response;
 
 class EmailRenderController extends Controller
@@ -19,7 +27,7 @@ class EmailRenderController extends Controller
 
         // Signed URL verification (session-free auth on the render subdomain).
         if (! $request->hasValidSignature()) {
-            \Illuminate\Support\Facades\Log::warning('[Render] Signature validation failed or brute force attempt', [
+            Log::warning('[Render] Signature validation failed or brute force attempt', [
                 'ip' => $request->ip(),
                 'url' => $request->fullUrl(),
             ]);
@@ -35,10 +43,10 @@ class EmailRenderController extends Controller
 
         // 1B: Render Endpoint General Rate Limit — Per User
         $renderRateLimitKey = "email_render:{$userId}";
-        if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($renderRateLimitKey, 60)) {
+        if (RateLimiter::tooManyAttempts($renderRateLimitKey, 60)) {
             abort(429, 'Render rate limit exceeded.');
         }
-        \Illuminate\Support\Facades\RateLimiter::hit($renderRateLimitKey, 60);
+        RateLimiter::hit($renderRateLimitKey, 60);
 
         // RSS/YouTube items keep their body in the database; Gmail bodies are
         // never stored and are fetched on demand.
@@ -48,33 +56,33 @@ class EmailRenderController extends Controller
         if (empty($content) && $email->message_id && str_starts_with($email->message_id, 'gmail:')) {
             // 1A: On-demand fetch rate limiting
             $privacyRateLimitKey = "privacy_render:{$email->user_id}";
-            if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($privacyRateLimitKey, 20)) {
+            if (RateLimiter::tooManyAttempts($privacyRateLimitKey, 20)) {
                 abort(429, 'Too many email fetch requests. Please wait.');
             }
-            \Illuminate\Support\Facades\RateLimiter::hit($privacyRateLimitKey, 60);
+            RateLimiter::hit($privacyRateLimitKey, 60);
 
             $cacheKey = "user:{$email->user_id}:email:{$email->message_id}";
 
             try {
-                $content = \Illuminate\Support\Facades\Cache::remember($cacheKey, now()->addMinutes(15), function () use ($email) {
-                    $extractionService = app(\App\Services\EmailExtractionService::class);
+                $content = Cache::remember($cacheKey, now()->addMinutes(15), function () use ($email) {
+                    $extractionService = app(EmailExtractionService::class);
 
                     return $extractionService->fetchEmailBodyOnDemand($email->user_id, $email->message_id);
                 });
-            } catch (\App\Exceptions\GoogleReconnectRequiredException $e) {
+            } catch (GoogleReconnectRequiredException $e) {
                 $reconnectRequired = true;
                 $content = null;
-            } catch (\App\Exceptions\GoogleAuthException $e) {
+            } catch (GoogleAuthException $e) {
                 $reconnectRequired = false;
                 $content = null;
             }
 
             $duration = round((microtime(true) - $start) * 1000, 2);
-            \Illuminate\Support\Facades\Log::info("[Email render] ✅ Gmail content ready in controller after {$duration}ms for message: {$email->message_id}");
+            Log::info("[Email render] ✅ Gmail content ready in controller after {$duration}ms for message: {$email->message_id}");
         }
 
         if (empty($content)) {
-            if ($email->thumbnail && $email->source_type === \App\Enums\SourceType::Rss) {
+            if ($email->thumbnail && $email->source_type === SourceType::Rss) {
                 $thumbUrl = e($email->thumbnail);
                 $videoUrl = e($email->original_url);
                 $isYoutube = str_contains($email->original_url ?? '', 'youtube.com') || str_contains($email->original_url ?? '', 'youtu.be');
@@ -186,11 +194,11 @@ class EmailRenderController extends Controller
         }
 
         // --- SECURITY: Sanitize HTML content before rendering ---
-        if ($email->source_type === \App\Enums\SourceType::Rss) {
-            $bodyContent = \Mews\Purifier\Facades\Purifier::clean($bodyContent);
+        if ($email->source_type === SourceType::Rss) {
+            $bodyContent = Purifier::clean($bodyContent);
         }
 
-        $isRss = $email->source_type === \App\Enums\SourceType::Rss;
+        $isRss = $email->source_type === SourceType::Rss;
         $showExcerpt = false;
         $originalUrl = $email->original_url;
 
@@ -206,7 +214,7 @@ class EmailRenderController extends Controller
 
         $duration = (microtime(true) - $start) * 1000;
 
-        \Illuminate\Support\Facades\Log::debug("[Render] DIAGNOSTIC: show finished in {$duration}ms", ['id' => $email->id]);
+        Log::debug("[Render] DIAGNOSTIC: show finished in {$duration}ms", ['id' => $email->id]);
 
         /**
          * 6. Blade view with Security Headers

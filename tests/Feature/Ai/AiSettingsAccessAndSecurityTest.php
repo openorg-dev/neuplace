@@ -7,6 +7,7 @@ use App\Livewire\Settings\AiSettings as AiSettingsComponent;
 use App\Livewire\Settings\SourceSettings;
 use App\Models\AiSetting;
 use App\Models\User;
+use App\Services\Ai\AiSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -224,13 +225,13 @@ it('refuses invalid model names with path characters, query characters, spaces, 
 
     expect(AiSetting::where('provider', 'gemini')->exists())->toBeFalse();
 
-    app(\App\Services\Ai\AiSettings::class)->save(AiProvider::Gemini, 'fake-key-settings-1234', null, 'gemini-2.5-flash');
+    app(AiSettings::class)->save(AiProvider::Gemini, 'fake-key-settings-1234', null, 'gemini-2.5-flash');
 
     Livewire::test(AiSettingsComponent::class)
         ->call('updateConnection', 'gemini', '', null, $badModel)
         ->assertHasErrors(['model']);
 
-    expect(app(\App\Services\Ai\AiSettings::class)->resolve(AiProvider::Gemini)->model)->toBe('gemini-2.5-flash');
+    expect(app(AiSettings::class)->resolve(AiProvider::Gemini)->model)->toBe('gemini-2.5-flash');
     Http::assertNothingSent();
 })->with([
     'slash' => ['gemini-2.5-flash/extra'],
@@ -251,13 +252,13 @@ it('validates Ollama addresses and rejects non-HTTP schemes and URLs with user i
 
     expect(AiSetting::where('provider', 'ollama')->exists())->toBeFalse();
 
-    app(\App\Services\Ai\AiSettings::class)->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
+    app(AiSettings::class)->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
 
     Livewire::test(AiSettingsComponent::class)
         ->call('updateConnection', AiProvider::Ollama->value, null, $badUrl, 'llama3.2:3b')
         ->assertHasErrors(['url']);
 
-    expect(app(\App\Services\Ai\AiSettings::class)->resolve(AiProvider::Ollama)->url)->toBe('http://ollama.local:11434');
+    expect(app(AiSettings::class)->resolve(AiProvider::Ollama)->url)->toBe('http://ollama.local:11434');
     Http::assertNothingSent();
 })->with([
     'empty' => [''],
@@ -320,13 +321,13 @@ it('refuses typed API keys containing spaces or non-ASCII characters on connect 
 
     expect(AiSetting::where('provider', 'gemini')->exists())->toBeFalse();
 
-    app(\App\Services\Ai\AiSettings::class)->save(AiProvider::Gemini, 'fake-valid-key-1234', null, null);
+    app(AiSettings::class)->save(AiProvider::Gemini, 'fake-valid-key-1234', null, null);
 
     Livewire::test(AiSettingsComponent::class)
         ->call('updateConnection', 'gemini', $badKey, null, null)
         ->assertHasErrors(['apiKey']);
 
-    expect(app(\App\Services\Ai\AiSettings::class)->resolve(AiProvider::Gemini)->apiKey)->toBe('fake-valid-key-1234');
+    expect(app(AiSettings::class)->resolve(AiProvider::Gemini)->apiKey)->toBe('fake-valid-key-1234');
     Http::assertNothingSent();
 })->with([
     'space' => ['fake key with spaces'],
@@ -369,7 +370,7 @@ it('keeps the active provider active when an inactive provider is disconnected',
     allowCeUser($owner);
     $this->actingAs($owner);
 
-    $aiSettings = app(\App\Services\Ai\AiSettings::class);
+    $aiSettings = app(AiSettings::class);
     $aiSettings->save(AiProvider::Gemini, 'fake-key-gemini-1111', null, null);
     $aiSettings->save(AiProvider::Ollama, null, 'http://ollama.local:11434', 'llama3.2:3b');
 

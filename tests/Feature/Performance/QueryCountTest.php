@@ -8,6 +8,8 @@ use App\Models\Integration;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\Viewer\SourcePayloadBuilder;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +40,7 @@ function recordRequestQueries(callable $callback): array
     try {
         $callback();
     } finally {
-        DB::getEventDispatcher()->forget(\Illuminate\Database\Events\QueryExecuted::class);
+        DB::getEventDispatcher()->forget(QueryExecuted::class);
     }
 
     $counts = [];
@@ -159,10 +161,17 @@ it('keeps updates page queries bounded and avoids duplicate unread count and use
 
     expect($result['total'])->toBeLessThanOrEqual(40);
 
+    // The badge count and Spotlight's own count (which leaves out muted sources) are two different
+    // queries; each runs exactly once.
     $unreadCountQueries = collect($result['counts'])
-        ->filter(fn ($count, $sql) => str_contains($sql, 'select count(*) as aggregate from "extracted_emails"') && str_contains($sql, '"read_at" is null'))
+        ->filter(fn ($count, $sql) => str_contains($sql, 'select count(*) as aggregate from "extracted_emails"') && str_contains($sql, '"read_at" is null') && ! str_contains($sql, 'not exists'))
         ->sum();
     expect($unreadCountQueries)->toBe(1);
+
+    $spotlightUnreadCountQueries = collect($result['counts'])
+        ->filter(fn ($count, $sql) => str_contains($sql, 'select count(*) as aggregate from "extracted_emails"') && str_contains($sql, '"read_at" is null') && str_contains($sql, 'not exists'))
+        ->sum();
+    expect($spotlightUnreadCountQueries)->toBe(1);
 
     $userFindQueries = collect($result['counts'])
         ->filter(fn ($count, $sql) => str_contains($sql, 'from "users" where "users"."id" = ?'))
@@ -211,13 +220,13 @@ it('produces identical payload from SourcePayloadBuilder::build and buildBatch i
             'custom_domain' => 'custom.example.com',
         ]);
 
-    $single = \App\Services\Viewer\SourcePayloadBuilder::build((int) $sources[0]->id);
-    $batch = \App\Services\Viewer\SourcePayloadBuilder::buildBatch([(int) $sources[0]->id, (int) $sources[2]->id]);
+    $single = SourcePayloadBuilder::build((int) $sources[0]->id);
+    $batch = SourcePayloadBuilder::buildBatch([(int) $sources[0]->id, (int) $sources[2]->id]);
 
     expect($batch)->toHaveKey((int) $sources[0]->id)
         ->and($batch[(int) $sources[0]->id])->toEqual($single);
 
-    $singleWatched = \App\Services\Viewer\SourcePayloadBuilder::build((int) $sources[2]->id);
+    $singleWatched = SourcePayloadBuilder::build((int) $sources[2]->id);
     expect($batch[(int) $sources[2]->id])->toEqual($singleWatched);
 });
 

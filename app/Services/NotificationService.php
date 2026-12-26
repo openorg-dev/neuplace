@@ -2,9 +2,16 @@
 
 namespace App\Services;
 
+use App\Events\NotificationCreated;
+use App\Models\Integration;
+use App\Models\PulseEvent;
+use App\Models\User;
 use App\Models\UserNotification;
+use App\Recon\DTO\ReconContext;
+use App\Recon\ReconEngine;
+use App\Services\Pulse\Presenters\IntelligencePresenter;
+use App\Services\Pulse\PulseEventRepository;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -12,14 +19,14 @@ use Illuminate\Support\Str;
 class NotificationService
 {
     /**
-     * @var array<int|string, callable(\App\Models\User|null, self): array<int, array<string, mixed>>>
+     * @var array<int|string, callable(User|null, self): array<int, array<string, mixed>>>
      */
     private static array $alertProviders = [];
 
     /**
      * Register an external dynamic alert provider (e.g. from optional modules).
      *
-     * @param  callable(\App\Models\User|null, self): array<int, array<string, mixed>>  $provider
+     * @param  callable(User|null, self): array<int, array<string, mixed>>  $provider
      */
     public static function registerAlertProvider(callable $provider, ?string $key = null): void
     {
@@ -56,7 +63,7 @@ class NotificationService
     ): ?UserNotification {
         // 1. User Preference Check (Opt-out)
         // Avoid N+1 by checking if we already have the user model or just doing a lean query
-        $user = \App\Models\User::select('id', 'preferences')->find($userId);
+        $user = User::select('id', 'preferences')->find($userId);
         if ($user && ! $user->wantsNotification($type)) {
             return null; // User opted out of this specific notification type
         }
@@ -110,7 +117,7 @@ class NotificationService
             }
 
             // 4. Dispatch Events (Broadcast for background jobs and non-Livewire contexts to others)
-            broadcast(new \App\Events\NotificationCreated($notification))->toOthers();
+            broadcast(new NotificationCreated($notification))->toOthers();
 
             return $notification;
         } catch (\Exception $e) {
@@ -151,8 +158,8 @@ class NotificationService
 
         // 2. Google Connection Expired (Integration Domain)
         if (
-            ! \App\Services\OnboardingStatusService::isNewUser() &&
-            \App\Services\OnboardingStatusService::isGoogleTokenInvalid()
+            ! OnboardingStatusService::isNewUser() &&
+            OnboardingStatusService::isGoogleTokenInvalid()
         ) {
             $token = auth()->user()->googleToken;
             $isPermissionIssue = $token && $token->last_error === 'insufficient_permissions';
@@ -183,8 +190,8 @@ class NotificationService
 
         // 2.5 Pending Integrations
         if ($user) {
-            $pendingIntegrations = \App\Models\Integration::where('user_id', $user->id)
-                ->whereIn('phase', [\App\Models\Integration::PHASE_PENDING, \App\Models\Integration::PHASE_CONNECTING])
+            $pendingIntegrations = Integration::where('user_id', $user->id)
+                ->whereIn('phase', [Integration::PHASE_PENDING, Integration::PHASE_CONNECTING])
                 ->get();
 
             foreach ($pendingIntegrations as $pendingIntegration) {
@@ -206,6 +213,21 @@ class NotificationService
             }
         }
 
+        if ($user && app(SyncOnStartService::class)->isActive($user->id)) {
+            $alerts[] = [
+                'id' => 'sync_on_start_active',
+                'type' => 'integration.sync.active',
+                'message' => 'Syncing your updates...',
+                'meta' => [],
+                'is_dismissible' => false,
+                'display_mode' => 'notice',
+                'ui_config' => [
+                    'style' => 'info',
+                    'icon' => 'arrows-clockwise',
+                ],
+            ];
+        }
+
         foreach (self::$alertProviders as $provider) {
             foreach ($provider($user, $this) as $alert) {
                 $alerts[] = $alert;
@@ -216,97 +238,98 @@ class NotificationService
     }
 
     /**
-     * 🛰️ Pulse Intelligence Bridge: Convert Signal Engine insights into notices.
+     * Ranked Pulse candidates for a user. Has no side effects: it neither records
+     * events nor expires any.
+     *
+     * Each entry carries the notice and whether it comes from a fresh engine
+     * insight (`fresh`) or was recovered from a stored, still-active event.
+     *
+     * @return array<int, array{notice: array<string, mixed>, fresh: bool}>
      */
-    public function getDynamicPulseInsights(int $userId): array
+    public function getPulseCandidates(int $userId): array
     {
-        $ttl = config('pulse.debug') ? now()->addSeconds(30) : now()->addMinutes(10);
-
-        return Cache::remember("user.{$userId}.pulse_notices_v1", $ttl, function () use ($userId) {
-            $notices = [];
-            $user = \App\Models\User::find($userId);
-            if (! $user) {
-                return [];
-            }
-
-            // 1. Real Engine Execution (Optional/Background)
-            try {
-                $builder = app(\App\Services\Pulse\PulseDatasetBuilder::class);
-                $engine = app(\App\Services\Pulse\PulseEngine::class);
-                $dataset = $builder->build($user);
-
-                $currentInsights = $engine->run($user, $dataset);
-
-                $notices = $this->processInsightsIntoNotices($user, collect($currentInsights));
-            } catch (\Exception $e) {
-                Log::error('Pulse Engine execution skipped in NotificationService: '.$e->getMessage());
-            }
-
-            return $notices ?? [];
-        });
-    }
-
-    public function getDynamicPulseInsightsViaRecon(int $userId): array
-    {
-        $user = \App\Models\User::find($userId);
+        $user = User::find($userId);
         if (! $user || $user->isLearningSources()) {
             return [];
         }
 
-        $context = new \App\Recon\DTO\ReconContext(user: $user);
-        $result = app(\App\Recon\ReconEngine::class)->runModule('pulse', $user, $context);
+        $context = new ReconContext(user: $user);
+        $result = app(ReconEngine::class)->runModule('pulse', $user, $context);
 
         if (! $result) {
             return [];
         }
 
-        return $this->processInsightsIntoNotices($user, collect($result->signals));
+        return $this->computePulseCandidates($user, collect($result->signals));
     }
 
-    private function processInsightsIntoNotices(\App\Models\User $user, \Illuminate\Support\Collection $currentInsights): array
+    /**
+     * Record the list that is shown and expire the active events that are not on it.
+     *
+     * @param  array<int, string>  $visibleNoticeIds  Notice ids of every card on the list
+     * @param  array<int, array<string, mixed>>  $newNotices  Notices that enter the list now and need an event row
+     */
+    public function commitPulseList(User $user, array $visibleNoticeIds, array $newNotices): void
     {
-        $eventsRepo = app(\App\Services\Pulse\PulseEventRepository::class);
-        $notices = [];
+        $eventsRepo = app(PulseEventRepository::class);
+
+        foreach ($newNotices as $notice) {
+            $sourceId = $notice['meta']['source_id'] ?? null;
+            $eventsRepo->record($user, $notice['meta']['pulse_key'], $sourceId !== null ? (int) $sourceId : null, $notice);
+        }
+
+        $lifetimeHours = config('pulse.lifetimes.default', 48);
+        $graceHours = config('pulse.lifetimes.read_grace_period_hours', 12);
+
+        $expiredIds = PulseEvent::where('user_id', $user->id)
+            ->whereIn('status', ['unread', 'read'])
+            // Only events the active query could still show; older rows are already out of view.
+            ->where(function ($q) use ($lifetimeHours, $graceHours) {
+                $q->where('shown_at', '>=', now()->subHours($lifetimeHours))
+                    ->orWhere('acted_at', '>=', now()->subHours($graceHours));
+            })
+            ->get(['id', 'insight_key', 'source_id'])
+            ->reject(function (PulseEvent $event) use ($visibleNoticeIds) {
+                $sourceIdStr = $event->source_id !== null ? (string) $event->source_id : '';
+                $noticeId = 'p:'.$event->insight_key.($sourceIdStr !== '' ? ':'.$sourceIdStr : '');
+
+                return in_array($noticeId, $visibleNoticeIds, true);
+            })
+            ->pluck('id')
+            ->all();
+
+        if ($expiredIds !== []) {
+            PulseEvent::whereIn('id', $expiredIds)
+                ->update(['status' => 'expired']);
+        }
+    }
+
+    /**
+     * @return array<int, array{notice: array<string, mixed>, fresh: bool}>
+     */
+    private function computePulseCandidates(User $user, Collection $currentInsights): array
+    {
+        $entries = [];
         $userId = $user->id;
 
         // A. Load Active Pulse Events from DB (Persistent Tasks within Lifetime)
         $lifetimeHours = config('pulse.lifetimes.default', 48);
-        $graceHours = config('pulse.lifetimes.read_grace_period_hours', 12);
-        $maxReadItems = config('pulse.lifetimes.max_read_items', 5);
 
-        $activeEvents = \App\Models\PulseEvent::where('user_id', $userId)
-            ->where('status', '!=', 'dismissed')
-            ->where(function ($q) use ($lifetimeHours, $graceHours) {
-                $q->where(function ($sub) use ($lifetimeHours) {
-                    $sub->where('status', 'unread')
-                        ->where('shown_at', '>=', now()->subHours($lifetimeHours));
-                })
-                    ->orWhere(function ($sub) use ($graceHours) {
-                        $sub->where('status', 'read')
-                            ->where('acted_at', '>=', now()->subHours($graceHours));
-                    });
-            })
-            ->orderByDesc('acted_at')
+        $activeEvents = PulseEvent::where('user_id', $userId)
+            ->where('status', 'unread')
+            ->where('shown_at', '>=', now()->subHours($lifetimeHours))
+            ->orderByDesc('shown_at')
             ->get();
 
-        $unreadEvents = $activeEvents->where('status', 'unread');
-        $readEvents = $activeEvents->where('status', 'read')->take($maxReadItems);
-
-        $activeEvents = $unreadEvents->merge($readEvents)
-            ->sortByDesc('shown_at')
-            ->values();
-
-        // C. Record & Format Current Insights
+        // C. Format Current Insights
         $processedKeys = [];
         $processedSourceIds = [];
 
         foreach ($currentInsights as $insight) {
-            $formatted = app(\App\Services\Pulse\Presenters\IntelligencePresenter::class)->format($insight);
+            $formatted = app(IntelligencePresenter::class)->format($insight);
             $notice = $this->mapInsightToNotice($formatted);
 
-            $eventsRepo->record($user, $insight->key, $insight->sourceId, $notice);
-
-            $notices[] = $notice;
+            $entries[] = ['notice' => $notice, 'fresh' => true];
             $processedKeys[] = $notice['id'];
             if ($insight->sourceId) {
                 $processedSourceIds[] = (int) $insight->sourceId;
@@ -326,11 +349,7 @@ class NotificationService
             }
 
             if ($event->payload) {
-                $payload = $event->payload;
-                if ($event->status === 'read') {
-                    $payload['is_read'] = true;
-                }
-                $notices[] = $payload;
+                $entries[] = ['notice' => $event->payload, 'fresh' => false];
 
                 if ($event->source_id) {
                     $processedSourceIds[] = (int) $event->source_id;
@@ -338,9 +357,7 @@ class NotificationService
             }
         }
 
-        $maxVisible = config('pulse.limits.max_visible', 4);
-
-        return array_slice($notices, 0, $maxVisible);
+        return array_slice($entries, 0, config('pulse.limits.max_visible', 4));
     }
 
     /**
@@ -460,7 +477,7 @@ class NotificationService
      */
     public function getActiveNotifications(int $userId): Collection
     {
-        return \App\Models\UserNotification::where('user_id', $userId)
+        return UserNotification::where('user_id', $userId)
             ->whereIn('display_mode', ['alert', 'notice'])
             ->active()
             ->orderByDesc('updated_at')

@@ -1,8 +1,9 @@
 <?php
 
 use App\Domain\Updates\UpdateScorer;
+use Tests\TestCase;
 
-uses(Tests\TestCase::class);
+uses(TestCase::class);
 
 it('calculates sigmoid normalization correctly', function () {
     // Actually the code uses a linear weighted average capped at 100, but we test the ranking score
@@ -43,12 +44,30 @@ it('applies cold start protection for young sources', function () {
     expect(round($result['age_factor'], 2))->toBe(0.15);
 });
 
-it('decays spike boost if older than 12 hours', function () {
+it('ignores spike flags and never sets has_spike', function () {
     $scorer = new UpdateScorer;
-    // older than 12 hours (e.g. 13 hours old)
-    $update = ['created_at' => now()->subHours(13), 'has_spike' => true];
+    $noSpike = $scorer->score(['created_at' => now()->subHours(2), 'has_spike' => false], ['base_engagement' => 50]);
+    $withSpike = $scorer->score(['created_at' => now()->subHours(2), 'has_spike' => true], ['base_engagement' => 50]);
 
-    $result = $scorer->score($update, []);
+    expect($withSpike['has_spike'])->toBeFalse()
+        ->and($withSpike['ranking'])->toBe($noSpike['ranking']);
+});
 
-    expect($result['has_spike'])->toBeFalse(); // Qualified spike becomes false
+it('shifts freshness decay to the 24h entry point with 96h half-life and 336h cutoff', function () {
+    $scorer = new UpdateScorer;
+
+    // At 24h old, effectiveHoursOld = 0 -> freshnessScore = 100
+    // 0.60 * 100 + 0.30 * 100 + 0.10 * 100 = 100
+    $at24h = $scorer->score(['sent_at' => now()->subHours(24), 'read_at' => null], ['base_engagement' => 100.0]);
+    expect(round($at24h['ranking'], 1))->toBe(100.0);
+
+    // At 120h old (96h past 24h = 1 half-life), freshnessScore = exp(-1) * 100 ≈ 36.79
+    // 0.60 * 100 + 0.30 * 36.7879 + 0.10 * 100 = 81.036
+    $at120h = $scorer->score(['sent_at' => now()->subHours(120), 'read_at' => null], ['base_engagement' => 100.0]);
+    expect(round($at120h['ranking'], 1))->toBe(81.0);
+
+    // Past 336h (14d) cutoff -> freshnessScore = 0
+    // 0.60 * 100 + 0.30 * 0 + 0.10 * 100 = 70
+    $pastCutoff = $scorer->score(['sent_at' => now()->subHours(337), 'read_at' => null], ['base_engagement' => 100.0]);
+    expect(round($pastCutoff['ranking'], 1))->toBe(70.0);
 });

@@ -3,13 +3,6 @@
 return [
     /*
     |--------------------------------------------------------------------------
-    | Cache Versioning
-    |--------------------------------------------------------------------------
-    */
-    'cache_version' => env('SPOTLIGHT_CACHE_VERSION', 6),
-
-    /*
-    |--------------------------------------------------------------------------
     | Polling Interval (seconds)
     |--------------------------------------------------------------------------
     */
@@ -32,7 +25,7 @@ return [
     |--------------------------------------------------------------------------
     */
     'limits' => [
-        'default' => 6,
+        'default' => 4,
         'thresholds' => [
             14 => 0,   // < 15 unread -> hide spotlight (avoids Today duplication)
             30 => 2,
@@ -58,14 +51,13 @@ return [
     | Engine Guardrails
     |--------------------------------------------------------------------------
     |
-    | Constraints applied during the Spotlight generation phase to ensure
+    | Constraints applied during Spotlight selection to ensure
     | diversity and stability.
     |
     */
     'guardrails' => [
-        'diversity_max_per_source' => 3,     // Max items from a single source
+        'diversity_max_per_source' => 1,     // Max items from a single source (one pick per source)
         'onboarding_delay_hours' => 24,      // Exclude new sources < 24h old
-        'cache_duration_hours' => 6,         // How long to cache the spotlight snapshot
     ],
 
     /*
@@ -85,12 +77,10 @@ return [
         ],
         'bonuses' => [
             'discovery' => 15, // Bonus for sources < 7 days old
-            'spike' => 10,     // Bonus for qualified spikes
         ],
         'decay' => [
-            'cutoff_hours' => 168,      // Items older than this get 0 freshness score
-            'half_life_hours' => 48,    // Exponential decay half-life
-            'spike_validity_hours' => 12, // How long a spike bonus remains valid
+            'cutoff_hours' => 336,      // Items older than this (14 days) get 0 freshness score
+            'half_life_hours' => 96,    // Exponential decay half-life (from 24h entry point)
         ],
         'thresholds' => [
             // Normal user (≥ early_user_days)

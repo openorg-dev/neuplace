@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Livewire\Sources\Index;
 use App\Livewire\Sources\ViewerList;
 use App\Models\Source;
 use App\Models\User;
@@ -145,7 +146,7 @@ it('offers no link at all while the classification has not run', function () {
 it('shows the topic on the source list row, and only the topic', function () {
     followedSourceWithTags($this->user, 'design', 'publication');
 
-    Livewire::test(\App\Livewire\Sources\Index::class)
+    Livewire::test(Index::class)
         ->assertSee(config('tagging.topics.design.label'))
         // Only one badge per row on the source list.
         ->assertDontSee(config('tagging.purposes.publication.label'))
@@ -156,7 +157,7 @@ it('shows the topic on the source list row, and only the topic', function () {
 it('shows the kind on the source list row when there is no topic', function () {
     followedSourceWithTags($this->user, null, 'social_notifications');
 
-    Livewire::test(\App\Livewire\Sources\Index::class)
+    Livewire::test(Index::class)
         ->assertSee(config('tagging.purposes.social_notifications.label'))
         ->assertSee('topics\/social_notifications\/viewer', escape: false);
 });
@@ -165,7 +166,7 @@ it('marks a classified source with nothing to show on the source list row', func
     $source = followedSourceWithTags($this->user, null, 'publication');
     $source->update(['status_tagging' => Source::STATUS_SUCCESS]);
 
-    Livewire::test(\App\Livewire\Sources\Index::class)
+    Livewire::test(Index::class)
         ->assertSee('Uncategorized');
 });
 
@@ -173,7 +174,7 @@ it('stays quiet on the source list row while the classification has not run', fu
     $source = followedSourceWithTags($this->user, null, null);
     $source->update(['status_tagging' => Source::STATUS_PENDING]);
 
-    Livewire::test(\App\Livewire\Sources\Index::class)
+    Livewire::test(Index::class)
         ->assertOk()
         ->assertDontSee('Uncategorized');
 });

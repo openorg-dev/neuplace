@@ -2,9 +2,11 @@
 
 namespace App\Traits;
 
+use App\Exceptions\RateLimitException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -28,7 +30,7 @@ trait WithAuthorizationChecks
 
         if (RateLimiter::tooManyAttempts($rateLimitKey, $maxAttempts)) {
             $seconds = RateLimiter::availableIn($rateLimitKey);
-            throw new \App\Exceptions\RateLimitException('Too many attempts. Please try again later.', $seconds);
+            throw new RateLimitException('Too many attempts. Please try again later.', $seconds);
         }
 
         RateLimiter::hit($rateLimitKey, $decaySeconds);
@@ -54,7 +56,7 @@ trait WithAuthorizationChecks
         $this->ensureUserIsAuthenticated();
         $user = auth()->user();
 
-        $query = in_array(\Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive($modelClass))
+        $query = in_array(SoftDeletes::class, class_uses_recursive($modelClass))
           ? $modelClass::withTrashed()
           : $modelClass::query();
 

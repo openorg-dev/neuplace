@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\SyncRssSourcesDispatchJob;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -23,5 +24,8 @@ it('makes zero outbound HTTP calls or telemetry dispatches in CE build', functio
     $this->get('/settings/viewer')->assertOk();
 
     Http::assertNothingSent();
-    Queue::assertNothingPushed();
+
+    // Opening /updates may queue the user's own RSS refresh (sync on start). That is a feature job
+    // for the user's sources, not telemetry; nothing else may be queued.
+    expect(array_keys(Queue::pushedJobs()))->each->toBe(SyncRssSourcesDispatchJob::class);
 });

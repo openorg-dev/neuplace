@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -12,13 +13,13 @@ return new class extends Migration
     public function up(): void
     {
         // Safety check: ensure all message_ids follow the convention
-        $invalidCount = \Illuminate\Support\Facades\DB::table('extracted_emails')
+        $invalidCount = DB::table('extracted_emails')
             ->where('message_id', 'NOT LIKE', 'gmail:%')
             ->where('message_id', 'NOT LIKE', 'rss:%')
             ->count();
 
         if ($invalidCount > 0) {
-            throw new \Exception("Migration aborted: $invalidCount records found without message_id prefix.");
+            throw new Exception("Migration aborted: $invalidCount records found without message_id prefix.");
         }
 
         Schema::table('extracted_emails', function (Blueprint $table) {

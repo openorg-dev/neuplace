@@ -247,10 +247,31 @@ class AiSettings extends Component
 
         $becameActive = ! $hadUsableActive || $previous !== $selected;
         $aiSettings->activate($selected);
+        $this->acceptForOwner($selected);
         $health->record($config, null, becameActive: $becameActive);
 
         unset($this->results[$selected->value]);
         $this->announceChange();
+    }
+
+    /**
+     * The owner confirmed the switch in the "Use" modal, which says where source
+     * information will go, so their own auto-tagging consent moves with it. Runs
+     * before the health record, whose backfill then includes the owner's waiting
+     * sources. Other users still accept in Settings > Content.
+     */
+    private function acceptForOwner(AiProvider $provider): void
+    {
+        $user = auth()->user();
+
+        if (! $user->usesAutoTagging() || $user->acceptsAiProvider($provider)) {
+            return;
+        }
+
+        $preferences = $user->preferences ?? [];
+        $preferences['auto_tagging_consented_at'] = now()->toIso8601String();
+        $preferences['auto_tagging_provider'] = $provider->value;
+        $user->update(['preferences' => $preferences]);
     }
 
     public function testConnection(string $provider): void

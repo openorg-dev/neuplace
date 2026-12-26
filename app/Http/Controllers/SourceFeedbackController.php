@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\SourceFeedback;
+use App\Services\NotificationService;
 use Illuminate\Http\Request;
 
 class SourceFeedbackController extends Controller
@@ -31,9 +33,9 @@ class SourceFeedbackController extends Controller
         // user_id ekle
         $data['user_id'] = auth()->id();
 
-        $feedback = \App\Models\SourceFeedback::create($data);
+        $feedback = SourceFeedback::create($data);
 
-        app(\App\Services\NotificationService::class)->notify(
+        app(NotificationService::class)->notify(
             userId: auth()->id(),
             type: 'source.feedback_received',
             message: 'Feedback submitted successfully!',

@@ -1,5 +1,17 @@
-<div>
-  @if (count($pulseInsights) > 0)
+<div @if ($needsRetry) wire:poll.3s="loadPulseInsights" @endif>
+
+  <section class="flex flex-col">
+    <div class="flex items-center gap-4 mb-4">
+      <x-ui.section-header title="Pulse" margin-bottom="" />
+
+      <div>
+        @if ($hasNewItems)
+          <x-ui.new-items-banner wire:click="applyNewItems" />
+        @endif
+      </div>
+    </div>
+
+    @if (count($pulseInsights) > 0)
     <div class="flex flex-col gap-2 w-full">
       @foreach ($pulseInsights as $insight)
         <x-ui.list-card
@@ -63,5 +75,10 @@
         </x-ui.list-card>
       @endforeach
     </div>
+  @elseif ($hasRecentActivity)
+    <x-ui.section-empty :message="__('All caught up.')" />
+  @else
+    <x-ui.section-empty :message="__('No recommendations yet.')" />
   @endif
+  </section>
 </div>

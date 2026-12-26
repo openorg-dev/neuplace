@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\AiProvider;
+use App\Jobs\ClassifySourceJob;
 use App\Livewire\Settings\AiSettings as AiSettingsComponent;
 use App\Models\AiSetting;
 use App\Models\User;
@@ -464,5 +465,5 @@ it('gives Ollama time to load a model and says so when it still does not answer'
 
     expect(AiSetting::count())->toBe(0)
         ->and($timeout)->toBeGreaterThan(30)
-        ->and($timeout)->toBeLessThan((new \App\Jobs\ClassifySourceJob(1, 1))->timeout);
+        ->and($timeout)->toBeLessThan((new ClassifySourceJob(1, 1))->timeout);
 });

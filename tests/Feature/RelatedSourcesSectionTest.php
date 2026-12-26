@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Livewire\Sources\Show;
 use App\Livewire\Sources\ViewerList;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
@@ -192,7 +193,7 @@ it('renders the section on the full source page too', function () {
     $neighbour = followedFor($user, ['topic' => 'design', 'status_tagging' => Source::STATUS_SUCCESS]);
     updateFrom($user, $neighbour, 'Designing for attention');
 
-    Livewire::test(\App\Livewire\Sources\Show::class, ['source' => $source])
+    Livewire::test(Show::class, ['source' => $source])
         ->assertSee('More in '.config('tagging.topics.design.label'))
         ->assertSee('Designing for attention');
 });

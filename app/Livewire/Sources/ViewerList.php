@@ -3,9 +3,17 @@
 namespace App\Livewire\Sources;
 
 use App\Domain\Sources\DTO\SourceDTO;
+use App\Domain\Updates\BurstGrouper;
+use App\Domain\Updates\DTO\UpdateDTO;
 use App\Livewire\BaseUpdates;
 use App\Models\Source;
+use App\Services\Tagging\TaggingVocabulary;
+use App\Services\UserSourceSettingService;
+use App\Support\EmailRenderUrl;
+use App\Support\OriginalUrl;
 use App\Traits\Sources\HasRelatedSources;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
 
@@ -41,7 +49,7 @@ class ViewerList extends BaseUpdates
 
         // Reset the sidebar unread dot for this visit.
         if ($this->sourceId && auth()->id()) {
-            app(\App\Services\UserSourceSettingService::class)->markViewed(auth()->id(), $this->sourceId);
+            app(UserSourceSettingService::class)->markViewed(auth()->id(), $this->sourceId);
         }
 
         parent::mount();
@@ -52,7 +60,7 @@ class ViewerList extends BaseUpdates
 
         // 🌿 Transform source for Masthead (Handle both Model and pre-transformed Array)
         if ($this->source) {
-            if ($this->source instanceof \App\Models\Source) {
+            if ($this->source instanceof Source) {
                 $metrics = $this->resolveMetricsForSource($this->sourceId);
                 $this->source = SourceDTO::fromModel($this->source, $metrics)->toArray();
             } elseif (is_array($this->source) && empty($this->source['metrics'])) {
@@ -87,7 +95,7 @@ class ViewerList extends BaseUpdates
         }
     }
 
-    protected function loadUpdates(int $page = 1, int $perPage = 20): \Illuminate\Support\Collection
+    protected function loadUpdates(int $page = 1, int $perPage = 20): Collection
     {
         $paginator = $this->updateService->getSourceUpdates(
             auth()->id(),
@@ -101,12 +109,12 @@ class ViewerList extends BaseUpdates
         $this->totalCount = $paginator->total();
 
         // 🚀 NORMALIZE: Convert models to DTO arrays for consistency with BaseUpdates logic
-        $userForDto = \Illuminate\Support\Facades\Auth::user();
+        $userForDto = Auth::user();
         $tz = $userForDto?->timezone ?? 'UTC';
         $stripEmojis = $userForDto?->preferences['appearance']['strip_emojis'] ?? false;
 
         return collect($paginator->items())->map(function ($item) use ($tz, $stripEmojis) {
-            return \App\Domain\Updates\DTO\UpdateDTO::fromModel($item, null, $tz, $stripEmojis)->toLeanArray();
+            return UpdateDTO::fromModel($item, null, $tz, $stripEmojis)->toLeanArray();
         });
     }
 
@@ -125,7 +133,7 @@ class ViewerList extends BaseUpdates
     #[Computed]
     public function groupedUpdates(): array
     {
-        return app(\App\Domain\Updates\BurstGrouper::class)
+        return app(BurstGrouper::class)
             ->process(collect($this->updates), 'sent_at')
             ->toArray();
     }
@@ -134,7 +142,7 @@ class ViewerList extends BaseUpdates
     {
         // Fail-safe: Ensure source is transformed with metrics before hitting the view
         if ($this->source) {
-            if ($this->source instanceof \App\Models\Source) {
+            if ($this->source instanceof Source) {
                 $metrics = $this->resolveMetricsForSource($this->sourceId);
                 $this->source = SourceDTO::fromModel($this->source, $metrics)->toArray();
             } elseif (is_array($this->source) && (! isset($this->source['metrics']) || empty($this->source['metrics']))) {
@@ -201,8 +209,8 @@ class ViewerList extends BaseUpdates
             'publicId' => $itemObj->public_id,
             'formatted_date' => $itemObj->formatted_date ?? null,
             'context' => 'sources',
-            'url' => \App\Support\EmailRenderUrl::generate($itemObj->public_id, auth()->id()),
-            'originalUrl' => \App\Support\OriginalUrl::forPublicId($itemObj->public_id),
+            'url' => EmailRenderUrl::generate($itemObj->public_id, auth()->id()),
+            'originalUrl' => OriginalUrl::forPublicId($itemObj->public_id),
             'title' => $itemObj->subject,
             'source' => [
                 'id' => $this->sourceId,
@@ -213,7 +221,7 @@ class ViewerList extends BaseUpdates
                 'primary_domain' => $this->source['primary_domain'] ?? null,
                 'source_type' => $this->source['source_type'] ?? null,
                 'origin' => $this->source['origin'] ?? null,
-                'tag' => app(\App\Services\Tagging\TaggingVocabulary::class)->displayTagFor(
+                'tag' => app(TaggingVocabulary::class)->displayTagFor(
                     $this->source['topic'] ?? null,
                     $this->source['purpose'] ?? null,
                     $this->source['status_tagging'] ?? null,
@@ -249,9 +257,9 @@ class ViewerList extends BaseUpdates
 
     protected function refreshSource(): void
     {
-        $this->source = \App\Models\Source::forUser(auth()->id())->find($this->sourceId);
+        $this->source = Source::forUser(auth()->id())->find($this->sourceId);
         $metrics = $this->resolveMetricsForSource($this->sourceId);
-        $this->source = \App\Domain\Sources\DTO\SourceDTO::fromModel($this->source, $metrics)->toArray();
+        $this->source = SourceDTO::fromModel($this->source, $metrics)->toArray();
         $this->cachedSourceMetadata = null;
     }
 }

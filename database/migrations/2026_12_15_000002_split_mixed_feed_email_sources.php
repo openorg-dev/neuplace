@@ -64,7 +64,8 @@ return new class extends Migration
                         ->value('id');
 
                     if (! $emailSourceId) {
-                        $baseSlug = Str::slug($sourceName);
+                        // Str::slug can grow a name ("@" → "at"); keep it within the 255-character column.
+                        $baseSlug = rtrim(Str::substr(Str::slug($sourceName), 0, 255), '-');
                         $slug = $baseSlug;
 
                         if ($slug === '' || DB::table('sources')->where('slug', $slug)->exists()) {

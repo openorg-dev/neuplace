@@ -2,15 +2,21 @@
 
 namespace App\Models;
 
+use App\Enums\AiProvider;
+use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
+    /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
     public const DEFAULT_RETENTION_SETTINGS = [
@@ -161,14 +167,14 @@ class User extends Authenticatable
      * When Spotlight and Pulse start speaking: a few days after Gmail was first
      * connected. Null when Gmail was never connected.
      */
-    public function spotlightLearningEndsAt(): ?\Illuminate\Support\Carbon
+    public function spotlightLearningEndsAt(): ?Carbon
     {
-        $connectedAt = \App\Models\Integration::where('user_id', $this->id)
+        $connectedAt = Integration::where('user_id', $this->id)
             ->where('provider', 'gmail')
             ->value('created_at');
 
         return $connectedAt
-          ? \Illuminate\Support\Carbon::parse($connectedAt)->addDays((int) config('spotlight.learning_days', 3))
+          ? Carbon::parse($connectedAt)->addDays((int) config('spotlight.learning_days', 3))
           : null;
     }
 
@@ -187,13 +193,13 @@ class User extends Authenticatable
         return (bool) ($this->preferences['auto_tagging'] ?? false);
     }
 
-    public function acceptsAiProvider(\App\Enums\AiProvider $provider): bool
+    public function acceptsAiProvider(AiProvider $provider): bool
     {
         if (! $this->usesAutoTagging()) {
             return false;
         }
 
-        $accepted = $this->preferences['auto_tagging_provider'] ?? \App\Enums\AiProvider::Gemini->value;
+        $accepted = $this->preferences['auto_tagging_provider'] ?? AiProvider::Gemini->value;
 
         return $accepted === $provider->value;
     }
@@ -213,7 +219,7 @@ class User extends Authenticatable
      */
     public function setPreference(string $key, mixed $value): void
     {
-        \Illuminate\Support\Facades\DB::transaction(function () use ($key, $value) {
+        DB::transaction(function () use ($key, $value) {
             $fresh = self::query()->whereKey($this->getKey())->lockForUpdate()->first();
             if (! $fresh) {
                 return;
@@ -238,7 +244,7 @@ class User extends Authenticatable
      */
     public function getBackgroundImageUrlAttribute(): string
     {
-        return \Illuminate\Support\Facades\Cache::rememberForever("user_{$this->id}_bg_url", function () {
+        return Cache::rememberForever("user_{$this->id}_bg_url", function () {
             $prefs = $this->preferences['appearance'] ?? [];
             $showBackground = $prefs['show_background'] ?? true;
 
@@ -248,7 +254,7 @@ class User extends Authenticatable
 
             $custom = $prefs['background_image_path'] ?? null;
 
-            if ($custom && \Illuminate\Support\Facades\Storage::disk('public')->exists($custom)) {
+            if ($custom && Storage::disk('public')->exists($custom)) {
                 return asset('storage/'.$custom);
             }
 

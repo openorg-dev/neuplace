@@ -11,6 +11,7 @@ use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -133,7 +134,7 @@ class Milestone1ToggleTest extends TestCase
 
     public function test_global_disable_handler_toggles_disable_without_success_toast(): void
     {
-        \Illuminate\Support\Facades\DB::statement('PRAGMA ignore_check_constraints = 1;');
+        DB::statement('PRAGMA ignore_check_constraints = 1;');
 
         $user = User::factory()->create([
             'preferences' => ['has_seen_disable_modal' => true],

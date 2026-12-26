@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\YouTubeImportProgress;
 use Google\Service\YouTube;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -72,7 +73,7 @@ class YouTubeService
             }
 
             // Broadcast fetching progress
-            event(new \App\Events\YouTubeImportProgress($userId, 'fetching', $channels->count(), 0));
+            event(new YouTubeImportProgress($userId, 'fetching', $channels->count(), 0));
 
             $pageToken = $response->getNextPageToken();
         } while ($pageToken);

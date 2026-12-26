@@ -1,4 +1,4 @@
-@props(['title' => null, 'class' => ''])
+@props(['class' => ''])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark {{ $class }}">
 

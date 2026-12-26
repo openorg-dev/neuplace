@@ -12,6 +12,7 @@ use App\Validators\SourceValidator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Js;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
 class Edit extends Component
@@ -68,7 +69,7 @@ class Edit extends Component
         }
 
         $user = Auth::user();
-        $this->authorizeAction(\App\Models\Source::class, $this->source->id, 'update');
+        $this->authorizeAction(Source::class, $this->source->id, 'update');
 
         try {
             SourceValidator::validateMeta(
@@ -120,8 +121,8 @@ class Edit extends Component
                 Log::error('Source service failed', ['user_id' => $user->id, 'source_id' => $this->source->id]);
                 throw new \Exception('Service returned false');
             }
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            $setting = \App\Models\UserSourceSetting::where('user_id', $user->id)
+        } catch (ValidationException $e) {
+            $setting = UserSourceSetting::where('user_id', $user->id)
                 ->where('source_id', $this->source->id)
                 ->first();
             $oldName = $setting?->custom_name ?: $this->source->source_name ?: '';

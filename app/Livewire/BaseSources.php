@@ -3,11 +3,15 @@
 namespace App\Livewire;
 
 use App\Domain\Sources\DTO\SourceDTO;
+use App\Models\Source;
 use App\Models\UserSourceSetting;
 use App\Services\SourceService;
 use App\Traits\WithAuthorizationChecks;
+use App\Validators\SourceValidator;
 use App\View\Components\Avatar;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 abstract class BaseSources extends BaseComponent
 {
@@ -79,7 +83,7 @@ abstract class BaseSources extends BaseComponent
 
             $this->preloadSourceAvatars($this->sources);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('loadInitialSources failed: '.$e->getMessage()."\n".$e->getTraceAsString());
+            Log::error('loadInitialSources failed: '.$e->getMessage()."\n".$e->getTraceAsString());
             $this->hasError = true;
             $this->errorMessage = 'Failed to load sources';
 
@@ -136,21 +140,21 @@ abstract class BaseSources extends BaseComponent
         $setting = UserSourceSetting::where('user_id', Auth()->id())
             ->where('source_id', $sourceId)
             ->first();
-        $source = \App\Models\Source::find($sourceId);
+        $source = Source::find($sourceId);
 
         $oldName = $setting?->custom_name ?: $source?->source_name ?: '';
         $oldDomain = $setting?->custom_domain ?: $source?->primary_domain ?: '';
 
         try {
-            $this->authorizeAction(\App\Models\Source::class, $sourceId, 'update');
+            $this->authorizeAction(Source::class, $sourceId, 'update');
 
-            $validator = \App\Validators\SourceValidator::validateRename(Auth()->id(), $sourceId, $newName);
+            $validator = SourceValidator::validateRename(Auth()->id(), $sourceId, $newName);
 
             if ($validator->fails()) {
-                throw new \Illuminate\Validation\ValidationException($validator);
+                throw new ValidationException($validator);
             }
 
-            app(\App\Services\SourceService::class)->updateSourceMeta(
+            app(SourceService::class)->updateSourceMeta(
                 Auth()->id(),
                 $sourceId,
                 name: $newName
@@ -170,7 +174,7 @@ abstract class BaseSources extends BaseComponent
                 'itemId' => $sourceId,
                 'newName' => $newName,
             ]);
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             $this->notifyUser(
                 type: 'system.error',
                 message: $e->validator->errors()->first(),

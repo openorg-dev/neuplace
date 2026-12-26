@@ -8,7 +8,7 @@ use App\Models\User;
 use App\Services\NotificationService;
 use Livewire\Livewire;
 
-function userWithGmailConnectedAt(\DateTimeInterface $connectedAt): User
+function userWithGmailConnectedAt(DateTimeInterface $connectedAt): User
 {
     $user = User::factory()->create();
     $integration = Integration::forceCreate([
@@ -28,37 +28,26 @@ it('keeps Spotlight and Pulse quiet for the first days after Gmail is connected'
     $user = userWithGmailConnectedAt(now()->subHours(6));
 
     expect($user->isLearningSources())->toBeTrue()
-        ->and(app(NotificationService::class)->getDynamicPulseInsightsViaRecon($user->id))->toBe([]);
+        ->and(app(NotificationService::class)->getPulseCandidates($user->id))->toBe([]);
 
     Livewire::actingAs($user)->test(UserUpdates::class)
         ->call('loadFeeds')
         ->assertSet('spotlight', [])
         ->assertSee('Spotlight starts')
-        ->assertSee('hide for now');
+        ->assertDontSee('hide for now');
 });
 
-it('hides the learning block and header when hide_empty_spotlight is set', function () {
-    $user = userWithGmailConnectedAt(now()->subHours(6));
-
-    Livewire::actingAs($user)->test(UserUpdates::class)
-        ->call('loadFeeds')
-        ->assertSee('Spotlight starts')
-        ->call('hideEmptySpotlight')
-        ->assertDontSee('Spotlight starts')
-        ->assertDontSeeHtml('wire:click="hideEmptySpotlight"');
-
-    expect($user->fresh()->preferences['dashboard']['hide_empty_spotlight'] ?? false)->toBeTrue();
-});
-
-it('does not render the learning block when hide_empty_spotlight is already set', function () {
+it('keeps the learning block and header visible even when hide_empty_spotlight is stored in preferences', function () {
     $user = userWithGmailConnectedAt(now()->subHours(6));
     $user->update(['preferences' => ['dashboard' => ['hide_empty_spotlight' => true]]]);
 
     Livewire::actingAs($user)->test(UserUpdates::class)
         ->call('loadFeeds')
-        ->assertDontSee('Spotlight starts')
+        ->assertSee('Spotlight starts')
+        ->assertSeeText('Spotlight')
         ->assertDontSee('Pulse')
-        ->assertDontSeeText('Spotlight');
+        ->assertDontSee('hide for now')
+        ->assertDontSeeHtml('wire:click="hideEmptySpotlight"');
 });
 
 it('lets Spotlight speak once the learning period is over', function () {

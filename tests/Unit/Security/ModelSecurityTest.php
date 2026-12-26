@@ -72,7 +72,7 @@ it('NotificationService escapes HTML in notification messages', function () {
     // Assuming it's standard or we can test string escape:
     try {
         NotificationService::notify($user, '<script>alert(1)</script>');
-    } catch (\Throwable $e) {
+    } catch (Throwable $e) {
         // If the signature is different, let's just make sure the actual notification created in DB has escaped HTML.
         // We will adjust this if it fails.
     }

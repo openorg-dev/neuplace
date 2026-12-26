@@ -2,7 +2,12 @@
 
 namespace App\Traits;
 
+use App\Exceptions\RateLimitException;
+use App\Services\NotificationService;
 use App\Support\ComponentExceptionReporter;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 
 trait HandlesComponentExceptions
@@ -43,7 +48,7 @@ trait HandlesComponentExceptions
         $message = $overrideMessage ?? $this->friendlyErrorMessage($category);
 
         // 3) Handle rate limit meta
-        if ($e instanceof \App\Exceptions\RateLimitException) {
+        if ($e instanceof RateLimitException) {
             $extra['retry_after'] = $e->getSecondsUntilRetry();
             $message .= ' (Try again in '.$extra['retry_after'].' seconds)';
         }
@@ -80,10 +85,10 @@ trait HandlesComponentExceptions
     protected function categorizeException(\Throwable $e): string
     {
         return match (true) {
-            $e instanceof \Illuminate\Auth\Access\AuthorizationException => 'authorization',
-            $e instanceof \App\Exceptions\RateLimitException => 'rate_limit',
-            $e instanceof \Illuminate\Database\Eloquent\ModelNotFoundException => 'not_found',
-            $e instanceof \Illuminate\Database\QueryException => 'database',
+            $e instanceof AuthorizationException => 'authorization',
+            $e instanceof RateLimitException => 'rate_limit',
+            $e instanceof ModelNotFoundException => 'not_found',
+            $e instanceof QueryException => 'database',
             $e instanceof \DomainException => 'domain',
             $e instanceof \RuntimeException => 'runtime',
             default => 'general',
@@ -114,7 +119,7 @@ trait HandlesComponentExceptions
                     displayMode: 'toast'
                 );
             } else {
-                app(\App\Services\NotificationService::class)->notify(
+                app(NotificationService::class)->notify(
                     userId: auth()->id(),
                     type: $type,
                     message: $message,

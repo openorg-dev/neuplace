@@ -4,7 +4,7 @@
 @endphp
 
 @if ($status !== \App\Enums\AiConnectionStatus::Healthy)
-  <p class="px-4 pb-4 text-xs text-zinc-500">
+  <p class="px-4 md:px-5 pb-4 text-xs text-zinc-500">
     @can('ce-admin')
       @if ($status === \App\Enums\AiConnectionStatus::NotConfigured)
         Set up AI in

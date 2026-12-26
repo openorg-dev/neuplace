@@ -2,9 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Enums\SourceOrigin;
 use App\Events\Cache\SourcesChanged;
+use App\Helpers\SourceDescription;
 use App\Models\Source;
 use App\Models\UserSourceSetting;
+use App\Services\NotificationService;
 use App\Services\Tagging\SourceClassificationDispatcher;
 use App\Services\YouTubeService;
 use Illuminate\Bus\Queueable;
@@ -12,8 +15,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 class SyncUserYouTubeSubscriptionsJob implements ShouldQueue
 {
@@ -47,15 +50,15 @@ class SyncUserYouTubeSubscriptionsJob implements ShouldQueue
                     $channelId = $channel['channel_id'];
                     $feedUrl = "https://www.youtube.com/feeds/videos.xml?channel_id={$channelId}";
 
-                    $channelDescription = \App\Helpers\SourceDescription::clean($channel['description'] ?? null);
+                    $channelDescription = SourceDescription::clean($channel['description'] ?? null);
 
                     $source = Source::updateOrCreate(
                         ['feed_url' => $feedUrl],
                         [
                             'source_type' => 'rss',
-                            'origin' => \App\Enums\SourceOrigin::YouTube,
+                            'origin' => SourceOrigin::YouTube,
                             'source_name' => $channel['title'],
-                            'slug' => Str::slug($channel['title'].'-yt-'.substr($channelId, -6)),
+                            'slug' => Source::youtubeSlug($channel['title'], $channelId),
                             'primary_domain' => "youtube.com/channel/{$channelId}",
                             'youtube_refreshed_at' => now(),
                         ]
@@ -111,7 +114,7 @@ class SyncUserYouTubeSubscriptionsJob implements ShouldQueue
                 $channelNames = array_slice($newChannels, 0, 5);
                 $remaining = max(0, $newSubscriptionsCount - 5);
 
-                \Illuminate\Support\Facades\Cache::put(
+                Cache::put(
                     "user_{$this->userId}_youtube_discoveries_v1",
                     [
                         'count' => $newSubscriptionsCount,
@@ -122,7 +125,7 @@ class SyncUserYouTubeSubscriptionsJob implements ShouldQueue
                     now()->addHours(48)
                 );
 
-                app(\App\Services\NotificationService::class)->notify(
+                app(NotificationService::class)->notify(
                     userId: $this->userId,
                     type: 'integration.youtube.import.completed',
                     message: "{$newSubscriptionsCount} new channels discovered",

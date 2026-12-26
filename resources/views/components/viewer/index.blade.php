@@ -17,7 +17,14 @@
   @foreach (config('asides.asides', []) as $aside)
     @php
       $asideAttrs = [];
-      if ($aside['hide_when_empty'] && $aside['match'] === 'root') {
+      if (! empty($aside['requires'])) {
+          // Topic aside: only shown for the topic whose list has loaded (no flash of the previous topic).
+          $asideAttrs = [
+              'x-data' => '{ hasItems: false, loadedTopic: null }',
+              '@aside-widget-has-items' => "if (\$event.detail.key === '{$aside['id']}') { hasItems = Boolean(\$event.detail.hasItems); loadedTopic = \$event.detail.topic ?? null; }",
+              'x-show' => "\$store.stackViewer.activeAside === '{$aside['id']}' && hasItems && loadedTopic === \$store.stackViewer.activeTopic",
+          ];
+      } elseif ($aside['hide_when_empty'] && $aside['match'] === 'root') {
           $asideAttrs = [
               'x-data' => "{\n      widgetItems: {},\n      setWidgetItems(key, has) {\n        this.widgetItems = { ...this.widgetItems, [key]: Boolean(has) };\n        this.\$store.mobileAside?.setHasItems('{$aside['id']}', this.hasAnyItems);\n      },\n      get hasAnyItems() {\n        return Object.values(this.widgetItems).some(Boolean);\n      }\n    }",
               '@aside-widget-has-items' => 'setWidgetItems($event.detail.key, $event.detail.hasItems)',

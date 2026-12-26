@@ -24,7 +24,7 @@ class ReconEngine
     /**
      * Run all registered active modules.
      *
-     * @param  array<string>  $only  Runs all modules when empty; e.g. ['spotlight'] runs only SpotlightModule.
+     * @param  array<string>  $only  Runs all modules when empty; e.g. ['pulse'] runs only PulseModule.
      * @return array<string, ReconResult> Module name to result map.
      */
     public function run(User $user, ReconContext $context, array $only = []): array

@@ -7,11 +7,12 @@ return [
             'label' => 'Updates',
             'click' => "if (\$store.stackViewer.stack.length > 0) { \$store.stackViewer.closeAll(); } else { window.scrollTo({ top: 0, behavior: 'smooth' }); }",
         ],
-        [
-            'context' => 'favorites',
-            'label' => 'Favorites',
-            'click' => "Livewire.dispatch('ui.stack.push', { type: 'list', context: 'favorites', title: 'Favorites', icon: 'star', url: '".route('favorites.viewer')."' })",
-        ],
+        // Favorites hidden from the main nav for now; route and viewer stay.
+        // [
+        //     'context' => 'favorites',
+        //     'label' => 'Favorites',
+        //     'click' => "Livewire.dispatch('ui.stack.push', { type: 'list', context: 'favorites', title: 'Favorites', icon: 'star', url: '".route('favorites.viewer')."' })",
+        // ],
         [
             'context' => 'sources',
             'label' => 'Sources',

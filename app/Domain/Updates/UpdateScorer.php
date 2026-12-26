@@ -16,27 +16,22 @@ class UpdateScorer
         $affinity = (float) ($sourceMetas['affinity_boost'] ?? 0.0);
         $totalCount = (int) ($sourceMetas['total_count'] ?? 0);
 
-        // 1. Freshness (30%) - Exponential Decay with 168h Cutoff
+        // 1. Freshness (30%) - Exponential Decay from 24h entry point with 336h (14d) Cutoff
         $sentAt = data_get($update, 'sent_at') ?? data_get($update, 'created_at') ?? now();
         $sentAt = $sentAt instanceof Carbon ? $sentAt : Carbon::parse($sentAt);
         $hoursOld = abs(now()->diffInHours($sentAt));
+        $effectiveHoursOld = max(0, $hoursOld - 24);
 
-        $cutoffHours = config('spotlight.scoring.decay.cutoff_hours', 168);
+        $cutoffHours = config('spotlight.scoring.decay.cutoff_hours', 336);
         if ($hoursOld > $cutoffHours) {
             $freshnessScore = 0;
         } else {
-            // Decay over 48h to allow longer survival time for 'Worth Reading'
-            $halfLife = config('spotlight.scoring.decay.half_life_hours', 48);
-            $freshnessScore = exp(-$hoursOld / $halfLife) * 100;
+            // Decay over 96h from 24h entry point to allow longer survival time for 'Worth Reading'
+            $halfLife = config('spotlight.scoring.decay.half_life_hours', 96);
+            $freshnessScore = exp(-$effectiveHoursOld / $halfLife) * 100;
         }
 
         // 2. Momentum & Trust Components
-        $hasSpike = data_get($update, 'has_spike', false);
-
-        // Spike Decay: Spikes only last X hours for "Rising" status
-        $spikeValidity = config('spotlight.scoring.decay.spike_validity_hours', 12);
-        $isQualifiedSpike = $hasSpike && ($hoursOld < $spikeValidity);
-
         $sourceCreatedAt = data_get($update, 'source.created_at');
         // Source Age (Days for factor, Hours for onboarding guard)
         $sourceAgeDays = $sourceCreatedAt ? abs(now()->diffInDays(Carbon::parse($sourceCreatedAt))) : 30;
@@ -71,11 +66,6 @@ class UpdateScorer
             $rankingEngagement += $discoveryBonus;
         } // Discovery bonus
 
-        $spikeBonus = config('spotlight.scoring.bonuses.spike', 10);
-        if ($isQualifiedSpike) {
-            $rankingEngagement += $spikeBonus;
-        }   // Spike bonus (Decay aware)
-
         $weightEng = config('spotlight.scoring.weights.engagement', 0.60);
         $weightFresh = config('spotlight.scoring.weights.freshness', 0.30);
         $weightUnread = config('spotlight.scoring.weights.unread', 0.10);
@@ -91,7 +81,7 @@ class UpdateScorer
             'label' => min(100.0, max(0.0, $labelScore)),
             'engagement' => $base,
             'affinity' => $affinity,
-            'has_spike' => $isQualifiedSpike,
+            'has_spike' => false,
             'is_personalized' => ($base < 65 && $labelScore >= 65),
             'age_factor' => $ageFactor,
             'confidence' => min(1.0, log10(max(1, $totalCount)) / 2.5),

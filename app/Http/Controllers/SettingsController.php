@@ -2,18 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Viewer\ViewerStackBuilder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\View;
 
 class SettingsController extends Controller
 {
     public function index(Request $request, $page = null)
     {
-        $stack = app(\App\Services\Viewer\ViewerStackBuilder::class)
+        $stack = app(ViewerStackBuilder::class)
             ->buildFromRequest($request);
 
-        $backgroundMode = app(\App\Services\Viewer\ViewerStackBuilder::class)->getRootMode($request);
+        $backgroundMode = app(ViewerStackBuilder::class)->getRootMode($request);
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stack->toArray());
+        View::share('viewerDeepLinkStack', $stack->toArray());
 
         return view('updates.index', [
             'mode' => $backgroundMode,

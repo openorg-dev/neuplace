@@ -4,17 +4,23 @@ namespace App\Jobs;
 
 use App\Events\Cache\UpdatesIngested;
 use App\Events\GmailInitialProcessUpdated;
+use App\Exceptions\InvalidIntegrationTransitionException;
+use App\Mail\Integrations\GmailSyncFailedMail;
 use App\Models\ExtractedEmail;
 use App\Models\Integration;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\NotificationService;
+use App\Services\SourceService;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class FinalizeOnboardingJob implements ShouldQueue
 {
@@ -42,7 +48,7 @@ class FinalizeOnboardingJob implements ShouldQueue
             if ($integration) {
                 try {
                     $integration->transitionTo('done', 'Integration forcefully done after timeout.');
-                } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+                } catch (InvalidIntegrationTransitionException $e) {
                     Log::warning('Phase transition skipped: '.$e->getMessage());
                 }
             }
@@ -56,7 +62,7 @@ class FinalizeOnboardingJob implements ShouldQueue
             // Only one job may hold the lock; wait up to 5 seconds, otherwise bail out
             Cache::lock($lockKey, 30)->block(5, function () {
 
-                broadcast(new \App\Events\GmailInitialProcessUpdated($this->userId, 'finalizing', 'Finalizing initialization...'));
+                broadcast(new GmailInitialProcessUpdated($this->userId, 'finalizing', 'Finalizing initialization...'));
                 Log::info('Gmail Phase [finalizing]: Finalizing initialization...');
                 Log::info('Broadcast successful for phase: finalizing');
 
@@ -95,7 +101,7 @@ class FinalizeOnboardingJob implements ShouldQueue
                 if ($integration) {
                     try {
                         $integration->transitionTo('done', 'Integration done.');
-                    } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+                    } catch (InvalidIntegrationTransitionException $e) {
                         Log::warning('Phase transition skipped: '.$e->getMessage());
                     }
                 }
@@ -106,10 +112,10 @@ class FinalizeOnboardingJob implements ShouldQueue
                     $user->update(['last_synced_at' => now()->timezone('UTC')]);
                 }
 
-                $notificationService = app(\App\Services\NotificationService::class);
+                $notificationService = app(NotificationService::class);
 
                 // Clear cache so post-onboarding reads see fresh data
-                app(\App\Services\SourceService::class)->clearUserSourcesCache($this->userId);
+                app(SourceService::class)->clearUserSourcesCache($this->userId);
                 UpdatesIngested::dispatch($this->userId);
 
                 // 1. Connection success notice (now dispatched by the controller)
@@ -147,7 +153,7 @@ class FinalizeOnboardingJob implements ShouldQueue
                 Log::info('Broadcast successful for phase: done');
                 Log::info("✅ Initialization finalized for user: {$this->userId}");
             });
-        } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
+        } catch (LockTimeoutException $e) {
             Log::info("FinalizeOnboardingJob: Lock not acquired for user {$this->userId}, another instance running.");
 
             return;
@@ -162,18 +168,18 @@ class FinalizeOnboardingJob implements ShouldQueue
         if ($integration) {
             try {
                 $integration->transitionTo('failed', 'Failed to finalize initialization.');
-            } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+            } catch (InvalidIntegrationTransitionException $e) {
                 Log::warning('Phase transition skipped: '.$e->getMessage());
             }
         }
 
         $user = User::find($this->userId);
         if ($user) {
-            \Illuminate\Support\Facades\Mail::to($user)->queue(
-                new \App\Mail\Integrations\GmailSyncFailedMail($user, $exception->getMessage())
+            Mail::to($user)->queue(
+                new GmailSyncFailedMail($user, $exception->getMessage())
             );
         }
 
-        broadcast(new \App\Events\GmailInitialProcessUpdated($this->userId, 'failed', 'Initialization failed.'));
+        broadcast(new GmailInitialProcessUpdated($this->userId, 'failed', 'Initialization failed.'));
     }
 }

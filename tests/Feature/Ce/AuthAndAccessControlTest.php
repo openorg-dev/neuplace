@@ -4,6 +4,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\GoogleProvider;
 
 it('grants ce-admin gate only to the first CE_ALLOWED_EMAILS address', function () {
     $owner = User::factory()->create(['email' => 'owner@example.com']);
@@ -38,14 +39,14 @@ it('renders only Google sign-in on login page in CE mode', function () {
 
 it('enforces CE_ALLOWED_EMAILS fail-closed on Google login, reauth, and active web sessions', function () {
     $currentGoogleUser = null;
-    $provider = Mockery::mock(\Laravel\Socialite\Two\GoogleProvider::class);
+    $provider = Mockery::mock(GoogleProvider::class);
     $provider->shouldReceive('user')->andReturnUsing(function () use (&$currentGoogleUser) {
         return $currentGoogleUser;
     });
     Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
     $mockGoogle = function (string $id, string $email) use (&$currentGoogleUser) {
-        $googleUser = Mockery::mock(\Laravel\Socialite\Two\User::class);
+        $googleUser = Mockery::mock(Laravel\Socialite\Two\User::class);
         $googleUser->shouldReceive('getId')->andReturn($id);
         $googleUser->shouldReceive('getEmail')->andReturn($email);
         $googleUser->shouldReceive('getName')->andReturn('Test User');
@@ -87,14 +88,14 @@ it('enforces CE_ALLOWED_EMAILS fail-closed on Google login, reauth, and active w
 
 it('updates normalized email for an existing google_id user in CE and rejects colliding email changes', function () {
     $currentGoogleUser = null;
-    $provider = Mockery::mock(\Laravel\Socialite\Two\GoogleProvider::class);
+    $provider = Mockery::mock(GoogleProvider::class);
     $provider->shouldReceive('user')->andReturnUsing(function () use (&$currentGoogleUser) {
         return $currentGoogleUser;
     });
     Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
     $mockGoogle = function (string $id, string $email) use (&$currentGoogleUser) {
-        $googleUser = Mockery::mock(\Laravel\Socialite\Two\User::class);
+        $googleUser = Mockery::mock(Laravel\Socialite\Two\User::class);
         $googleUser->shouldReceive('getId')->andReturn($id);
         $googleUser->shouldReceive('getEmail')->andReturn($email);
         $googleUser->shouldReceive('getName')->andReturn('Test User');

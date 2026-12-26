@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Cache\SpotlightSnapshotCache;
+use App\Cache\FeedSnapshotCache;
 use App\Enums\SourceType;
 use App\Events\Cache\SourcesChanged;
 use App\Events\Cache\SourceSettingsChanged;
@@ -19,6 +19,7 @@ use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use App\Services\Ai\AiProviderConfig;
+use App\Services\Ai\AiSettings;
 use App\Services\NotificationService;
 use App\Services\RssExtractionService;
 use App\Services\SourceService;
@@ -325,7 +326,7 @@ it('dispatches SourcesChanged once per active subscriber from ClassifySourceJob'
 
     Event::fake([SourcesChanged::class, SourceSettingsChanged::class]);
 
-    (new ClassifySourceJob($source->id, $userA->id))->handle($classifier, $platformPage, app(\App\Services\Ai\AiSettings::class));
+    (new ClassifySourceJob($source->id, $userA->id))->handle($classifier, $platformPage, app(AiSettings::class));
 
     Event::assertDispatchedTimes(SourcesChanged::class, 2);
     Event::assertDispatched(SourcesChanged::class, fn (SourcesChanged $e) => $e->userId === $userA->id);
@@ -333,7 +334,7 @@ it('dispatches SourcesChanged once per active subscriber from ClassifySourceJob'
     Event::assertNotDispatched(SourceSettingsChanged::class);
 });
 
-it('recomputes SourceListCache on rename while preserving SpotlightSnapshotCache and pending_count', function () {
+it('recomputes SourceListCache on rename while preserving the Spotlight feed snapshot and pending_count', function () {
     $user = User::factory()->create();
     $source = Source::factory()->create(['source_name' => 'Before Rename']);
     UserSourceSetting::factory()->create([
@@ -354,7 +355,7 @@ it('recomputes SourceListCache on rename while preserving SpotlightSnapshotCache
         'pending_count' => 1,
         'generated_at' => now()->toIso8601String(),
     ];
-    SpotlightSnapshotCache::put($user->id, $snapshot);
+    FeedSnapshotCache::put($user->id, $snapshot, 'spotlight');
 
     $sourceService = app(SourceService::class);
     $initial = $sourceService->getUserSourcesWithPagination($user->id);
@@ -364,5 +365,5 @@ it('recomputes SourceListCache on rename while preserving SpotlightSnapshotCache
 
     $refreshed = $sourceService->getUserSourcesWithPagination($user->id);
     expect($refreshed->first()->userSettings->first()->custom_name)->toBe('After Rename')
-        ->and(SpotlightSnapshotCache::get($user->id))->toBe($snapshot);
+        ->and(FeedSnapshotCache::get($user->id, 'spotlight'))->toBe($snapshot);
 });

@@ -3,12 +3,15 @@
 namespace App\Livewire;
 
 use App\Services\NotificationService;
+use App\Services\SyncOnStartService;
+use App\Traits\DispatchableNotifications;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Component;
 
 class NotificationCenter extends Component
 {
-    use \App\Traits\DispatchableNotifications;
+    use DispatchableNotifications;
 
     public array $alerts = [];
 
@@ -21,7 +24,17 @@ class NotificationCenter extends Component
         return [
             "echo-private:user.{$userId},.NotificationCreated" => 'loadNotifications',
             'notification-created' => 'loadNotifications',
+            'updates.sync.completed' => 'onSyncCompleted',
         ];
+    }
+
+    public function onSyncCompleted(?int $userId = null, array $stats = [], array $affectedSourceIds = []): void
+    {
+        if ($userId !== null && $userId !== auth()->id()) {
+            return;
+        }
+
+        $this->loadNotifications();
     }
 
     public function loadNotifications($payload = null): void
@@ -135,6 +148,10 @@ class NotificationCenter extends Component
 
     public function mount(): void
     {
+        if ($user = auth()->user()) {
+            app(SyncOnStartService::class)->triggerForUser($user);
+        }
+
         $this->loadNotifications();
     }
 
@@ -185,7 +202,7 @@ class NotificationCenter extends Component
             if (in_array($action, $allowedActions)) {
                 $this->{$action}();
             } else {
-                \Illuminate\Support\Facades\Log::warning("Unauthorized legacy action attempted: {$action}");
+                Log::warning("Unauthorized legacy action attempted: {$action}");
             }
         }
     }
@@ -194,7 +211,7 @@ class NotificationCenter extends Component
     {
         if (is_numeric($id)) {
             // 🗄️ Database Notification Dismissal
-            app(\App\Services\NotificationService::class)->markAsRead((int) $id, auth()->id());
+            app(NotificationService::class)->markAsRead((int) $id, auth()->id());
         }
 
         $this->loadNotifications();

@@ -4,6 +4,7 @@ namespace App\Services\Viewer;
 
 use App\Models\Source;
 use App\Models\UserSourceSetting;
+use App\Services\Tagging\TaggingVocabulary;
 use Illuminate\Support\Facades\Auth;
 
 class SourcePayloadBuilder
@@ -90,7 +91,7 @@ class SourcePayloadBuilder
             'avatar_url' => $source->avatar_url,       // Model accessor (includes yt3 ORB handling)
             'source_type' => $source->source_type,
             'origin' => $source->origin,
-            'tag' => app(\App\Services\Tagging\TaggingVocabulary::class)->displayTagFor(
+            'tag' => app(TaggingVocabulary::class)->displayTagFor(
                 $source->topic,
                 $source->purpose,
                 $source->status_tagging,

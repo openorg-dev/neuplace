@@ -2,12 +2,14 @@
 
 use App\Mail\AccountDeletedConfirmation;
 use App\Models\ExtractedEmail;
+use App\Models\Favorite;
 use App\Models\GoogleToken;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use App\Services\AccountDeletionService;
 use Google\Client as GoogleClient;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -103,11 +105,11 @@ it('keeps a source that another user has favorited or given feedback on', functi
 
     $favorited = Source::factory()->create();
     deletionFollow($user, $favorited);
-    \App\Models\Favorite::create(['user_id' => $other->id, 'source_id' => $favorited->id]);
+    Favorite::create(['user_id' => $other->id, 'source_id' => $favorited->id]);
 
     $withFeedback = Source::factory()->create();
     deletionFollow($user, $withFeedback);
-    \Illuminate\Support\Facades\DB::table('source_feedbacks')->insert([
+    DB::table('source_feedbacks')->insert([
         'user_id' => $other->id, 'source_id' => $withFeedback->id, 'tagging_status' => 'pending', 'domain_status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
     ]);
 

@@ -1,7 +1,7 @@
 // resources/js/stores/SourceStateStore.js
 export default function SourceStateStore() {
     return {
-        // Source state keyed by sourceId: { [sourceId]: { isSourceFavorited, isSourceWatched, isSourceDisabled } }
+        // Source state keyed by sourceId: { [sourceId]: { isSourceFavorited, isSourceWatched, isSourceDisabled, isSourcePenalized } }
         sources: {},
         totalUnread: 0,
 
@@ -19,6 +19,7 @@ export default function SourceStateStore() {
                     isSourceFavorited: data.isSourceFavorited ?? false,
                     isSourceWatched: data.isSourceWatched ?? false,
                     isSourceDisabled: data.isSourceDisabled ?? false,
+                    isSourcePenalized: data.isSourcePenalized ?? false,
                     sourceName: data.sourceName ?? '',
                     sourceDomain: data.sourceDomain ?? '',
                     unreadCount: data.unreadCount ?? 0,
@@ -30,6 +31,7 @@ export default function SourceStateStore() {
                 if (data.isSourceFavorited) state.isSourceFavorited = true;
                 if (data.isSourceWatched) state.isSourceWatched = true;
                 if (data.isSourceDisabled) state.isSourceDisabled = true;
+                if (data.isSourcePenalized) state.isSourcePenalized = true;
                 if (data.sourceName) state.sourceName = data.sourceName;
                 if (data.sourceDomain) state.sourceDomain = data.sourceDomain;
                 // Do not overwrite authoritative counts from initCounts() with stale component init values.
@@ -158,6 +160,9 @@ export default function SourceStateStore() {
                     if (action === 'items_mute_toggled' || action === 'items_disable_toggled') {
                         this.set(id, 'isSourceDisabled', data.isSourceDisabled || data.isDisabled);
                     }
+                    if (action === 'items_penalized_toggled') {
+                        this.set(id, 'isSourcePenalized', Boolean(data?.isSourcePenalized));
+                    }
                     if (action === 'items_favorite_toggled') {
                         this.set(id, 'isSourceFavorited', data.isFavorite);
                     }
@@ -239,6 +244,13 @@ export default function SourceStateStore() {
                 const payload = Array.isArray(data) ? data[0] : data;
                 if (payload?.sourceId) {
                     this.revert(payload.sourceId, 'isSourceWatched');
+                }
+            });
+
+            Livewire.on('less-toggle-failed', (data) => {
+                const payload = Array.isArray(data) ? data[0] : data;
+                if (payload?.sourceId) {
+                    this.revert(payload.sourceId, 'isSourcePenalized');
                 }
             });
 

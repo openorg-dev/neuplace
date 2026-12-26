@@ -2,8 +2,11 @@
 
 namespace App\Livewire\Sources;
 
+use App\Domain\Sources\DTO\SourceDTO;
+use App\Domain\Updates\BurstGrouper;
 use App\Livewire\BaseUpdates;
 use App\Models\Source;
+use App\Services\UserSourceSettingService;
 use App\Traits\Sources\HasRelatedSources;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -77,7 +80,7 @@ class Show extends BaseUpdates
             $this->sourceId = $this->sourceModel->id;
 
             // Resets the sidebar "new updates" indicator based on this visit.
-            app(\App\Services\UserSourceSettingService::class)->markViewed(Auth::id(), $this->sourceId);
+            app(UserSourceSettingService::class)->markViewed(Auth::id(), $this->sourceId);
             $this->sourceData = $this->normalizeSource($this->sourceModel);
 
             $this->config['collectionItemType'] = 'sources';
@@ -151,7 +154,7 @@ class Show extends BaseUpdates
     {
         $metrics = $this->resolveMetricsForSource($source->id);
 
-        return \App\Domain\Sources\DTO\SourceDTO::fromModel($source, $metrics)->toArray();
+        return SourceDTO::fromModel($source, $metrics)->toArray();
     }
 
     /**
@@ -197,7 +200,7 @@ class Show extends BaseUpdates
     #[Computed]
     public function groupedUpdates(): array
     {
-        return app(\App\Domain\Updates\BurstGrouper::class)
+        return app(BurstGrouper::class)
             ->process(collect($this->updates), 'sent_at')
             ->toArray();
     }

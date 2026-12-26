@@ -38,11 +38,6 @@ interface UpdateQueryService
     public function emptyTrash(int $userId): int;
 
     /**
-     * Candidates for the spotlight engine
-     */
-    public function spotlightCandidates(int $userId): Builder;
-
-    /**
      * Updates from today
      */
     public function today(int $userId, string $mode = 'updates', string $timestampField = 'sent_at', ?string $sourceType = null): Builder;
@@ -53,7 +48,18 @@ interface UpdateQueryService
     public function older(int $userId, string $mode = 'updates', string $timestampField = 'sent_at', ?string $sourceType = null): Builder;
 
     /**
-     * Total unread count for a user (excluding muted/disabled sources).
+     * Total unread count for a user, including disabled sources (it matches the Updates list).
      */
     public function getUnreadCount(int $userId): int;
+
+    /**
+     * Unread count that still excludes disabled sources. Only Spotlight's card limit uses it,
+     * because Spotlight keeps leaving disabled sources out.
+     */
+    public function getSpotlightUnreadCount(int $userId): int;
+
+    /**
+     * Weekly unread count delta (now minus 7 days ago), or null if no data older than 7 days.
+     */
+    public function getUnreadWeeklyDelta(int $userId): ?int;
 }

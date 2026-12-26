@@ -3,13 +3,20 @@
 namespace App\Livewire;
 
 use App\Domain\Updates\DTO\UpdateDTO;
+use App\Exceptions\RateLimitException;
 use App\Http\Requests\SearchRequest;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
+use App\Services\Viewer\SourcePayloadBuilder;
+use App\Support\EmailRenderUrl;
+use App\Support\OriginalUrl;
 use App\Traits\DispatchableNotifications;
 use App\Traits\WithAuthorizationChecks;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -104,7 +111,7 @@ class GlobalSearch extends Component
                 )->validate();
 
                 $this->resetValidation('query');
-            } catch (\Illuminate\Validation\ValidationException $e) {
+            } catch (ValidationException $e) {
                 $this->addError('query', $e->validator->errors()->first('query'));
 
                 $this->reset(['sources', 'updates']);
@@ -133,7 +140,7 @@ class GlobalSearch extends Component
             }
 
             $this->syncDeepLinkMetadata();
-        } catch (\App\Exceptions\RateLimitException $e) {
+        } catch (RateLimitException $e) {
             Log::warning('[GlobalSearch] Rate limit exceeded', [
                 'user_id' => Auth::id(),
                 'available_in' => $e->getSecondsUntilRetry(),
@@ -313,7 +320,7 @@ class GlobalSearch extends Component
 
             $items = collect($paginator->items());
 
-            $userForDto = \Illuminate\Support\Facades\Auth::user();
+            $userForDto = Auth::user();
             $tz = $userForDto?->timezone ?? 'UTC';
             $stripEmojis = $userForDto?->preferences['appearance']['strip_emojis'] ?? false;
 
@@ -538,9 +545,9 @@ class GlobalSearch extends Component
                     ->withTrashed() // 👈 Hardened: Allow resolution even if item was trashed/in-trash
                     ->where('user_id', Auth::id())
                     ->find($itemArray['id']);
-            } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+            } catch (AuthorizationException $e) {
                 throw $e; // Re-throw to catch block below
-            } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            } catch (ModelNotFoundException $e) {
                 $freshModel = null;
             }
 
@@ -576,7 +583,7 @@ class GlobalSearch extends Component
             }
 
             // 3. Transform via DTO (Standardized)
-            $userForDto = \Illuminate\Support\Facades\Auth::user();
+            $userForDto = Auth::user();
             $tz = $userForDto?->timezone ?? 'UTC';
             $stripEmojis = $userForDto?->preferences['appearance']['strip_emojis'] ?? false;
             $updateData = UpdateDTO::fromModel($freshModel, null, $tz, $stripEmojis)->toArray();
@@ -588,15 +595,15 @@ class GlobalSearch extends Component
 
             $startTime = microtime(true);
 
-            $payload = \App\Services\Viewer\SourcePayloadBuilder::build($updateData['source_id'], [
+            $payload = SourcePayloadBuilder::build($updateData['source_id'], [
                 'type' => 'iframe',
                 'title' => $updateData['subject'],
                 'id' => $updateData['id'],
                 'publicId' => $updateData['public_id'],
                 'formatted_date' => $updateData['formatted_date'] ?? null,
                 'context' => 'search',
-                'url' => \App\Support\EmailRenderUrl::generate($renderParams['email'], auth()->id()),
-                'originalUrl' => \App\Support\OriginalUrl::forPublicId($updateData['public_id']),
+                'url' => EmailRenderUrl::generate($renderParams['email'], auth()->id()),
+                'originalUrl' => OriginalUrl::forPublicId($updateData['public_id']),
                 'isSaved' => $updateData['is_saved'],
                 'isNavigation' => $direction !== null,
                 'direction' => $direction,
@@ -619,7 +626,7 @@ class GlobalSearch extends Component
             } else {
                 $this->dispatch('ui.stack.push', $payload);
             }
-        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+        } catch (AuthorizationException $e) {
             Log::warning('[GlobalSearch] Unauthorized access attempt', [
                 'user_id' => Auth::id(),
                 'email_id' => $itemArray['id'] ?? null,

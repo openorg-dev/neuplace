@@ -2,6 +2,7 @@
 
 use App\Enums\SourceOrigin;
 use App\Models\Source;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -63,7 +64,7 @@ it('only counts on a dry run', function () {
 });
 
 it('is scheduled daily', function () {
-    $events = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events());
+    $events = collect(app(Schedule::class)->events());
 
     expect($events->contains(fn ($event) => str_contains($event->command ?? '', 'youtube:prune-stale-channels')))->toBeTrue();
 });

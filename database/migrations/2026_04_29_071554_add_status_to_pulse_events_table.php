@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -16,11 +17,11 @@ return new class extends Migration
         });
 
         // Data migration to ensure consistency with previous acted/dismissed states
-        \Illuminate\Support\Facades\DB::table('pulse_events')
+        DB::table('pulse_events')
             ->whereNotNull('dismissed_at')
             ->update(['status' => 'dismissed']);
 
-        \Illuminate\Support\Facades\DB::table('pulse_events')
+        DB::table('pulse_events')
             ->whereNull('dismissed_at')
             ->whereNotNull('acted_at')
             ->update(['status' => 'read']);

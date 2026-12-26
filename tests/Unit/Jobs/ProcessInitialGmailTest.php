@@ -1,8 +1,14 @@
 <?php
 
+use App\Events\GmailInitializationFailed;
+use App\Events\GmailInitialProcessUpdated;
+use App\Jobs\FinalizeOnboardingJob;
 use App\Jobs\ProcessInitialGmail;
 use App\Models\Integration;
 use App\Models\User;
+use App\Services\EmailExtractionService;
+use App\Services\EntitlementService;
+use Google\Client;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 
@@ -14,7 +20,7 @@ beforeEach(function () {
 });
 
 it('transitions integration to failed and fires GmailInitializationFailed event when permanently failed', function () {
-    Event::fake([\App\Events\GmailInitializationFailed::class]);
+    Event::fake([GmailInitializationFailed::class]);
     $user = User::factory()->create();
     Integration::forceCreate([
         'user_id' => $user->id,
@@ -23,16 +29,16 @@ it('transitions integration to failed and fires GmailInitializationFailed event 
     ]);
     Log::shouldReceive('error')->once();
     $job = new ProcessInitialGmail($user->id);
-    $job->failed(new \Exception('Gmail API unavailable'));
+    $job->failed(new Exception('Gmail API unavailable'));
     $integration = Integration::where('user_id', $user->id)->where('provider', 'gmail')->first();
     expect($integration->phase)->toBe(Integration::PHASE_FAILED);
-    Event::assertDispatched(\App\Events\GmailInitializationFailed::class, function ($event) use ($user) {
+    Event::assertDispatched(GmailInitializationFailed::class, function ($event) use ($user) {
         return $event->userId === $user->id;
     });
 });
 
 it('sets generic user message on permanent failure (all retries exhausted)', function () {
-    Event::fake([\App\Events\GmailInitializationFailed::class]);
+    Event::fake([GmailInitializationFailed::class]);
     $user = User::factory()->create();
     Integration::forceCreate([
         'user_id' => $user->id,
@@ -46,24 +52,24 @@ it('sets generic user message on permanent failure (all retries exhausted)', fun
     $job = Mockery::mock(ProcessInitialGmail::class.'[attempts]', [$user->id])->makePartial();
     $job->shouldReceive('attempts')->andReturn(3); // Simulate all retries exhausted
 
-    $job->failed(new \Exception('Token expired'));
+    $job->failed(new Exception('Token expired'));
     $integration = Integration::where('user_id', $user->id)->where('provider', 'gmail')->first();
 
     expect($integration->message)->toBe('We couldn’t complete the Gmail sync. Please try again later or contact support.');
 });
 
 it('does not throw if no gmail integration exists when failed() is called', function () {
-    Event::fake([\App\Events\GmailInitializationFailed::class]);
+    Event::fake([GmailInitializationFailed::class]);
     $user = User::factory()->create();
     Log::shouldReceive('error')->once();
     $job = new ProcessInitialGmail($user->id);
 
-    expect(fn () => $job->failed(new \Exception('No integration')))->not->toThrow(\Exception::class);
-    Event::assertDispatched(\App\Events\GmailInitializationFailed::class);
+    expect(fn () => $job->failed(new Exception('No integration')))->not->toThrow(Exception::class);
+    Event::assertDispatched(GmailInitializationFailed::class);
 });
 
 it('transitions to failed when extraction returns success false', function () {
-    Event::fake([\App\Events\GmailInitialProcessUpdated::class, \App\Events\GmailInitializationFailed::class]);
+    Event::fake([GmailInitialProcessUpdated::class, GmailInitializationFailed::class]);
 
     $user = User::factory()->create(['timezone' => 'UTC']);
     Integration::forceCreate([
@@ -72,8 +78,8 @@ it('transitions to failed when extraction returns success false', function () {
         'phase' => Integration::PHASE_PENDING,
     ]);
 
-    $extractionMock = $this->mock(\App\Services\EmailExtractionService::class, function ($mock) {
-        $mock->shouldReceive('getClientForUser')->andReturn(new \Google\Client);
+    $extractionMock = $this->mock(EmailExtractionService::class, function ($mock) {
+        $mock->shouldReceive('getClientForUser')->andReturn(new Client);
         $mock->shouldReceive('extractEmailsForUser')->andReturn([
             'success' => false,
             'processed' => 0,
@@ -83,13 +89,13 @@ it('transitions to failed when extraction returns success false', function () {
         ]);
     });
 
-    $this->mock(\App\Services\EntitlementService::class, function ($mock) {
+    $this->mock(EntitlementService::class, function ($mock) {
         $mock->shouldReceive('canSync')->andReturn(true);
     });
 
     Log::shouldReceive('error')->byDefault();
 
-    $job = new \App\Jobs\ProcessInitialGmail($user->id);
+    $job = new ProcessInitialGmail($user->id);
     $job->handle($extractionMock);
 
     $integration = Integration::where('user_id', $user->id)->where('provider', 'gmail')->first();
@@ -99,7 +105,7 @@ it('transitions to failed when extraction returns success false', function () {
 });
 
 it('transitions to failed when extraction returns zero processed emails', function () {
-    Event::fake([\App\Events\GmailInitialProcessUpdated::class]);
+    Event::fake([GmailInitialProcessUpdated::class]);
 
     $user = User::factory()->create(['timezone' => 'UTC']);
     Integration::forceCreate([
@@ -108,8 +114,8 @@ it('transitions to failed when extraction returns zero processed emails', functi
         'phase' => Integration::PHASE_PENDING,
     ]);
 
-    $extractionMock = $this->mock(\App\Services\EmailExtractionService::class, function ($mock) {
-        $mock->shouldReceive('getClientForUser')->andReturn(new \Google\Client);
+    $extractionMock = $this->mock(EmailExtractionService::class, function ($mock) {
+        $mock->shouldReceive('getClientForUser')->andReturn(new Client);
         $mock->shouldReceive('extractEmailsForUser')->andReturn([
             'success' => true,
             'processed' => 0,
@@ -119,7 +125,7 @@ it('transitions to failed when extraction returns zero processed emails', functi
         ]);
     });
 
-    $this->mock(\App\Services\EntitlementService::class, function ($mock) {
+    $this->mock(EntitlementService::class, function ($mock) {
         $mock->shouldReceive('canSync')->andReturn(true);
     });
 
@@ -128,8 +134,8 @@ it('transitions to failed when extraction returns zero processed emails', functi
 
     Queue::fake();
 
-    $job = new \App\Jobs\ProcessInitialGmail($user->id);
+    $job = new ProcessInitialGmail($user->id);
     $job->handle($extractionMock);
 
-    Queue::assertNotPushed(\App\Jobs\FinalizeOnboardingJob::class);
+    Queue::assertNotPushed(FinalizeOnboardingJob::class);
 });

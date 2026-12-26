@@ -5,7 +5,11 @@
 namespace App\Livewire\Concerns;
 
 use App\Events\Cache\SourcesChanged;
+use App\Models\Source;
+use App\Models\UserSourceSetting;
 use App\Traits\DispatchableNotifications;
+use App\Validators\SourceValidator;
+use Illuminate\Validation\ValidationException;
 
 trait HandlesSourceRename
 {
@@ -18,13 +22,13 @@ trait HandlesSourceRename
                 throw new \Exception('userId property not found in component');
             }
 
-            $validator = \App\Validators\SourceValidator::validateRename($this->userId, $sourceId, $newName);
+            $validator = SourceValidator::validateRename($this->userId, $sourceId, $newName);
 
             if ($validator->fails()) {
-                throw new \Illuminate\Validation\ValidationException($validator);
+                throw new ValidationException($validator);
             }
 
-            \App\Models\UserSourceSetting::updateOrCreate(
+            UserSourceSetting::updateOrCreate(
                 ['user_id' => $this->userId, 'source_id' => $sourceId],
                 ['custom_name' => $newName]
             );
@@ -46,11 +50,11 @@ trait HandlesSourceRename
 
             $this->updateLocalSourceName($sourceId, $newName);
 
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            $setting = \App\Models\UserSourceSetting::where('user_id', $this->userId)
+        } catch (ValidationException $e) {
+            $setting = UserSourceSetting::where('user_id', $this->userId)
                 ->where('source_id', $sourceId)
                 ->first();
-            $source = \App\Models\Source::find($sourceId);
+            $source = Source::find($sourceId);
             $oldName = $setting?->custom_name ?: $source?->source_name ?: '';
             $oldDomain = $setting?->custom_domain ?: $source?->primary_domain ?: '';
 
@@ -66,10 +70,10 @@ trait HandlesSourceRename
                 'source.rename'
             );
         } catch (\Throwable $e) {
-            $setting = \App\Models\UserSourceSetting::where('user_id', $this->userId ?? auth()->id())
+            $setting = UserSourceSetting::where('user_id', $this->userId ?? auth()->id())
                 ->where('source_id', $sourceId)
                 ->first();
-            $source = \App\Models\Source::find($sourceId);
+            $source = Source::find($sourceId);
             $oldName = $setting?->custom_name ?: $source?->source_name ?: '';
             $oldDomain = $setting?->custom_domain ?: $source?->primary_domain ?: '';
 

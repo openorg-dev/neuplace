@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Request;
+use Illuminate\Session\TokenMismatchException;
 
 beforeEach(function () {
     config([
@@ -27,7 +30,7 @@ it('includes HSTS when app.url is HTTPS and omits HSTS over plain HTTP', functio
 });
 
 it('removes X-Powered-By header in SecurityHeaders middleware', function () {
-    $middleware = new \App\Http\Middleware\SecurityHeaders;
+    $middleware = new SecurityHeaders;
     $request = Request::create('/login', 'GET');
 
     $response = $middleware->handle($request, function () {
@@ -68,7 +71,7 @@ it('sets hardened Content-Security-Policy with form-action, narrowed connect-src
 
 it('rejects unauthenticated non-JS POST fallbacks to /login without processing credentials', function () {
     // /login has no @csrf field in the Livewire form, so outside unit tests ValidateCsrfToken rejects POST /login with TokenMismatchException (419)
-    $csrfMiddleware = new class(app(), app('encrypter')) extends \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken
+    $csrfMiddleware = new class(app(), app('encrypter')) extends ValidateCsrfToken
     {
         protected function runningUnitTests(): bool
         {
@@ -83,7 +86,7 @@ it('rejects unauthenticated non-JS POST fallbacks to /login without processing c
     $request->setLaravelSession(app('session.store'));
 
     expect(fn () => $csrfMiddleware->handle($request, fn () => response('ok')))
-        ->toThrow(\Illuminate\Session\TokenMismatchException::class);
+        ->toThrow(TokenMismatchException::class);
     $this->assertGuest();
 });
 

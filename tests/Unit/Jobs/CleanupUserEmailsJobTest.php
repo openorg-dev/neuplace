@@ -3,6 +3,7 @@
 use App\Jobs\CleanupUserEmailsJob;
 use App\Models\ExtractedEmail;
 use App\Models\User;
+use App\Services\EntitlementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 
@@ -14,11 +15,11 @@ it('respects db retention for active user', function () {
         'retention_settings' => ['updates' => 30],
     ]);
 
-    $entitlementService = Mockery::mock(\App\Services\EntitlementService::class);
+    $entitlementService = Mockery::mock(EntitlementService::class);
     $entitlementService->shouldReceive('canUseAutoReadUpdates')->andReturn(true);
     $entitlementService->shouldReceive('retentionLimit')->with($user, 30)->andReturn(30);
     $entitlementService->shouldReceive('retentionLimit')->andReturn(30);
-    app()->instance(\App\Services\EntitlementService::class, $entitlementService);
+    app()->instance(EntitlementService::class, $entitlementService);
 
     $oldEmail = ExtractedEmail::factory()->create([
         'user_id' => $user->id,

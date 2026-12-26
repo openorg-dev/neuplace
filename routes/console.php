@@ -1,7 +1,12 @@
 <?php
 
+use App\Console\Commands\PruneStaleYouTubeChannelsCommand;
+use App\Jobs\SyncRssSourcesDispatchJob;
+use App\Jobs\SyncYouTubeSubscriptionsDispatchJob;
+use App\Services\Ce\CeUpdateService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -11,7 +16,7 @@ Artisan::command('inspire', function () {
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 
 // RSS Feed Synchronization
-Schedule::job(new \App\Jobs\SyncRssSourcesDispatchJob, config('integrations.rss.sync.queue', 'rss-sync'))
+Schedule::job(new SyncRssSourcesDispatchJob, config('integrations.rss.sync.queue', 'rss-sync'))
     ->cron(config('integrations.rss.sync.schedule_cron', '*/30 * * * *'))
     ->name('rss.sync.dispatch')
     ->withoutOverlapping();
@@ -28,14 +33,14 @@ Schedule::command('integration:sync')
     ->withoutOverlapping();
 
 // YouTube Subscription Sync
-Schedule::job(new \App\Jobs\SyncYouTubeSubscriptionsDispatchJob)
+Schedule::job(new SyncYouTubeSubscriptionsDispatchJob)
     ->cron(config('integrations.youtube.sync.schedule_cron', '0 0 * * *'))
     ->name('youtube.sync.dispatch')
     ->withoutOverlapping();
 
 // YouTube API data cannot be kept unrefreshed beyond 30 days; runs after sync so refreshed channels are kept.
 Schedule::command('youtube:prune-stale-channels')
-    ->dailyAt(\App\Console\Commands\PruneStaleYouTubeChannelsCommand::RUNS_AT)
+    ->dailyAt(PruneStaleYouTubeChannelsCommand::RUNS_AT)
     ->name('youtube.prune-stale-channels')
     ->withoutOverlapping();
 
@@ -64,5 +69,5 @@ Schedule::command('ce:check-version')
 Schedule::command('ce:check-version')
     ->hourly()
     ->name('ce.check-version-initial')
-    ->when(fn (): bool => \Illuminate\Support\Facades\Cache::missing(\App\Services\Ce\CeUpdateService::CACHE_KEY))
+    ->when(fn (): bool => Cache::missing(CeUpdateService::CACHE_KEY))
     ->withoutOverlapping();

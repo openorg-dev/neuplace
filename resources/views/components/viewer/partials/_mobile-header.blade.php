@@ -5,7 +5,7 @@
 
     <div class="flex flex-col gap-4 items-start w-full">
 
-      {{-- Mobile (<768px): source meta + reveal-actions; Tablet (768–1023px): meta + inline actions --}}
+      {{-- Mobile (<768px): source meta + row-actions; Tablet (768–1023px): meta + inline actions --}}
       <template x-if="layer.sourceId || layer.source?.id">
         <div class="w-full mb-6">
           <x-sources.identity-row source-id-expr="layer.sourceId || layer.source?.id" name-expr="layer.source?.name"

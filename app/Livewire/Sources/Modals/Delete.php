@@ -4,6 +4,7 @@ namespace App\Livewire\Sources\Modals;
 
 use App\Livewire\BaseComponent;
 use App\Models\Source;
+use App\Services\RssDeleteService;
 use App\Traits\WithAuthorizationChecks;
 use Livewire\Attributes\On;
 
@@ -31,7 +32,7 @@ class Delete extends BaseComponent
     /**
      * Perform the Safe Detach deletion via service.
      */
-    public function delete(\App\Services\RssDeleteService $rssDeleteService)
+    public function delete(RssDeleteService $rssDeleteService)
     {
         if (! $this->sourceId) {
             return;

@@ -16,20 +16,56 @@
           <x-ui.count-indicator :count="$unreadCount ?? 0" :total="$totalCount ?? 0" reactive />
         </x-slot:primary> --}}
         <x-slot:actions>
+          {{-- Mobile: the header links collapse into one "..." menu so the title keeps its room. --}}
+          @php
+            $headerLinks = [
+              ['label' => 'Favorites', 'icon' => 'star', 'context' => 'favorites', 'title' => 'Favorites', 'url' => route('favorites.viewer')],
+              ['label' => 'Watchlist', 'icon' => 'eye', 'context' => 'watchlist', 'title' => 'Watchlist', 'url' => route('watchlist.viewer'), 'show' => $this->hasWatchedSources],
+              ['label' => 'Saved', 'icon' => 'bookmark-simple', 'context' => 'saved', 'title' => 'Saved', 'url' => route('saved.viewer')],
+              ['label' => 'History', 'icon' => 'clock', 'context' => 'recently-read', 'title' => 'Recently Read', 'url' => route('recently-read.viewer')],
+            ];
+            $hasSources = auth()->user()->sources()->exists();
+          @endphp
+          <div class="md:hidden">
+            <flux:dropdown position="bottom" align="end">
+              <flux:button variant="ghost" square title="More" aria-label="More">
+                <x-phosphor-dots-three-bold class="size-5" />
+              </flux:button>
+              <flux:menu>
+                @if ($hasSources)
+                <flux:menu.item
+                  @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'unread', title: 'Unread', icon: 'envelope-simple', url: '{{ route('unread.viewer') }}' })">
+                  <x-slot:icon><x-phosphor-envelope-simple-fill class="size-5 me-2" data-flux-menu-item-icon /></x-slot:icon>
+                  Unread
+                </flux:menu.item>
+                @endif
+                @foreach ($headerLinks as $link)
+                  @continue(! ($link['show'] ?? true))
+                  <flux:menu.item
+                    @click="Livewire.dispatch('ui.stack.push', {{ Js::from(['type' => 'list', 'context' => $link['context'], 'title' => $link['title'], 'icon' => $link['icon'], 'url' => $link['url']]) }})">
+                    <x-slot:icon><x-dynamic-component :component="'phosphor-'.$link['icon'].'-fill'" class="size-5 me-2" data-flux-menu-item-icon /></x-slot:icon>
+                    {{ $link['label'] }}
+                  </flux:menu.item>
+                @endforeach
+              </flux:menu>
+            </flux:dropdown>
+          </div>
+
           {{-- Live unread count comes from the store; initial value is server-rendered. --}}
-          <div class="flex items-center gap-1">
+          <div class="hidden md:flex items-center gap-1">
             {{-- Hide "0 unread" when the user has no sources yet; the welcome banner already provides the connect action. --}}
-            @if (! auth()->user()->sources()->exists())
+            @if (! $hasSources)
             <flux:text variant="subtle" class="mr-2">No sources yet</flux:text>
             @else
-            <button type="button" class="flex items-center mr-2 cursor-pointer" aria-label="Unread"
+            <flux:button variant="ghost" size="sm" class="mr-2"
               @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'unread', title: 'Unread', icon: 'envelope-simple', url: '{{ route('unread.viewer') }}' })">
-              <flux:text variant="subtle" class="tabular-nums">
-                <span x-text="$store.sourceState.totalUnread">{{ (int) ($unreadCount ?? 0) }}</span> unread
-              </flux:text>
-            </button>
+              Unread
+            </flux:button>
             @endif
-            <flux:separator vertical class="my-1.5 mr-1" />
+            <flux:button variant="ghost" size="sm" square title="Favorites" aria-label="Favorites"
+              @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'favorites', title: 'Favorites', icon: 'star', url: '{{ route('favorites.viewer') }}' })">
+              <x-phosphor-star-fill class="size-5" />
+            </flux:button>
             {{-- The home Watchlist can be hidden while empty, so its page needs a way in of its own. --}}
             @if ($this->hasWatchedSources)
             <flux:button variant="ghost" size="sm" square title="Watchlist" aria-label="Watchlist"
@@ -41,67 +77,48 @@
               @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'saved', title: 'Saved', icon: 'bookmark-simple', url: '{{ route('saved.viewer') }}' })">
               <x-phosphor-bookmark-simple-fill class="size-5" />
             </flux:button>
+            <flux:button variant="ghost" size="sm" square title="History" aria-label="History"
+              @click="Livewire.dispatch('ui.stack.push', { type: 'list', context: 'recently-read', title: 'Recently Read', icon: 'clock', url: '{{ route('recently-read.viewer') }}' })">
+              <x-phosphor-clock-fill class="size-5" />
+            </flux:button>
           </div>
         </x-slot:actions>
       </x-ui.page.header>
 
       <x-ui.infinite-scroll :infinite-scroll-enabled="$infiniteScrollEnabled">
 
-        {{-- 1. Pulse Section (hidden when disabled, in learning period, or no signals) --}}
+        {{-- 1. Pulse Section (hidden when disabled or in learning period) --}}
         @php
           $user = auth()->user();
           $showsPulse = $user?->showsPulse() ?? true;
           $showsSpotlight = $user?->showsSpotlight() ?? true;
           $spotlightCount = count($spotlight);
-          $hideEmptySpotlight = $user?->preferences['dashboard']['hide_empty_spotlight'] ?? false;
           $spotlightLearningEndsAt = $this->spotlightLearningEndsAt;
         @endphp
 
         @if ($showsPulse && ! $spotlightLearningEndsAt)
-          <section
-            class="flex flex-col"
-            x-data="{ pulseCount: {{ $this->pulseCount }} }"
-            @pulse-count-updated.window="pulseCount = $event.detail.count"
-            x-show="pulseCount > 0"
-            x-cloak
-          >
-            <x-ui.section-header title="Pulse" />
-            <livewire:pulse.pulse-feed />
-          </section>
+          <livewire:pulse.pulse-feed />
         @endif
 
         {{-- 2. Spotlight Section (block and poll are omitted when disabled) --}}
         @if ($showsSpotlight)
-        @php
-          $isSpotlightVisible = $spotlightCount > 0 || ! $hideEmptySpotlight;
-        @endphp
-        <section wire:poll.{{ $pollingInterval }}s="refreshIntelligenceSummary"
-          @class(['flex flex-col' => $isSpotlightVisible, 'hidden' => ! $isSpotlightVisible])
-          @if (! $isSpotlightVisible) hidden @endif>
+        <section wire:poll.{{ $pollingInterval }}s="refreshIntelligenceSummary" class="flex flex-col">
 
-          @if ($isSpotlightVisible)
-            <div class="flex item-end gap-4">
+          <div class="flex items-center gap-4 mb-4">
 
-              <x-ui.section-header title="Spotlight" />
+            <x-ui.section-header title="Spotlight" margin-bottom="" />
 
-              <div>
-                @if ($spotlightPendingCount > 0)
-                  <div
-                    class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs cursor-pointer hover:bg-blue-500/20 transition-all shadow-sm"
-                    wire:click="refreshSpotlight">
-                    {{ $spotlightPendingCount }} new item{{ $spotlightPendingCount > 1 ? 's' : '' }} available
-                    <span class="opacity-60">· Refresh</span>
-                  </div>
-                @endif
-              </div>
-
+            <div>
+              @if ($spotlightPendingCount > 0)
+                <x-ui.new-items-banner wire:click="refreshSpotlight" />
+              @endif
             </div>
-          @endif
+
+          </div>
 
 
           {{-- Learning period: initial import signals treat every source as new, so Spotlight stays quiet for the first few days. --}}
           @if ($spotlightLearningEndsAt)
-            @if (!$hideEmptySpotlight)
             <div class="w-full flex flex-col opacity-60">
               <x-ui.skeleton.list count="2" />
 
@@ -109,28 +126,17 @@
                 <flux:text variant="subtle" class="font-mono text-center">
                   {{ __('Getting to know your sources. Spotlight starts :when.', ['when' => $spotlightLearningEndsAt->diffForHumans()]) }}
                 </flux:text>
-                <button wire:click="hideEmptySpotlight" class="text-xs text-amber-500/80 hover:text-amber-500 underline decoration-amber-500/30 transition-colors cursor-pointer">
-                  {{ __('hide for now') }}
-                </button>
               </div>
             </div>
-            @endif
           @else
 
-          {{-- Empty State (Caught Up) --}}
-          @if (!$hideEmptySpotlight && $spotlightCount === 0)
-          <div class="w-full flex flex-col opacity-60">
-            <x-ui.skeleton.list count="2" />
-
-            <div class="flex flex-col items-center justify-center mt-6 gap-2">
-              <flux:text variant="subtle" class="font-mono text-center">
-                {{ __('No personalized recommendations right now.') }}
-              </flux:text>
-              <button wire:click="hideEmptySpotlight" class="text-xs text-amber-500/80 hover:text-amber-500 underline decoration-amber-500/30 transition-colors cursor-pointer">
-                {{ __('hide for now') }}
-              </button>
-            </div>
-          </div>
+          {{-- Empty State (Caught Up / No Recommendations Yet) --}}
+          @if ($spotlightCount === 0)
+            @if ($spotlightInitialCount > 0)
+              <x-ui.section-empty :message="__('All caught up.')" />
+            @else
+              <x-ui.section-empty :message="__('No recommendations yet.')" />
+            @endif
           @endif
 
           @if ($spotlightCount > 0)
@@ -156,11 +162,6 @@
           </div>
         @endif
 
-        @php
-          $hideEmptyWatchlist = auth()->user()?->preferences['dashboard']['hide_empty_watchlist'] ?? false;
-        @endphp
-
-        @if((isset($watchlist) && count($watchlist) > 0) || !$hideEmptyWatchlist)
         <section class="flex flex-col">
 
           <x-ui.section-header title="Watchlist" />
@@ -178,18 +179,7 @@
               ])
             </div>
           @else
-            <div class="w-full flex flex-col opacity-60">
-              <x-ui.skeleton.list count="2" />
-
-              <div class="flex flex-col items-center justify-center mt-6 gap-2">
-                <flux:text variant="subtle" class="font-mono">
-                  {{ __('Your watched sources are quiet right now.') }}
-                </flux:text>
-                <button wire:click="hideEmptyWatchlist" class="text-xs text-amber-500/80 hover:text-amber-500 underline decoration-amber-500/30 transition-colors cursor-pointer">
-                  {{ __('hide for now') }}
-                </button>
-              </div>
-            </div>
+            <x-ui.section-empty :message="__('All caught up.')" />
           @endif
 
           @if ($this->hasWatchedSources)
@@ -209,7 +199,6 @@
           @endif
 
         </section>
-        @endif
 
         <section class="flex flex-col">
 

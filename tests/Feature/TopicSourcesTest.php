@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Livewire\Sources\Index;
 use App\Livewire\Topics\TopicSources;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Js;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -74,12 +76,12 @@ it('rebuilds the topic and its source list as layers when the address is opened'
 it('leaves the tag off the rows of a topic\'s own source list', function () {
     followedSourceTagged($this->user, 'design');
     // Tag URL is embedded via Js::from in the Alpine click handler.
-    $tagLink = (string) \Illuminate\Support\Js::from(route('topics.viewer', 'design'));
+    $tagLink = (string) Js::from(route('topics.viewer', 'design'));
 
     Livewire::test(TopicSources::class, ['topic' => 'design'])
         ->assertDontSee($tagLink, escape: false);
 
-    Livewire::test(\App\Livewire\Sources\Index::class)
+    Livewire::test(Index::class)
         ->assertSee($tagLink, escape: false);
 });
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -56,7 +57,7 @@ class UserSourceSetting extends Model
             return false;
         }
 
-        return \Carbon\Carbon::parse($this->created_at)->isAfter(now()->subDays(2));
+        return Carbon::parse($this->created_at)->isAfter(now()->subDays(2));
     }
 
     public function togglePin(): bool

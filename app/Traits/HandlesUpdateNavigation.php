@@ -7,6 +7,7 @@ use App\Domain\Updates\DTO\UpdateDTO;
 use App\Events\Cache\UpdatesRead;
 use App\Models\ExtractedEmail;
 use App\Models\Update;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
 trait HandlesUpdateNavigation
@@ -48,12 +49,6 @@ trait HandlesUpdateNavigation
             $update->update($updates);
 
             if (isset($updates['read_at'])) {
-                // 🧠 Update Spotlight cache state with both timestamps for full state persistence
-                app(\App\Domain\Updates\SpotlightEngine::class)->updateItemInCache($update->user_id, $update->id, [
-                    'read_at' => $update->read_at?->toIso8601String(),
-                    'engaged_at' => $update->engaged_at?->toIso8601String(),
-                ]);
-
                 $this->dispatchItemsRead([$update->id], [
                     'source_id' => $update->source_id,
                 ]);
@@ -77,7 +72,7 @@ trait HandlesUpdateNavigation
     protected function activateUpdate(ExtractedEmail $update): void
     {
         $updatedModel = $update->fresh(['source']);
-        $userForDto = \Illuminate\Support\Facades\Auth::user();
+        $userForDto = Auth::user();
         $tz = $userForDto?->timezone ?? 'UTC';
         $stripEmojis = $userForDto?->preferences['appearance']['strip_emojis'] ?? false;
         $transformed = UpdateDTO::fromModel($updatedModel, null, $tz, $stripEmojis)->toArray();

@@ -3,8 +3,9 @@
 use App\Cache\SpotlightSettingsCache;
 use Illuminate\Support\Facades\Cache;
 use Tests\Feature\Cache\Fakes\FakeSingleUserCache;
+use Tests\TestCase;
 
-uses(Tests\TestCase::class);
+uses(TestCase::class);
 
 beforeEach(function () {
     Cache::flush();

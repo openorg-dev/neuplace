@@ -9,10 +9,12 @@ use App\Jobs\SyncRssFeedsJob;
 use App\Models\Source;
 use App\Models\UserSourceSetting;
 use App\Services\RssExtractionService;
+use App\Services\SourceService;
 use App\Traits\DispatchableNotifications;
 use App\Traits\WithAuthorizationChecks;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Livewire\Component;
 
@@ -36,11 +38,11 @@ class Add extends Component
         }
     }
 
-    public function addRssSource(RssExtractionService $rssService, \App\Services\SourceService $sourceService): void
+    public function addRssSource(RssExtractionService $rssService, SourceService $sourceService): void
     {
         // Security: Rate limiting (max 5 source additions per minute)
         $rateLimitKey = 'rss.add:'.Auth::id();
-        if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
             $this->addError('newRssUrl', 'Too many attempts. Please try again later.');
 
             return;
@@ -59,7 +61,7 @@ class Add extends Component
             return;
         }
 
-        \Illuminate\Support\Facades\RateLimiter::hit($rateLimitKey, 60);
+        RateLimiter::hit($rateLimitKey, 60);
 
         // 0. Cleanup input before validation
         $this->newRssUrl = trim($this->newRssUrl);
@@ -98,7 +100,8 @@ class Add extends Component
             }
 
             // 2. Initial State Preparation
-            $fallbackName = $this->newRssName ? strip_tags(trim($this->newRssName)) : $cleanDomain;
+            $typedName = $this->newRssName ? strip_tags(trim($this->newRssName)) : null;
+            $fallbackName = $typedName ?: $cleanDomain;
 
             // 3. Global Source Selection (Global Source Library logic)
             $source = Source::firstOrCreate(
@@ -106,7 +109,7 @@ class Add extends Component
                 [
                     'source_type' => SourceType::Rss,
                     'source_name' => $fallbackName,
-                    'slug' => Str::slug($fallbackName).'-'.Str::random(4),
+                    'slug' => rtrim(Str::substr(Str::slug($fallbackName), 0, 250), '-').'-'.Str::random(4),
                     'primary_domain' => $cleanDomain,
                     'status_meta' => Source::STATUS_PENDING,
                 ]
@@ -129,7 +132,7 @@ class Add extends Component
                 $existingSetting->update([
                     'status' => 'active',
                     'deleted_at' => null,
-                    'custom_name' => $existingSetting->custom_name ?: $fallbackName,
+                    'custom_name' => $existingSetting->custom_name ?: $typedName,
                     'custom_domain' => $existingSetting->custom_domain ?: $cleanDomain,
                 ]);
             } else {
@@ -138,7 +141,8 @@ class Add extends Component
                     'source_id' => $source->id,
                     'status' => 'active',
                     'is_favorite' => false,
-                    'custom_name' => $fallbackName,
+                    // Only a name the user typed; otherwise the feed's own title shows once metadata arrives.
+                    'custom_name' => $typedName,
                     'custom_domain' => $cleanDomain,
                 ]);
             }

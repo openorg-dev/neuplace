@@ -5,7 +5,7 @@
     </div>
   </div>
 @else
-  <x-layouts.blank :title="$title ?? null" class="overflow-hidden">
+  <x-layouts.blank class="overflow-hidden">
     <div class="w-full">
       <div class="">
         {{ $slot }}

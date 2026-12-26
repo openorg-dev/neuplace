@@ -67,6 +67,19 @@ return [
             'component' => 'sources.favorites',
             'props' => ['sourceType' => 'watchlist'],
         ],
+        // Lists the sources of the open topic page; `requires` = the layer must carry a topic key.
+        'topic' => [
+            'id' => 'topic',
+            'context' => 'topics',
+            'match' => 'layer',
+            'heading' => 'Sources',
+            'icon' => 'phosphor-database-fill',
+            'label' => null,
+            'hide_when_empty' => true,
+            'requires' => 'topic',
+            'component' => 'topics.source-list',
+            'props' => [],
+        ],
         'settings' => [
             'id' => 'settings',
             'context' => 'settings',

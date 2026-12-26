@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Livewire\Concerns\HandlesSourceRename;
 use App\Livewire\Sources\Favorites;
 use App\Livewire\Sources\Recent;
 use App\Livewire\Topics\Custom;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Models\UserSourceSetting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Livewire\Component;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -269,9 +271,9 @@ it('rejects empty name and too long name in rename-source and dispatches rename-
 it('rejects empty name and too long name in HandlesSourceRename and dispatches rename-failed', function () {
     $source = createRenameableSource($this->user, 'Original Concern Name', ['is_favorite' => true]);
 
-    $dummyComponent = new class extends \Livewire\Component
+    $dummyComponent = new class extends Component
     {
-        use \App\Livewire\Concerns\HandlesSourceRename;
+        use HandlesSourceRename;
 
         public int $userId;
 

@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\GoogleAuthException;
+use App\Exceptions\InvalidIntegrationTransitionException;
 use App\Models\GoogleToken;
 use App\Models\Integration;
 use App\Services\AuthorizationService;
 use App\Services\GoogleService;
+use App\Services\NotificationService;
+use Google\Service\Oauth2;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -193,7 +196,7 @@ class GoogleAuthorizationController extends Controller
                 } else {
                     try {
                         $integration->transitionTo(Integration::PHASE_PENDING, 'Waiting to start...');
-                    } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+                    } catch (InvalidIntegrationTransitionException $e) {
                         Log::warning('Phase transition skipped: '.$e->getMessage());
                     }
                 }
@@ -201,7 +204,7 @@ class GoogleAuthorizationController extends Controller
 
             // Gmail is connected now, so the welcome alert's "connect Gmail" prompt is done.
             // A reconnect also resolves an earlier sync failure.
-            $notifications = app(\App\Services\NotificationService::class);
+            $notifications = app(NotificationService::class);
             $notifications->markTypeAsRead(Auth::id(), 'auth.welcome');
             $notifications->markTypeAsRead(Auth::id(), 'integration.gmail.sync.failed');
 
@@ -217,7 +220,7 @@ class GoogleAuthorizationController extends Controller
         } catch (GoogleAuthException $e) {
             Log::error('Google auth failed', ['exception' => $e]);
 
-            app(\App\Services\NotificationService::class)->notify(
+            app(NotificationService::class)->notify(
                 userId: Auth::id(),
                 type: 'integration.google_sync.error',
                 message: __('Connection Failed!'),
@@ -235,7 +238,7 @@ class GoogleAuthorizationController extends Controller
                 'exception' => $e,
             ]);
 
-            app(\App\Services\NotificationService::class)->notify(
+            app(NotificationService::class)->notify(
                 userId: Auth::id(),
                 type: 'integration.google_sync.error',
                 message: 'System Error',
@@ -278,7 +281,7 @@ class GoogleAuthorizationController extends Controller
 
             $this->authService->getClient()->setAccessToken($tokenData);
             try {
-                $oauth2 = new \Google\Service\Oauth2($this->authService->getClient());
+                $oauth2 = new Oauth2($this->authService->getClient());
                 $userInfo = $oauth2->userinfo->get();
                 $googleEmail = $userInfo->email;
 
@@ -337,7 +340,7 @@ class GoogleAuthorizationController extends Controller
                 } else {
                     try {
                         $youtubeIntegration->transitionTo(Integration::PHASE_PENDING, 'Waiting for subscription import...');
-                    } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+                    } catch (InvalidIntegrationTransitionException $e) {
                         Log::warning('Phase transition skipped: '.$e->getMessage());
                     }
                 }
@@ -373,7 +376,7 @@ class GoogleAuthorizationController extends Controller
             // Revoke all integrations for the user
             Integration::revokeAllForUser(Auth::id());
             // 🔔 Trigger Success Notification (Notice Mode)
-            app(\App\Services\NotificationService::class)->notify(
+            app(NotificationService::class)->notify(
                 userId: Auth::id(),
                 type: 'integration.google.disconnected',
                 message: 'Google Disconnected',

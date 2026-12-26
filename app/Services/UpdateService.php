@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Cache\ActiveTagsCache;
 use App\Contracts\UpdateQueryService;
 use App\Domain\Updates\DTO\UpdateOptions;
+use App\Domain\Updates\SpotlightEngine;
 use App\Events\Cache\UpdatesDeleted;
 use App\Events\Cache\UpdatesRead;
 use App\Models\ExtractedEmail;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Once;
 
 class UpdateService implements UpdateQueryService
 {
@@ -44,6 +46,50 @@ class UpdateService implements UpdateQueryService
     public function getUnreadCount(int $userId): int
     {
         return self::memoizedUnreadCount($userId);
+    }
+
+    public function getSpotlightUnreadCount(int $userId): int
+    {
+        return self::memoizedSpotlightUnreadCount($userId);
+    }
+
+    public function getUnreadWeeklyDelta(int $userId): ?int
+    {
+        $cutoff = now()->subDays(7);
+
+        $query = $this->queryForUpdates($userId)
+            ->reorder()
+            ->where('sent_at', '<=', $cutoff)
+            ->toBase();
+
+        $query->columns = [];
+
+        $stats = $query
+            ->selectRaw('COUNT(*) as total_then')
+            ->selectRaw('SUM(CASE WHEN read_at IS NULL OR read_at > ? THEN 1 ELSE 0 END) as unread_then', [$cutoff])
+            ->first();
+
+        $totalThen = (int) ($stats->total_then ?? 0);
+        if ($totalThen === 0) {
+            return null;
+        }
+
+        $unreadThen = (int) ($stats->unread_then ?? 0);
+
+        return $this->getUnreadCount($userId) - $unreadThen;
+    }
+
+    private static function memoizedSpotlightUnreadCount(int $userId): int
+    {
+        return once(fn () => app(self::class)->queryForUpdates($userId)
+            ->whereNull('read_at')
+            ->whereNull('saved_at')
+            ->whereDoesntHave('source.userSettings', function ($query) use ($userId) {
+                $query->where('user_id', $userId)
+                    ->where('status', 'disabled')
+                    ->whereNull('deleted_at');
+            })
+            ->count());
     }
 
     private static function memoizedUnreadCount(int $userId): int
@@ -135,12 +181,7 @@ class UpdateService implements UpdateQueryService
                     ]),
             ])
             ->where('user_id', $userId)
-            ->whereNull('saved_at')
-            ->whereDoesntHave('source.userSettings', function ($query) use ($userId) {
-                $query->where('user_id', $userId)
-                    ->where('status', 'disabled')
-                    ->whereNull('deleted_at');
-            })
+            // Saved updates stay in the list (saving means "read later", not "move away").
             ->orderBy('sent_at', 'desc');
     }
 
@@ -186,15 +227,13 @@ class UpdateService implements UpdateQueryService
                 'deleted_at',
                 'original_url',
             ])
-            ->with(['source'])
+            ->with([
+                'source.userSettings' => fn ($q) => $q->where('user_id', $userId)
+                    ->whereNull('deleted_at'),
+            ])
             ->where('user_id', $userId)
             ->whereNotNull('engaged_at')
             ->where('is_archived', '!=', 0)
-            ->whereDoesntHave('source.userSettings', function ($query) use ($userId) {
-                $query->where('user_id', $userId)
-                    ->where('status', 'disabled')
-                    ->whereNull('deleted_at');
-            })
             ->orderBy('engaged_at', 'desc');
     }
 
@@ -259,8 +298,8 @@ class UpdateService implements UpdateQueryService
     }
 
     /**
-     * All updates for a topic across the user's sources (including the current source,
-     * excluding disabled sources).
+     * All updates for a topic across the user's sources (including the current source
+     * and sources the user has disabled: disabling only stops new content).
      */
     public function getTopicUpdates(int $userId, string $topic, int $page = 1, int $perPage = 20, bool $unreadOnly = false, ?int $excludeSourceId = null): LengthAwarePaginator
     {
@@ -285,13 +324,9 @@ class UpdateService implements UpdateQueryService
                     ->whereNull('deleted_at'),
             ])
             ->where('user_id', $userId)
-            ->whereHas('source', function ($q) use ($topic, $userId) {
+            ->whereHas('source', function ($q) use ($topic) {
                 // Matches the tag shown in the UI (Source::shownUnderTag).
                 $q->shownUnderTag($topic);
-
-                $q->whereDoesntHave('userSettings', fn ($s) => $s->where('user_id', $userId)
-                    ->where('status', 'disabled')
-                    ->whereNull('deleted_at'));
             });
 
         if ($excludeSourceId !== null) {
@@ -583,7 +618,7 @@ class UpdateService implements UpdateQueryService
      */
     private function activeWatchlistSourceIds(int $userId): array
     {
-        $engine = app(\App\Domain\Updates\SpotlightEngine::class);
+        $engine = app(SpotlightEngine::class);
         $watchedIds = $engine->getWatchlistSourceIds($userId);
         if ($watchedIds === []) {
             return [];
@@ -652,7 +687,7 @@ class UpdateService implements UpdateQueryService
             ->update(['read_at' => now()]);
 
         if ($count > 0) {
-            \Illuminate\Support\Once::flush();
+            Once::flush();
             UpdatesRead::dispatch($userId, 'source');
         }
 
@@ -666,7 +701,7 @@ class UpdateService implements UpdateQueryService
             ->update(['read_at' => now()]);
 
         if ($count > 0) {
-            \Illuminate\Support\Once::flush();
+            Once::flush();
             UpdatesRead::dispatch($userId, 'all');
         }
 
@@ -684,7 +719,7 @@ class UpdateService implements UpdateQueryService
             ->update(['read_at' => now()]);
 
         if ($count > 0) {
-            \Illuminate\Support\Once::flush();
+            Once::flush();
             UpdatesRead::dispatch($userId, 'favorites');
         }
 
@@ -704,7 +739,7 @@ class UpdateService implements UpdateQueryService
             ->update(['read_at' => now()]);
 
         if ($count > 0) {
-            \Illuminate\Support\Once::flush();
+            Once::flush();
             UpdatesRead::dispatch($userId, 'watchlist');
         }
 
@@ -775,40 +810,6 @@ class UpdateService implements UpdateQueryService
         }
 
         return $count;
-    }
-
-    public function spotlightCandidates(int $userId): Builder
-    {
-        return ExtractedEmail::query()
-            ->select([
-                'id',
-                'public_id',
-                'user_id',
-                'source_id',
-                'sender_name',
-                'sender_email',
-                'subject',
-                'sent_at',
-                'read_at',
-                'engaged_at',
-                'saved_at',
-                'deleted_at',
-                'original_url',
-            ])
-            ->with([
-                'source' => fn ($q) => $q->withEngagementCounts($userId)->with([
-                    'userSettings' => fn ($q2) => $q2->where('user_id', $userId)->whereNull('deleted_at'),
-                ]),
-            ])
-            ->where('user_id', $userId)
-            ->whereNull('read_at')
-            ->whereNull('deleted_at')
-            ->whereDate('sent_at', '>=', now()->subDays(3))
-            ->whereDoesntHave('source.userSettings', function ($query) use ($userId) {
-                $query->where('user_id', $userId)
-                    ->where('status', 'disabled')
-                    ->whereNull('deleted_at');
-            });
     }
 
     public function today(int $userId, string $mode = 'updates', string $timestampField = 'sent_at', ?string $sourceType = null): Builder

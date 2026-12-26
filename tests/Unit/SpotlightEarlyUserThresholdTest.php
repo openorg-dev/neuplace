@@ -33,12 +33,12 @@ describe('Early User Threshold', function () {
         expect(invokeResolveLabel($engine, $item, userAgeDays: 30))->toBeNull();
     });
 
-    it('spiking label is not affected by user age', function () {
+    it('never returns spiking label regardless of has_spike or user age', function () {
         $engine = app(SpotlightEngine::class);
         $item = fakeItemWithScore(20, hasSpike: true);
 
-        expect(invokeResolveLabel($engine, $item, userAgeDays: 60))->toBe('spiking');
-        expect(invokeResolveLabel($engine, $item, userAgeDays: 5))->toBe('spiking');
+        expect(invokeResolveLabel($engine, $item, userAgeDays: 60))->toBeNull();
+        expect(invokeResolveLabel($engine, $item, userAgeDays: 5))->toBeNull();
     });
 
     it('uses normal threshold when userAgeDays defaults to 365', function () {
@@ -52,7 +52,7 @@ describe('Early User Threshold', function () {
 // Helper:
 function invokeResolveLabel($engine, $item, int $userAgeDays = 365): ?string
 {
-    $method = new \ReflectionMethod($engine, 'resolveLabel');
+    $method = new ReflectionMethod($engine, 'resolveLabel');
     $method->setAccessible(true);
 
     return $method->invoke($engine, $item, $userAgeDays);
@@ -60,5 +60,5 @@ function invokeResolveLabel($engine, $item, int $userAgeDays = 365): ?string
 
 function fakeItemWithScore(float $score, bool $hasSpike): object
 {
-    return (object) ['intelligence_score' => $score, 'has_spike' => $hasSpike];
+    return (object) ['intelligence_score' => $score, 'label_score' => $score, 'has_spike' => $hasSpike];
 }

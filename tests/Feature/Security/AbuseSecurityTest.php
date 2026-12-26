@@ -4,6 +4,7 @@ namespace Tests\Feature\Security;
 
 use App\Enums\SourceType;
 use App\Jobs\SyncRssFeedsJob;
+use App\Livewire\Sources\Modals\Add;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
@@ -110,7 +111,7 @@ class AbuseSecurityTest extends TestCase
 
         $newSourceUrl = 'https://example.com/feed';
         Livewire::actingAs($this->user)
-            ->test(\App\Livewire\Sources\Modals\Add::class)
+            ->test(Add::class)
             ->set('newRssUrl', $newSourceUrl)
             ->call('addRssSource')
             ->assertHasErrors(['newRssUrl']);

@@ -3,9 +3,14 @@
 namespace App\Services;
 
 use App\Contracts\FeedProvider;
+use App\Enums\SourceType;
+use App\Exceptions\ExternalServiceException;
 use App\Helpers\SourceDescription;
 use App\Models\Source;
+use App\Support\SsrfGuard;
 use Carbon\Carbon;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -46,7 +51,7 @@ class RssExtractionService implements FeedProvider
      *
      * @throws \Exception
      */
-    protected function safeFetch(string $url): \Illuminate\Http\Client\Response
+    protected function safeFetch(string $url): Response
     {
         $maxRedirects = 5;
         $currentUrl = $url;
@@ -106,7 +111,7 @@ class RssExtractionService implements FeedProvider
                 throw new \Exception('Could not resolve host to a valid IP.');
             }
 
-            if (! \App\Support\SsrfGuard::validateUrl($currentUrl)) {
+            if (! SsrfGuard::validateUrl($currentUrl)) {
                 throw new \Exception('Blocked by SSRF Guard');
             }
 
@@ -180,8 +185,8 @@ class RssExtractionService implements FeedProvider
     {
         try {
             $response = $this->safeFetch($source->feed_url);
-        } catch (\Illuminate\Http\Client\ConnectionException $e) {
-            throw new \App\Exceptions\ExternalServiceException(
+        } catch (ConnectionException $e) {
+            throw new ExternalServiceException(
                 message: "Connection timeout or error fetching RSS from {$source->feed_url}. Details: ".$e->getMessage(),
                 httpStatus: 408, // 408 Request Timeout
                 service: parse_url($source->feed_url, PHP_URL_HOST) ?? 'unknown',
@@ -189,7 +194,7 @@ class RssExtractionService implements FeedProvider
         }
 
         if (! $response->successful()) {
-            throw new \App\Exceptions\ExternalServiceException(
+            throw new ExternalServiceException(
                 message: "Failed to fetch RSS from {$source->feed_url}. Status: ".$response->status(),
                 httpStatus: $response->status(),
                 service: parse_url($source->feed_url, PHP_URL_HOST) ?? 'unknown',
@@ -373,7 +378,7 @@ class RssExtractionService implements FeedProvider
 
         return [
             'message_id' => $id,
-            'source_type' => \App\Enums\SourceType::Rss,
+            'source_type' => SourceType::Rss,
             'status' => 'pending',
             'sender_name' => $source->source_name,
             'sender_email' => 'rss@'.parse_url($source->feed_url, PHP_URL_HOST),
@@ -470,7 +475,7 @@ class RssExtractionService implements FeedProvider
 
         return [
             'message_id' => $id,
-            'source_type' => \App\Enums\SourceType::Rss,
+            'source_type' => SourceType::Rss,
             'status' => 'pending',
             'sender_name' => $source->source_name,
             'sender_email' => 'rss@'.parse_url($source->feed_url, PHP_URL_HOST),

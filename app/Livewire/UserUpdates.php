@@ -2,11 +2,23 @@
 
 namespace App\Livewire;
 
+use App\Cache\SpotlightSettingsCache;
+use App\Constants\ListAction;
 use App\Contracts\UpdateQueryService;
+use App\Domain\Feed\FeedContext;
+use App\Domain\Feed\FeedSnapshotService;
+use App\Domain\Feed\Spotlight\SpotlightSection;
 use App\Domain\Updates\BurstGrouper;
 use App\Domain\Updates\DTO\UpdateDTO;
+use App\Domain\Updates\DTO\UpdateOptions;
+use App\Domain\Updates\SummaryBuilder;
+use App\Domain\Updates\WatchlistService;
+use App\Enums\SourceType;
 use App\Models\ExtractedEmail;
+use App\Models\Source;
+use App\Models\UserSourceSetting;
 use App\Services\UpdateService;
+use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -28,7 +40,13 @@ class UserUpdates extends BaseUpdates
 
     public bool $watchlistLoaded = false;
 
+    public bool $weeklyDeltaLoaded = false;
+
+    public ?int $unreadWeeklyDelta = null;
+
     public int $spotlightPendingCount = 0;
+
+    public int $spotlightInitialCount = 0;
 
     public function getListeners()
     {
@@ -50,6 +68,12 @@ class UserUpdates extends BaseUpdates
     public ?int $pollingInterval = null;
 
     /**
+     * Set only while the page is being entered (mount), so read Spotlight cards leave then
+     * and never during polls, swaps or reloads. Deliberately not persisted between requests.
+     */
+    protected bool $enteringSpotlight = false;
+
+    /**
      * Raw models kept for re-grouping on infinite scroll without double Livewire serialization.
      */
     protected ?Collection $rawUpdates = null;
@@ -68,15 +92,27 @@ class UserUpdates extends BaseUpdates
             'items_watchlist_toggled',
             'items_mute_toggled',
             'items_disable_toggled',
+            'items_penalized_toggled',
         ];
 
-        if (in_array($action, $toggleActions)) {
+        if (in_array($action, $toggleActions, true)) {
+            if (in_array($action, ['items_mute_toggled', 'items_disable_toggled', 'items_penalized_toggled'], true)) {
+                if (in_array($action, ['items_mute_toggled', 'items_disable_toggled'], true)) {
+                    if ($userId = Auth::id()) {
+                        app(WatchlistService::class)->clearCache($userId);
+                    }
+                    $this->watchlistLoaded = false;
+                }
+
+                return;
+            }
+
             $savedNavIds = $this->navigationIds;
             $savedIndex = $this->currentIndex;
             $savedItem = $this->update_item;
 
             if ($userId = Auth::id()) {
-                app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
+                app(WatchlistService::class)->clearCache($userId);
             }
             $this->watchlistLoaded = false;
 
@@ -90,7 +126,7 @@ class UserUpdates extends BaseUpdates
         }
 
         if ($userId = Auth::id()) {
-            app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
+            app(WatchlistService::class)->clearCache($userId);
         }
         $this->watchlistLoaded = false;
 
@@ -110,8 +146,8 @@ class UserUpdates extends BaseUpdates
         $savedIndex = $this->currentIndex;
         $savedItem = $this->update_item;
 
-        app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
-        $this->watchlist = app(\App\Domain\Updates\WatchlistService::class)->getItems($userId);
+        app(WatchlistService::class)->clearCache($userId);
+        $this->watchlist = app(WatchlistService::class)->getItems($userId);
         $this->watchlistLoaded = true;
 
         $this->navigationIds = $savedNavIds;
@@ -123,13 +159,13 @@ class UserUpdates extends BaseUpdates
     public function reloadHomeFeed(): void
     {
         if ($userId = Auth::id()) {
-            app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
+            app(WatchlistService::class)->clearCache($userId);
         }
 
         $this->watchlistLoaded = false;
         $this->spotlightLoaded = false;
         $this->spotlightPendingCount = 0;
-        unset($this->pulseCount);
+        $this->spotlightInitialCount = 0;
 
         $this->loadFeeds();
     }
@@ -173,6 +209,7 @@ class UserUpdates extends BaseUpdates
           ?? request()->route()?->defaults['mode']
           ?? 'updates';
 
+        $this->enteringSpotlight = true;
         $this->config = $this->getPageConfig();
         $this->pollingInterval = config('spotlight.polling_interval', 60);
 
@@ -216,7 +253,7 @@ class UserUpdates extends BaseUpdates
      * 🎯 DASHBOARD SPECIFIC FLATTENING:
      * Includes Spotlight items at the beginning of the sequence.
      */
-    protected function getFlattenedUpdates(): \Illuminate\Support\Collection
+    protected function getFlattenedUpdates(): Collection
     {
         if ($this->flattenedCache) {
             return $this->flattenedCache;
@@ -249,7 +286,7 @@ class UserUpdates extends BaseUpdates
         return $uniqueFlat;
     }
 
-    protected function getFlattenedUpdatesForSection(?string $section = null): \Illuminate\Support\Collection
+    protected function getFlattenedUpdatesForSection(?string $section = null): Collection
     {
         if (! $section || in_array($section, ['all', 'today', 'older'])) {
             return $this->getFlattenedUpdates();
@@ -323,15 +360,21 @@ class UserUpdates extends BaseUpdates
             return;
         }
 
-        $this->hasRssSources = \App\Models\Source::where('source_type', \App\Enums\SourceType::Rss)->exists();
+        $this->hasRssSources = Source::where('source_type', SourceType::Rss)->exists();
 
-        // 🧠 Calculate Spotlight limit based on total unread count (excluding muted sources)
-        $queryService = app(\App\Contracts\UpdateQueryService::class);
-        $unreadCount = $queryService->getUnreadCount($userId);
-        $this->unreadCount = $unreadCount;
+        // 🧠 Spotlight limit uses its own unread count, which still excludes disabled sources
+        // (the badge count below includes them, to match the list)
+        $queryService = app(UpdateQueryService::class);
+        $this->unreadCount = $queryService->getUnreadCount($userId);
+        $spotlightUnreadCount = $queryService->getSpotlightUnreadCount($userId);
+
+        if (! $this->weeklyDeltaLoaded && in_array($this->mode, ['updates', 'unread'], true)) {
+            $this->unreadWeeklyDelta = $queryService->getUnreadWeeklyDelta($userId);
+            $this->weeklyDeltaLoaded = true;
+        }
 
         if (! $this->watchlistLoaded) {
-            $this->watchlist = app(\App\Domain\Updates\WatchlistService::class)->getItems($userId);
+            $this->watchlist = app(WatchlistService::class)->getItems($userId);
             $this->watchlistLoaded = true;
         }
 
@@ -339,40 +382,26 @@ class UserUpdates extends BaseUpdates
         if (! $user?->showsSpotlight()) {
             $this->spotlight = [];
             $this->spotlightPendingCount = 0;
+            $this->spotlightInitialCount = 0;
             $this->spotlightLoaded = true;
         } elseif (! $this->spotlightLoaded) {
-            $context = new \App\Recon\DTO\ReconContext(user: $user, unreadCount: $unreadCount);
-            $result = app(\App\Recon\ReconEngine::class)->runModule('spotlight', $user, $context);
+            $section = app(SpotlightSection::class);
+            $feed = app(FeedSnapshotService::class);
+            $context = new FeedContext(unreadCount: $spotlightUnreadCount);
+            $sourceType = $this->type !== 'all' ? $this->type : null;
 
-            $spotlightResult = $result
-                ? ['items' => $result->signals, 'ids' => $result->meta['ids'] ?? []]
-                : ['items' => [], 'ids' => []];
+            // Page entry prunes read cards and builds the list when there is none; every other
+            // reload only reads it. The stored list is always the unfiltered one; a type filter
+            // only narrows what is shown, so switching filters never brings pruned cards back.
+            $view = ($this->enteringSpotlight || ! $feed->exists($user, $section))
+                ? $feed->enter($user, $section, $context, persist: true, sourceType: $sourceType)
+                : $feed->view($user, $section, $context, $sourceType);
 
-            $this->spotlightPendingCount = $result?->meta['pending_count'] ?? 0;
-
-            $engine = app(\App\Domain\Updates\SpotlightEngine::class);
-            // Spotlight is suppressed during the learning period; Watchlist stays visible as it is user-selected.
-            $isLearning = $user->isLearningSources();
-            $spotlightLimit = $isLearning ? 0 : $engine->getDynamicLimit($unreadCount);
-            if ($isLearning) {
-                $this->spotlightPendingCount = 0;
-            }
-
-            if ($spotlightLimit === 0) {
-                $this->spotlight = [];
-            } else {
-                // 🧠 Filter Spotlight based on the active type and dynamic limit
-                $allSpotlight = collect($spotlightResult['items'] ?? [])
-                    ->map(fn ($item) => (array) $item)
-                    ->take($spotlightLimit);
-
-                if ($this->type !== 'all') {
-                    $this->spotlight = $allSpotlight->filter(fn ($item) => ($item['source_type'] ?? 'email') === $this->type)->toArray();
-                } else {
-                    $this->spotlight = $allSpotlight->toArray();
-                }
-            }
-            $this->spotlightLoaded = true;
+            $this->spotlight = $view['cards'];
+            $this->spotlightPendingCount = $view['pending_count'];
+            $this->spotlightInitialCount = $view['caught_up'] ? 1 : count($view['cards']);
+            // Another request was still building the list: leave it unloaded so the next load retries.
+            $this->spotlightLoaded = ! $view['busy'];
         }
 
         try {
@@ -384,14 +413,14 @@ class UserUpdates extends BaseUpdates
             // We use a single query for the entire feed.
             $effectivePage = $this->page;
 
-            $countOptions = new \App\Domain\Updates\DTO\UpdateOptions(
+            $countOptions = new UpdateOptions(
                 includeRead: ! $this->showUnreadOnly,
                 sourceType: $this->type
             );
             $this->totalCount = $queryService->forMode($userId, $this->mode, $countOptions)->count();
             $this->lastPage = (int) ceil($this->totalCount / $this->perPage);
 
-            $options = new \App\Domain\Updates\DTO\UpdateOptions(
+            $options = new UpdateOptions(
                 limit: $effectivePage * $this->perPage, // 🚀 Load all pages up to reached depth
                 includeRead: ! $this->showUnreadOnly,
                 sourceType: $this->type
@@ -402,7 +431,7 @@ class UserUpdates extends BaseUpdates
             $tz = $user?->timezone ?? 'UTC';
             $stripEmojis = $user?->preferences['appearance']['strip_emojis'] ?? false;
             // Transform and Group
-            $dtos = $rawItems->map(fn (\App\Models\ExtractedEmail $m) => UpdateDTO::fromModel($m, null, $tz, $stripEmojis)->toLeanArray());
+            $dtos = $rawItems->map(fn (ExtractedEmail $m) => UpdateDTO::fromModel($m, null, $tz, $stripEmojis)->toLeanArray());
             // 🚀 STORE FLAT: No grouping at this stage to avoid sync issues
             $this->updates = $dtos->toArray();
 
@@ -425,7 +454,7 @@ class UserUpdates extends BaseUpdates
                 return $ts && $ts->greaterThanOrEqualTo($todayStart);
             });
 
-            $this->intelligenceSummary = app(\App\Domain\Updates\SummaryBuilder::class)->build($userId, [
+            $this->intelligenceSummary = app(SummaryBuilder::class)->build($userId, [
                 'today' => $todayGrouped,
                 'older' => $olderGrouped,
                 'spiking' => collect(),
@@ -447,54 +476,43 @@ class UserUpdates extends BaseUpdates
     public function lessFromSource(int $sourceId): void
     {
         $userId = Auth::id();
+        if (! $userId) {
+            return;
+        }
 
         // Authorization + rate limit, as the other source actions do: a user may only
         // change their own sources, and never create a setting for someone else's.
         try {
-            $this->authorizeActionWithRateLimit(\App\Models\Source::class, $sourceId, 'less-action', 'view');
+            $this->authorizeActionWithRateLimit(Source::class, $sourceId, 'less-action', 'view');
+
+            $setting = UserSourceSetting::firstOrCreate(
+                ['user_id' => $userId, 'source_id' => $sourceId]
+            );
+
+            // Toggle logic: If already penalized (weight < 1), restore to 1. Else, penalize to 0.5.
+            if ($setting->intelligence_weight < 1.0) {
+                $setting->update(['intelligence_weight' => 1.0]);
+                $isPenalized = false;
+                $this->dispatchCompleted('Source preferences restored to normal', [], 'source.preference');
+            } else {
+                $setting->update(['intelligence_weight' => 0.5]);
+                $isPenalized = true;
+                $this->dispatchCompleted('We will show you less from this source', [], 'source.preference');
+            }
+
+            SpotlightSettingsCache::invalidate($userId);
+
+            $this->dispatch(
+                'business.list.status.changed',
+                action: 'items_penalized_toggled',
+                ids: [$sourceId],
+                data: ['isSourcePenalized' => $isPenalized]
+            );
         } catch (\Throwable $e) {
+            report($e);
+            $this->dispatch('less-toggle-failed', sourceId: $sourceId);
             $this->dispatchFailed('Could not update source preferences');
-
-            return;
         }
-
-        $setting = \App\Models\UserSourceSetting::firstOrCreate(
-            ['user_id' => $userId, 'source_id' => $sourceId]
-        );
-
-        // Toggle logic: If already penalized (weight < 1), restore to 1. Else, penalize to 0.5.
-        if ($setting->intelligence_weight < 1.0) {
-            $setting->update(['intelligence_weight' => 1.0]);
-            $this->dispatchCompleted('Source preferences restored to normal', [], 'source.preference');
-        } else {
-            $setting->update(['intelligence_weight' => 0.5]);
-            $this->dispatchCompleted('We will show you less from this source', [], 'source.preference');
-        }
-
-        // 🧠 Remove source from Spotlight cache without resetting the snapshot
-        app(\App\Domain\Updates\SpotlightEngine::class)->removeSourceFromCache($userId, $sourceId);
-        \App\Cache\SpotlightSettingsCache::invalidate($userId);
-
-        // In-memory removal for the UI
-        $this->spotlight = collect($this->spotlight)
-            ->map(function ($item) use ($sourceId) {
-                if (($item['type'] ?? '') === 'burst') {
-                    $item['items'] = collect($item['items'] ?? [])
-                        ->filter(fn ($sub) => ($sub['source_id'] ?? null) != $sourceId)
-                        ->values()->toArray();
-                    $item['count'] = count($item['items']);
-                }
-
-                return $item;
-            })->filter(function ($item) use ($sourceId) {
-                if (($item['type'] ?? '') === 'burst') {
-                    return $item['count'] > 0;
-                }
-
-                return ($item['source_id'] ?? null) != $sourceId;
-            })->values()->toArray();
-
-        $this->loadFeeds();
     }
 
     public function toggleUnread(): void
@@ -508,8 +526,8 @@ class UserUpdates extends BaseUpdates
     {
         parent::markAllAsRead($suppressToast, $clientToastId);
         $userId = Auth::id();
-        \App\Domain\Updates\SpotlightEngine::clearCache($userId);
-        app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
+        SpotlightSettingsCache::invalidate($userId);
+        app(WatchlistService::class)->clearCache($userId);
         $this->watchlistLoaded = false;
         $this->spotlightLoaded = false;
         $this->loadFeeds();
@@ -529,10 +547,33 @@ class UserUpdates extends BaseUpdates
 
     public function refreshSpotlight(): void
     {
-        app(\App\Domain\Updates\SpotlightEngine::class)->applyPendingItems(Auth::id());
-        $this->spotlightLoaded = false;
-        $this->spotlightPendingCount = 0;
+        $userId = Auth::id();
+        $user = Auth::user();
+
+        $busy = false;
+        if ($userId && $user) {
+            // The swap (or the entry it falls back to) already returns the new list: use it
+            // instead of reading it a second time in loadFeeds.
+            $view = app(FeedSnapshotService::class)->swap(
+                $user,
+                app(SpotlightSection::class),
+                new FeedContext(unreadCount: app(UpdateQueryService::class)->getSpotlightUnreadCount($userId)),
+                $this->type !== 'all' ? $this->type : null,
+            );
+            $busy = $view['busy'];
+
+            // While another request builds the list, keep what is on screen.
+            if (! $busy) {
+                $this->spotlight = $view['cards'];
+                $this->spotlightPendingCount = $view['pending_count'];
+                $this->spotlightInitialCount = $view['caught_up'] ? 1 : count($view['cards']);
+            }
+        }
+
+        $this->spotlightLoaded = true;
         $this->loadFeeds();
+        // Still being built elsewhere: the next poll loads it.
+        $this->spotlightLoaded = ! $busy;
     }
 
     public function dismissSpotlightItem(string|int $itemId): void
@@ -562,8 +603,9 @@ class UserUpdates extends BaseUpdates
             ->values()
             ->toArray();
 
-        app(\App\Domain\Updates\SpotlightEngine::class)
-            ->removeItemFromCache(Auth::id(), (int) $itemId);
+        if ($user = Auth::user()) {
+            app(FeedSnapshotService::class)->hide($user, app(SpotlightSection::class), (string) $itemId);
+        }
     }
 
     public function clearSaved(): void
@@ -576,36 +618,12 @@ class UserUpdates extends BaseUpdates
 
         if ($count > 0) {
             $query->delete();
-            $this->dispatchListAction(\App\Constants\ListAction::ITEMS_REMOVED, [], ['type' => 'saved']);
+            $this->dispatchListAction(ListAction::ITEMS_REMOVED, [], ['type' => 'saved']);
             $this->page = 1;
             $this->loadFeeds();
             $this->dispatchCompleted("{$count} saved items moved to trash", [], 'update.delete', null, ['count' => $count]);
         } else {
             $this->dispatchInfo('No saved items to clear');
-        }
-    }
-
-    public function hideEmptySpotlight(): void
-    {
-        $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user) {
-            $prefs = $user->preferences ?? [];
-            $prefs['dashboard']['hide_empty_spotlight'] = true;
-            $user->preferences = $prefs;
-            $user->save();
-            $this->dispatch('preferences-updated');
-        }
-    }
-
-    public function hideEmptyWatchlist(): void
-    {
-        $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user) {
-            $prefs = $user->preferences ?? [];
-            $prefs['dashboard']['hide_empty_watchlist'] = true;
-            $user->preferences = $prefs;
-            $user->save();
-            $this->dispatch('preferences-updated');
         }
     }
 
@@ -628,7 +646,7 @@ class UserUpdates extends BaseUpdates
 
         if ($count > 0) {
             $query->update(['is_archived' => 0]);
-            $this->dispatchListAction(\App\Constants\ListAction::ITEMS_REMOVED, [], ['type' => 'recently-read']);
+            $this->dispatchListAction(ListAction::ITEMS_REMOVED, [], ['type' => 'recently-read']);
             $this->page = 1;
             $this->loadFeeds();
             $this->dispatchCompleted("{$count} items removed from reading history", [], 'update.recently_read', null, ['count' => $count]);
@@ -647,7 +665,7 @@ class UserUpdates extends BaseUpdates
     #[Computed]
     public function hasWatchedSources(): bool
     {
-        return \App\Models\UserSourceSetting::where('user_id', Auth::id())
+        return UserSourceSetting::where('user_id', Auth::id())
             ->whereNotNull('watchlist_type')
             ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'disabled'))
             ->exists();
@@ -662,17 +680,6 @@ class UserUpdates extends BaseUpdates
         $user = Auth::user();
 
         return $user?->isLearningSources() ? $user->spotlightLearningEndsAt() : null;
-    }
-
-    #[Computed]
-    public function pulseCount(): int
-    {
-        $user = Auth::user();
-        if (! $user || ! $user->showsPulse()) {
-            return 0;
-        }
-
-        return count(app(\App\Services\NotificationService::class)->getDynamicPulseInsightsViaRecon($user->id));
     }
 
     /**
@@ -695,7 +702,7 @@ class UserUpdates extends BaseUpdates
         return collect($this->groupedUpdates)->contains(function ($u) use ($tz) {
             $ts = data_get($u, 'type') === 'burst' ? data_get($u, 'latest_timestamp') : data_get($u, 'sent_at');
 
-            return $ts && \Carbon\Carbon::parse($ts)->timezone($tz)->isToday();
+            return $ts && Carbon::parse($ts)->timezone($tz)->isToday();
         }) ? "Today's activity" : 'Recent updates';
     }
 
@@ -709,23 +716,36 @@ class UserUpdates extends BaseUpdates
             return;
         }
 
+        // The list was not loaded (another request was building it): load it now.
+        if (! $this->spotlightLoaded) {
+            $this->loadFeeds();
+
+            return;
+        }
+
         $userId = $user->id;
         $queryService = app(UpdateQueryService::class);
-        $unreadCount = $queryService->getUnreadCount($userId);
-        $this->unreadCount = $unreadCount;
+        $this->unreadCount = $queryService->getUnreadCount($userId);
 
-        $context = new \App\Recon\DTO\ReconContext(user: $user, unreadCount: $unreadCount);
-        $result = app(\App\Recon\ReconEngine::class)->runModule('spotlight', $user, $context);
+        if (! $this->weeklyDeltaLoaded && in_array($this->mode, ['updates', 'unread'], true)) {
+            $this->unreadWeeklyDelta = $queryService->getUnreadWeeklyDelta($userId);
+            $this->weeklyDeltaLoaded = true;
+        }
 
-        $newPendingCount = $user->isLearningSources() ? 0 : ($result?->meta['pending_count'] ?? 0);
+        // Only the pending list changes; the shown list is never touched by a poll.
+        $hasPending = app(FeedSnapshotService::class)->refresh(
+            $user,
+            app(SpotlightSection::class),
+            new FeedContext(unreadCount: $queryService->getSpotlightUnreadCount($userId)),
+        );
 
-        if ($this->spotlightPendingCount === $newPendingCount) {
+        if (($this->spotlightPendingCount > 0) === $hasPending) {
             $this->skipRender();
 
             return;
         }
 
-        $this->spotlightPendingCount = $newPendingCount;
+        $this->spotlightPendingCount = $hasPending ? max(1, $this->spotlightPendingCount) : 0;
     }
 
     protected function loadUpdates(int $page, int $perPage): Collection
@@ -748,7 +768,7 @@ class UserUpdates extends BaseUpdates
         $loopCount = 0;
         do {
             $loopCount++;
-            $options = new \App\Domain\Updates\DTO\UpdateOptions(
+            $options = new UpdateOptions(
                 limit: $perPage,
                 includeRead: ! $this->showUnreadOnly,
                 sourceType: $this->type
@@ -760,10 +780,10 @@ class UserUpdates extends BaseUpdates
                 ->with(['source.userSettings' => fn ($q) => $q->where('user_id', $userId)])
                 ->get();
 
-            $user = \Illuminate\Support\Facades\Auth::user();
+            $user = Auth::user();
             $tz = $user?->timezone ?? 'UTC';
             $stripEmojis = $user?->preferences['appearance']['strip_emojis'] ?? false;
-            $dtos = $rawItems->map(fn (\App\Models\ExtractedEmail $u) => UpdateDTO::fromModel($u, null, $tz, $stripEmojis)->toLeanArray());
+            $dtos = $rawItems->map(fn (ExtractedEmail $u) => UpdateDTO::fromModel($u, null, $tz, $stripEmojis)->toLeanArray());
             $allProcessed = $allProcessed->concat($dtos);
 
             // 🧠 GROUP-BASED SATURATION: Check if the flat items collected so far
@@ -849,6 +869,7 @@ class UserUpdates extends BaseUpdates
             'collectionItemType' => $config['collectionItemType'],
             'infiniteScrollEnabled' => $infiniteScrollEnabled,
             'unreadCount' => $this->unreadCount,
+            'unreadWeeklyDelta' => $this->unreadWeeklyDelta,
         ];
 
         if ($this->mode === 'updates') {

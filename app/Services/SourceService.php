@@ -9,10 +9,12 @@ use App\Cache\SourceListCache;
 use App\Cache\SourceSpotlightCache;
 use App\Cache\UserCache;
 use App\Cache\WatchedSourcesCache;
+use App\Domain\Sources\DTO\SourceDTO;
 use App\Events\Cache\SourcesChanged;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\UserSourceSetting;
+use App\Services\Pulse\EmailMetricsAggregator;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -22,7 +24,7 @@ use Illuminate\Support\Facades\Log;
 class SourceService
 {
     public function __construct(
-        private \App\Services\Pulse\EmailMetricsAggregator $metricsAggregator
+        private EmailMetricsAggregator $metricsAggregator
     ) {}
 
     public function getSegmentCounts(int $userId): array
@@ -126,7 +128,7 @@ class SourceService
             $userId = auth()->id();
 
             // Base query for counts
-            $baseCountQuery = \App\Models\ExtractedEmail::where('user_id', $userId)
+            $baseCountQuery = ExtractedEmail::where('user_id', $userId)
                 ->where('source_id', $source->id)
                 ->whereNull('deleted_at');
 
@@ -159,7 +161,7 @@ class SourceService
         }
 
         // 🌿 Use the centralized SourceDTO as the single source of truth
-        return \App\Domain\Sources\DTO\SourceDTO::fromModel($source, $metrics)->toArray();
+        return SourceDTO::fromModel($source, $metrics)->toArray();
     }
 
     public function getUserSourcesWithPagination(
@@ -355,6 +357,33 @@ class SourceService
                 ->where('status', 'disabled')
                 ->whereNull('deleted_at'))
             ->orderByDesc('last_sent.last_sent_at')
+            ->limit($limit)
+            ->get()
+            ->map(fn (Source $source) => $this->withUserFlags($source));
+    }
+
+    /**
+     * Sources the user follows that are shown under a topic, for the topic aside.
+     * Disabled sources are left out, newest email first. Uncached: only read while a topic page is open.
+     *
+     * @return Collection<int, Source>
+     */
+    public function getTopicSources(int $userId, string $topic, int $limit = 40): Collection
+    {
+        return Source::query()
+            ->forUser($userId)
+            ->shownUnderTag($topic)
+            ->select(['sources.id', 'source_name', 'slug', 'primary_domain', 'source_icon'])
+            ->withEngagementCounts($userId)
+            ->with([
+                'userSettings' => fn ($q) => $q->where('user_id', $userId)
+                    ->whereNull('deleted_at')
+                    ->limit(1),
+            ])
+            ->whereDoesntHave('userSettings', fn ($q) => $q->where('user_id', $userId)
+                ->where('status', 'disabled')
+                ->whereNull('deleted_at'))
+            ->orderByLastEmailSent($userId)
             ->limit($limit)
             ->get()
             ->map(fn (Source $source) => $this->withUserFlags($source));

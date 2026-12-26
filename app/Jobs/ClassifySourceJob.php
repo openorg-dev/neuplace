@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Enums\AiProvider;
 use App\Events\Cache\SourcesChanged;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
@@ -232,7 +233,7 @@ class ClassifySourceJob implements ShouldBeUnique, ShouldQueue
         return $senderEmail ? $platformPage->fetchDescription($senderEmail) : null;
     }
 
-    private function triggeringUserAcceptsProvider(\App\Enums\AiProvider $provider): bool
+    private function triggeringUserAcceptsProvider(AiProvider $provider): bool
     {
         $user = User::find($this->triggeredByUserId);
 

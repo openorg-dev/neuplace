@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -17,8 +18,8 @@ return new class extends Migration
 
         // 🚛 Data Migration: Transfer weights from source_preferences to user_source_settings
         if (Schema::hasTable('source_preferences')) {
-            \Illuminate\Support\Facades\DB::table('source_preferences')->get()->each(function ($pref) {
-                \Illuminate\Support\Facades\DB::table('user_source_settings')->updateOrInsert(
+            DB::table('source_preferences')->get()->each(function ($pref) {
+                DB::table('user_source_settings')->updateOrInsert(
                     ['user_id' => $pref->user_id, 'source_id' => $pref->source_id],
                     ['intelligence_weight' => $pref->weight, 'updated_at' => now()]
                 );

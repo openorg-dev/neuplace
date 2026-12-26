@@ -2,6 +2,7 @@
 
 namespace App\Domain\Viewer;
 
+use App\Domain\Updates\DTO\UpdateDTO;
 use App\Models\ExtractedEmail;
 use Illuminate\Support\Facades\Auth;
 
@@ -26,7 +27,7 @@ class UpdateMetaResolver
             'title' => $item->subject,
             'isSaved' => (bool) $item->saved_at,
             'sourceId' => $item->source_id,
-            'formatted_date' => \App\Domain\Updates\DTO\UpdateDTO::formatSentAt(
+            'formatted_date' => UpdateDTO::formatSentAt(
                 $item->sent_at?->timezone(auth()->user()->timezone ?? 'UTC')
             ),
         ];

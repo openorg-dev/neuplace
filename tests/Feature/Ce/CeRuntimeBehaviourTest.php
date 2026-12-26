@@ -7,6 +7,7 @@ use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\Ai\AiSettings;
 use App\Services\Tagging\SourceClassificationDispatcher;
 use App\Support\EmailRenderUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -46,7 +47,7 @@ it('dispatches zero classification jobs and guards SourceSettings when GEMINI_AP
         ->and(SourceClassificationDispatcher::dispatchFor($source, $user->id))->toBeFalse()
         ->and(SourceClassificationDispatcher::dispatchForNewDescription($source, $user->id))->toBeFalse();
 
-    (new BackfillSourceClassificationJob($user->id))->handle(app(\App\Services\Ai\AiSettings::class));
+    (new BackfillSourceClassificationJob($user->id))->handle(app(AiSettings::class));
     $this->artisan('tagging:reclassify', ['--user' => $user->id])->assertSuccessful();
 
     Bus::assertNotDispatched(ClassifySourceJob::class);

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -40,8 +41,8 @@ beforeEach(function () {
                 'message' => ['role' => 'assistant', 'content' => $answer],
                 'done' => true, 'done_reason' => 'stop', 'prompt_eval_count' => 10, 'eval_count' => 5,
             ])
-            : throw new Illuminate\Http\Client\ConnectionException('refused'),
-        'http://wrong.test:11434/*' => fn () => throw new Illuminate\Http\Client\ConnectionException('refused'),
+            : throw new ConnectionException('refused'),
+        'http://wrong.test:11434/*' => fn () => throw new ConnectionException('refused'),
     ]);
 
     $this->owner = User::factory()->create(['preferences' => []]);

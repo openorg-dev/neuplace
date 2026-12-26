@@ -16,6 +16,8 @@
       ? (int) $sourceData['metrics']['engagement_rate']
       : 0;
   $isWatched = ($sourceData['watchlist_type'] ?? null) !== null;
+  // Watchlist, Favorite, Disable, plus Edit when enabled: sizes the swipe-to-reveal offset.
+  $rowActionCount = 3 + (int) config('sources.edit_enabled');
 
   $onClickAction =
       $onClick ??
@@ -51,12 +53,12 @@
 
 <x-ui.list-card x-cloak
   wire:key="source-{{ isset($isSpotlight) && $isSpotlight ? 'spotlight-' : 'list-' }}{{ $sourceData['id'] }}"
-  x-data="sourceListItem({{ $id }}, {{ $isDisabled ? 'true' : 'false' }}, {{ $isFavorite ? 'true' : 'false' }}, {{ $isWatched ? 'true' : 'false' }}, {{ Js::from($sourceData['name'] ?? '') }}, {{ Js::from($sourceData['domain'] ?? '') }})" x-on:touchstart.passive="handleTouchStart" x-on:touchmove="handleTouchMove"
+  x-data="sourceListItem({{ $id }}, {{ $isDisabled ? 'true' : 'false' }}, {{ $isFavorite ? 'true' : 'false' }}, {{ $isWatched ? 'true' : 'false' }}, {{ Js::from($sourceData['name'] ?? '') }}, {{ Js::from($sourceData['domain'] ?? '') }}, {{ $rowActionCount }})" x-on:touchstart.passive="handleTouchStart" x-on:touchmove="handleTouchMove"
   x-on:touchend.passive="handleTouchEnd" x-on:click.outside="closeActions()"
   x-on:click="if (showActions && window.innerWidth < 768) { closeActions(); $event.preventDefault(); $event.stopPropagation(); } else { {!! $onClickAction !!} }"
   class="cursor-pointer !flex-row items-center" x-bind:class="{ 'opacity-50 pointer-events-none cursor-not-allowed': isDisabled }">
 
-    <x-sources.reveal-actions :desktop-inline="true" :edit-url-expr="Js::from(route('sources.edit', $id))">
+    <x-ui.row-actions desktop="inline" :edit-url-expr="Js::from(route('sources.edit', $id))">
       <div class="flex flex-col md:flex-row md:items-center flex-1 gap-1 md:gap-6 min-w-0">
         {{-- Meta and header suffix (unread count) --}}
         <div class="flex items-center gap-3 min-w-0 md:flex-1">
@@ -95,5 +97,5 @@
           </div>
         </div>
       </div>
-    </x-sources.reveal-actions>
+    </x-ui.row-actions>
 </x-ui.list-card>

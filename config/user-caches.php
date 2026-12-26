@@ -2,13 +2,13 @@
 
 use App\Cache\ActiveTagsCache;
 use App\Cache\FavoritesCache;
+use App\Cache\FeedSnapshotCache;
 use App\Cache\PulseDatasetCache;
 use App\Cache\PulseInsightsCache;
 use App\Cache\ReminderPagesCache;
 use App\Cache\SourceListCache;
 use App\Cache\SourceSpotlightCache;
 use App\Cache\SpotlightSettingsCache;
-use App\Cache\SpotlightSnapshotCache;
 use App\Cache\WatchedSourcesCache;
 use App\Cache\WatchlistCache;
 
@@ -27,7 +27,7 @@ return [
         WatchlistCache::class,
         PulseDatasetCache::class,
         PulseInsightsCache::class,
-        SpotlightSnapshotCache::class,
+        FeedSnapshotCache::class,
         SpotlightSettingsCache::class,
         SourceListCache::class,
         ActiveTagsCache::class,

@@ -3,6 +3,7 @@
 namespace App\Livewire\Settings;
 
 use App\Jobs\CleanExistingSubjectsJob;
+use App\Services\EntitlementService;
 use App\Traits\DispatchableNotifications;
 use App\Traits\WithAuthorizationChecks;
 use Illuminate\Support\Facades\Auth;
@@ -29,7 +30,7 @@ class UpdatesSettings extends Component
     {
         $user = Auth::user();
         $settings = $user->getRetentionSettings();
-        $entitlementService = app(\App\Services\EntitlementService::class);
+        $entitlementService = app(EntitlementService::class);
 
         // Apply Entitlement Visual Fallbacks (Overrides to 0 if Free)
         if ($entitlementService->canUseAutoReadUpdates($user)) {
@@ -83,7 +84,7 @@ class UpdatesSettings extends Component
     protected function updateUpdatesSettings()
     {
         $user = Auth::user();
-        $entitlementService = app(\App\Services\EntitlementService::class);
+        $entitlementService = app(EntitlementService::class);
 
         // Update auto-read in retention settings
         $retentionSettings = $user->getRetentionSettings();

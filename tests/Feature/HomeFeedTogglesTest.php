@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Cache\WatchlistCache;
+use App\Domain\Updates\SpotlightEngine;
 use App\Domain\Updates\WatchlistService;
 use App\Livewire\GlobalMarkReadHandler;
 use App\Livewire\Settings\AsideSettings;
@@ -63,14 +64,13 @@ it('renders pulse-feed when pulse is on and skips NotificationService when pulse
     $this->user->setPreference('home_feed', ['pulse' => false, 'spotlight' => true]);
 
     $this->mock(NotificationService::class, function ($mock) {
-        $mock->shouldNotReceive('getDynamicPulseInsightsViaRecon');
+        $mock->shouldNotReceive('getPulseCandidates');
     });
 
     $component = Livewire::test(UserUpdates::class)
         ->call('loadFeeds')
         ->assertDontSeeLivewire('pulse.pulse-feed');
 
-    expect($component->instance()->pulseCount())->toBe(0);
 });
 
 it('skips Spotlight module and poll when spotlight is off while keeping Watchlist populated', function () {
@@ -102,7 +102,7 @@ it('skips Spotlight module and poll when spotlight is off while keeping Watchlis
         ->call('refreshIntelligenceSummary')
         ->assertSee($email->subject)
         ->assertDontSeeHtml('wire:poll.')
-        ->assertDontSee('No personalized recommendations right now.');
+        ->assertDontSee('No recommendations yet.');
 
     expect($component->instance()->spotlight)->toBe([])
         ->and($component->instance()->watchlist)->not->toBeEmpty();
@@ -177,16 +177,19 @@ it('updates Watchlist read state via refreshWatchlist while preserving navigatio
         ->and($component->instance()->currentIndex)->toBe(1);
 });
 
-it('respects hide_empty_watchlist when Watchlist is empty', function () {
+it('always shows Watchlist empty state even when hide_empty_watchlist is stored in preferences', function () {
     Livewire::test(UserUpdates::class)
         ->call('loadFeeds')
-        ->assertSee('Watchlist');
+        ->assertSee('Watchlist')
+        ->assertSee('All caught up')
+        ->assertDontSee('hide for now');
 
     $this->user->setPreference('dashboard', ['hide_empty_watchlist' => true]);
 
     Livewire::test(UserUpdates::class)
         ->call('loadFeeds')
-        ->assertDontSee('Watchlist');
+        ->assertSee('Watchlist')
+        ->assertSee('All caught up');
 });
 
 it('respects WatchlistService rules for disabled sources, 5-minute read window, and burst grouping', function () {
@@ -194,7 +197,7 @@ it('respects WatchlistService rules for disabled sources, 5-minute read window, 
     expect($service->getItems($this->user->id))->toBe([]);
 
     $service->clearCache($this->user->id);
-    \App\Domain\Updates\SpotlightEngine::clearCache($this->user->id);
+    SpotlightEngine::clearCache($this->user->id);
 
     $active = Source::factory()->create(['source_name' => 'Active Watch']);
     UserSourceSetting::create([

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Settings;
 
+use App\Services\EntitlementService;
 use App\Traits\WithAuthorizationChecks;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
@@ -31,7 +32,7 @@ class RetentionSettings extends Component
     {
         $user = Auth::user();
         $settings = $user->getRetentionSettings();
-        $entitlementService = app(\App\Services\EntitlementService::class);
+        $entitlementService = app(EntitlementService::class);
 
         // Apply Entitlement Visual Fallbacks (Overrides 30/90 to 7 if Free)
         $this->updates_days = $entitlementService->retentionLimit($user, $settings['updates'] ?? 7);
@@ -62,7 +63,7 @@ class RetentionSettings extends Component
     protected function updateRetentionSettings()
     {
         $user = Auth::user();
-        $entitlementService = app(\App\Services\EntitlementService::class);
+        $entitlementService = app(EntitlementService::class);
 
         $retentionSettings = $user->getRetentionSettings();
         $retentionSettings['updates'] = $entitlementService->retentionLimit($user, (int) $this->updates_days);

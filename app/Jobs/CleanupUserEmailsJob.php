@@ -5,6 +5,8 @@ namespace App\Jobs;
 use App\Events\Cache\UpdatesDeleted;
 use App\Events\Cache\UpdatesRead;
 use App\Models\User;
+use App\Services\EntitlementService;
+use App\Services\NotificationService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -22,7 +24,7 @@ class CleanupUserEmailsJob implements ShouldQueue
     {
         try {
             $settings = $this->user->getRetentionSettings();
-            $entitlementService = app(\App\Services\EntitlementService::class);
+            $entitlementService = app(EntitlementService::class);
 
             Log::info("Garbage Collector: Cleanup started for User #{$this->user->id}");
 
@@ -88,7 +90,7 @@ class CleanupUserEmailsJob implements ShouldQueue
                 }
                 $message = 'Cleanup completed: '.implode(' and ', $msgParts).' based on your retention settings.';
 
-                app(\App\Services\NotificationService::class)->notify(
+                app(NotificationService::class)->notify(
                     userId: $this->user->id,
                     type: 'system_health.cleanup.completed',
                     displayMode: 'notice',

@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace App\Livewire\Topics;
 
+use App\Domain\Updates\BurstGrouper;
+use App\Domain\Updates\DTO\UpdateDTO;
 use App\Livewire\BaseUpdates;
 use App\Services\Tagging\TaggingVocabulary;
+use App\Support\EmailRenderUrl;
+use App\Support\OriginalUrl;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 
 /**
  * All updates for a topic in a single list.
@@ -57,7 +63,8 @@ class TopicList extends BaseUpdates
     }
 
     /**
-     * Unread count and sources active this week (shared source of truth with the "Top topics" strip).
+     * Unread count (every source, including disabled ones, as the list below) and sources active
+     * this week (active sources only, as the "Top topics" strip).
      *
      * @return array{unread: int, sources: int, faces: array<int, array{name: string, domain: ?string, avatar: ?string}>}
      */
@@ -73,6 +80,14 @@ class TopicList extends BaseUpdates
             'sources' => $week['sources'] ?? 0,
             'faces' => $week['faces'] ?? [],
         ];
+    }
+
+    #[On('business.list.status.changed')]
+    public function handleListStatusChanged(?string $action = null): void
+    {
+        if (in_array($action, ['items_mute_toggled', 'items_disable_toggled'], true)) {
+            return;
+        }
     }
 
     protected function loadUpdates(int $page = 1, int $perPage = 20): Collection
@@ -93,14 +108,14 @@ class TopicList extends BaseUpdates
         $stripEmojis = (bool) ($user?->preferences['appearance']['strip_emojis'] ?? false);
 
         return collect($paginator->items())->map(
-            fn ($item) => \App\Domain\Updates\DTO\UpdateDTO::fromModel($item, null, $timezone, $stripEmojis)->toLeanArray()
+            fn ($item) => UpdateDTO::fromModel($item, null, $timezone, $stripEmojis)->toLeanArray()
         );
     }
 
-    #[\Livewire\Attributes\Computed]
+    #[Computed]
     public function groupedUpdates(): array
     {
-        return app(\App\Domain\Updates\BurstGrouper::class)
+        return app(BurstGrouper::class)
             ->process(collect($this->updates), 'sent_at')
             ->toArray();
     }
@@ -144,8 +159,8 @@ class TopicList extends BaseUpdates
             'publicId' => $item->public_id,
             'formatted_date' => $item->formatted_date ?? null,
             'context' => 'updates',
-            'url' => \App\Support\EmailRenderUrl::generate($item->public_id, Auth::id()),
-            'originalUrl' => \App\Support\OriginalUrl::forPublicId($item->public_id),
+            'url' => EmailRenderUrl::generate($item->public_id, Auth::id()),
+            'originalUrl' => OriginalUrl::forPublicId($item->public_id),
             'title' => $item->subject,
             'source' => [
                 'id' => $source['id'] ?? null,
@@ -156,7 +171,7 @@ class TopicList extends BaseUpdates
                 'primary_domain' => $source['primary_domain'] ?? null,
                 'source_type' => $item->source_type ?? null,
                 'origin' => $source['origin'] ?? null,
-                'tag' => app(\App\Services\Tagging\TaggingVocabulary::class)->displayTagFor(
+                'tag' => app(TaggingVocabulary::class)->displayTagFor(
                     $source['topic'] ?? null,
                     $source['purpose'] ?? null,
                     $source['status_tagging'] ?? null,

@@ -2,19 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\UpdateQueryService;
 use App\Models\Source;
 use App\Services\SourceService;
+use App\Services\Viewer\ViewerStackBuilder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\View;
 
 class UpdateController extends Controller
 {
-    protected \App\Contracts\UpdateQueryService $queryService;
+    protected UpdateQueryService $queryService;
 
     protected SourceService $sourceService;
 
     public function __construct(
         SourceService $sourceService,
-        \App\Contracts\UpdateQueryService $queryService
+        UpdateQueryService $queryService
     ) {
         $this->sourceService = $sourceService;
         $this->queryService = $queryService;
@@ -22,12 +25,12 @@ class UpdateController extends Controller
 
     public function index(Request $request)
     {
-        $stack = app(\App\Services\Viewer\ViewerStackBuilder::class)
+        $stack = app(ViewerStackBuilder::class)
             ->buildFromRequest($request);
 
-        $backgroundMode = app(\App\Services\Viewer\ViewerStackBuilder::class)->getRootMode($request);
+        $backgroundMode = app(ViewerStackBuilder::class)->getRootMode($request);
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stack->toArray());
+        View::share('viewerDeepLinkStack', $stack->toArray());
 
         return view('updates.index', [
             'mode' => $backgroundMode,
@@ -36,12 +39,12 @@ class UpdateController extends Controller
 
     public function show(Request $request)
     {
-        $stack = app(\App\Services\Viewer\ViewerStackBuilder::class)
+        $stack = app(ViewerStackBuilder::class)
             ->buildFromRequest($request);
 
-        $backgroundMode = app(\App\Services\Viewer\ViewerStackBuilder::class)->getRootMode($request);
+        $backgroundMode = app(ViewerStackBuilder::class)->getRootMode($request);
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stack->toArray());
+        View::share('viewerDeepLinkStack', $stack->toArray());
 
         return view('updates.index', [
             'mode' => $backgroundMode,
@@ -59,12 +62,12 @@ class UpdateController extends Controller
             return redirect()->route('sources.quickView', ['source' => $sourceSlug]);
         }
 
-        $stack = app(\App\Services\Viewer\ViewerStackBuilder::class)
+        $stack = app(ViewerStackBuilder::class)
             ->buildFromRequest($request);
 
-        $backgroundMode = app(\App\Services\Viewer\ViewerStackBuilder::class)->getRootMode($request);
+        $backgroundMode = app(ViewerStackBuilder::class)->getRootMode($request);
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stack->toArray());
+        View::share('viewerDeepLinkStack', $stack->toArray());
 
         $viewName = ($backgroundMode === 'sources') ? 'sources.index' : 'updates.index';
 

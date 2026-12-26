@@ -27,6 +27,7 @@ use App\Services\NotificationService;
 use App\Services\RssExtractionService;
 use App\Services\YouTubeService;
 use Carbon\Carbon;
+use Google\Client;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\DB;
@@ -88,14 +89,14 @@ function runFakeGmailExtraction(User $user, array $messages, string $context = '
             parent::__construct($authService, $notificationService);
         }
 
-        public function getClientForUser(int $userId): \Google\Client
+        public function getClientForUser(int $userId): Client
         {
-            return new \Google\Client;
+            return new Client;
         }
 
         protected function extractFromGmail(
             int $userId,
-            \Google\Client $client,
+            Client $client,
             Carbon $start,
             Carbon $end,
             string $context = 'sync',

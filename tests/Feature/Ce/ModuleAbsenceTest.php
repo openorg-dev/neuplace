@@ -1,5 +1,6 @@
 <?php
 
+use App\Cloud\CloudServiceProvider;
 use App\Contracts\Entitlements;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -9,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 uses(RefreshDatabase::class);
 
 it('does not load Cloud module or removed package service providers', function () {
-    expect(class_exists(\App\Cloud\CloudServiceProvider::class))->toBeFalse();
+    expect(class_exists(CloudServiceProvider::class))->toBeFalse();
 
     $providers = array_keys(app()->getLoadedProviders());
     foreach (['Sentry\\', 'Danestves\\', 'NotificationChannels\\'] as $prefix) {

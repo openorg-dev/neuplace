@@ -8,6 +8,7 @@ use App\Jobs\SyncRssSourcesDispatchJob;
 use App\Models\Source;
 use App\Models\UserSourceSetting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -18,7 +19,7 @@ class SyncRssDispatcherTest extends TestCase
     public function test_dispatcher_skips_sources_without_subscribers(): void
     {
         if (config('database.default') === 'sqlite' || config('database.default') === 'testing') {
-            \Illuminate\Support\Facades\DB::statement('PRAGMA ignore_check_constraints = 1;');
+            DB::statement('PRAGMA ignore_check_constraints = 1;');
         }
 
         $orphanSource = Source::factory()->create(['source_type' => SourceType::Rss]);

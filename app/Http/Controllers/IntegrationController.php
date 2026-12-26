@@ -2,8 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\IntegrationServiceInterface;
+use App\Exceptions\InvalidIntegrationTransitionException;
+use App\Jobs\ProcessYouTubeImport;
+use App\Jobs\RemoveYouTubeSources;
+use App\Models\GoogleToken;
+use App\Models\Integration;
+use App\Services\NotificationService;
+use App\Services\OnboardingStatusService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 class IntegrationController extends Controller
 {
@@ -15,20 +25,20 @@ class IntegrationController extends Controller
             return view('integrations.gmail.gmail-import', compact('isFirstTime'));
         }
 
-        if (\App\Services\OnboardingStatusService::isGoogleTokenInvalid()) {
+        if (OnboardingStatusService::isGoogleTokenInvalid()) {
             return redirect()->route('welcome')->withErrors([
                 'message' => __('Please connect your Google account before initialization.'),
             ]);
         }
 
-        $gmailIntegration = \App\Models\Integration::where('user_id', Auth::id())
+        $gmailIntegration = Integration::where('user_id', Auth::id())
             ->where('provider', 'gmail')
             ->first();
 
-        $googleToken = \App\Models\GoogleToken::where('user_id', Auth::id())->first();
+        $googleToken = GoogleToken::where('user_id', Auth::id())->first();
         $googleEmail = $googleToken ? $googleToken->google_email : Auth::user()->email;
 
-        $doneInits = \App\Models\Integration::where('user_id', Auth::id())
+        $doneInits = Integration::where('user_id', Auth::id())
             ->where('provider', 'gmail')
             ->where('phase', 'done')
             ->count();
@@ -41,9 +51,9 @@ class IntegrationController extends Controller
         return view('integrations.gmail.gmail-import', compact('isFirstTime', 'googleEmail'));
     }
 
-    public function initialize(\App\Contracts\IntegrationServiceInterface $integrationService)
+    public function initialize(IntegrationServiceInterface $integrationService)
     {
-        if (\App\Services\OnboardingStatusService::isGoogleTokenInvalid()) {
+        if (OnboardingStatusService::isGoogleTokenInvalid()) {
             return response()->json([
                 'success' => false,
                 'message' => __('Google connection required.'),
@@ -59,30 +69,30 @@ class IntegrationController extends Controller
     public function syncYouTube()
     {
         $user = Auth::user();
-        $lock = \Illuminate\Support\Facades\Cache::lock('youtube_import_'.$user->id, 30);
+        $lock = Cache::lock('youtube_import_'.$user->id, 30);
 
         if (! $lock->get()) {
             return response()->json(['success' => true, 'message' => 'Import already running']);
         }
 
         try {
-            $integration = \App\Models\Integration::where('user_id', $user->id)
+            $integration = Integration::where('user_id', $user->id)
                 ->where('provider', 'youtube')
                 ->first();
 
-            if ($integration && in_array($integration->phase, [\App\Models\Integration::PHASE_CONNECTING, \App\Models\Integration::PHASE_EXTRACTING, \App\Models\Integration::PHASE_PROCESSING])) {
+            if ($integration && in_array($integration->phase, [Integration::PHASE_CONNECTING, Integration::PHASE_EXTRACTING, Integration::PHASE_PROCESSING])) {
                 return response()->json(['success' => true, 'message' => 'Import already in progress']);
             }
 
-            if ($integration && $integration->phase === \App\Models\Integration::PHASE_PENDING) {
+            if ($integration && $integration->phase === Integration::PHASE_PENDING) {
                 try {
-                    $integration->transitionTo(\App\Models\Integration::PHASE_CONNECTING, 'Dispatching YouTube import...');
-                } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
-                    \Illuminate\Support\Facades\Log::warning('Phase transition skipped: '.$e->getMessage());
+                    $integration->transitionTo(Integration::PHASE_CONNECTING, 'Dispatching YouTube import...');
+                } catch (InvalidIntegrationTransitionException $e) {
+                    Log::warning('Phase transition skipped: '.$e->getMessage());
                 }
             }
 
-            \App\Jobs\ProcessYouTubeImport::dispatch($user->id)->onQueue(config('integrations.youtube.initialization.queue', 'high'));
+            ProcessYouTubeImport::dispatch($user->id)->onQueue(config('integrations.youtube.initialization.queue', 'high'));
 
             return response()->json(['success' => true]);
         } finally {
@@ -103,25 +113,25 @@ class IntegrationController extends Controller
             $mode = 'pause';
         }
 
-        $integration = \App\Models\Integration::where('user_id', Auth::id())
+        $integration = Integration::where('user_id', Auth::id())
             ->where('provider', $provider)
             ->first();
 
         // Channels can also be removed later, while the integration is already paused.
-        $alreadyPaused = $integration?->phase === \App\Models\Integration::PHASE_PAUSED;
+        $alreadyPaused = $integration?->phase === Integration::PHASE_PAUSED;
 
         if ($integration && ! $alreadyPaused) {
             try {
-                $integration->transitionTo(\App\Models\Integration::PHASE_PAUSED);
-            } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
-                \Illuminate\Support\Facades\Log::warning('Phase transition skipped: '.$e->getMessage());
+                $integration->transitionTo(Integration::PHASE_PAUSED);
+            } catch (InvalidIntegrationTransitionException $e) {
+                Log::warning('Phase transition skipped: '.$e->getMessage());
             }
         }
 
         if ($mode === 'remove') {
-            \App\Jobs\RemoveYouTubeSources::dispatch(Auth::id());
+            RemoveYouTubeSources::dispatch(Auth::id());
 
-            app(\App\Services\NotificationService::class)->notify(
+            app(NotificationService::class)->notify(
                 userId: Auth::id(),
                 type: 'integration.'.$provider.'.paused',
                 message: $alreadyPaused ? 'Removing YouTube channels' : 'YouTube paused',
@@ -131,7 +141,7 @@ class IntegrationController extends Controller
                 isDismissible: true
             );
         } else {
-            app(\App\Services\NotificationService::class)->notify(
+            app(NotificationService::class)->notify(
                 userId: Auth::id(),
                 type: 'integration.'.$provider.'.paused',
                 message: ucfirst($provider).($provider === 'youtube' ? ' paused' : ' Disconnected'),
@@ -155,15 +165,15 @@ class IntegrationController extends Controller
     {
         abort_unless($provider === 'youtube', 422, 'Invalid provider');
 
-        $integration = \App\Models\Integration::where('user_id', Auth::id())
+        $integration = Integration::where('user_id', Auth::id())
             ->where('provider', $provider)
             ->first();
 
-        if (! $integration || $integration->phase !== \App\Models\Integration::PHASE_PAUSED) {
+        if (! $integration || $integration->phase !== Integration::PHASE_PAUSED) {
             return redirect()->back();
         }
 
-        $integration->transitionTo(\App\Models\Integration::PHASE_PENDING, 'Waiting for subscription import...');
+        $integration->transitionTo(Integration::PHASE_PENDING, 'Waiting for subscription import...');
 
         return redirect()->route('integrations.youtube');
     }
@@ -178,7 +188,7 @@ class IntegrationController extends Controller
         $provider = $request->input('provider', 'Account');
         $errorMsg = $request->input('message');
 
-        \Illuminate\Support\Facades\Log::warning('[IntegrationController] Client-side error reported', ['user' => Auth::id(), 'provider' => $provider, 'msg' => $errorMsg]);
+        Log::warning('[IntegrationController] Client-side error reported', ['user' => Auth::id(), 'provider' => $provider, 'msg' => $errorMsg]);
 
         $title = "Failed to synchronize {$provider}";
         $description = $errorMsg;
@@ -188,7 +198,7 @@ class IntegrationController extends Controller
             $description = "Please wait a moment before trying to sync your {$provider} again.";
         }
 
-        app(\App\Services\NotificationService::class)->notify(
+        app(NotificationService::class)->notify(
             userId: Auth::id(),
             type: 'integration.sync.error',
             message: $title,

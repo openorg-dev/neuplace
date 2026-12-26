@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Cache\FeedSnapshotCache;
+use App\Cache\WatchlistCache;
 use App\Domain\Updates\DTO\UpdateOptions;
 use App\Livewire\UserUpdates;
 use App\Models\ExtractedEmail;
@@ -11,6 +13,7 @@ use App\Models\UserSourceSetting;
 use App\Services\UpdateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Js;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -142,7 +145,7 @@ it('shows More button on home page when user has watched sources and hides it wh
     Livewire::test(UserUpdates::class)
         ->call('loadFeeds')
         ->assertSee('More')
-        ->assertSee(\Illuminate\Support\Js::from(route('watchlist.viewer')), escape: false);
+        ->assertSee(Js::from(route('watchlist.viewer')), escape: false);
 });
 
 it('marks only active watched sources as read in watchlist mode and clears caches', function () {
@@ -186,8 +189,8 @@ it('marks only active watched sources as read in watchlist mode and clears cache
         'read_at' => null,
     ]);
 
-    \App\Cache\WatchlistCache::remember($this->user->id, fn () => ['stale']);
-    \App\Cache\SpotlightSnapshotCache::put($this->user->id, ['stale']);
+    WatchlistCache::remember($this->user->id, fn () => ['stale']);
+    FeedSnapshotCache::put($this->user->id, ['stale'], 'spotlight');
 
     Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])
         ->call('markAllAsRead');
@@ -195,6 +198,6 @@ it('marks only active watched sources as read in watchlist mode and clears cache
     expect($watchedMail->fresh()->read_at)->not->toBeNull()
         ->and($disabledMail->fresh()->read_at)->toBeNull()
         ->and($unwatchedMail->fresh()->read_at)->toBeNull()
-        ->and(\App\Cache\WatchlistCache::remember($this->user->id, fn () => ['fresh']))->not->toBe(['stale'])
-        ->and(\App\Cache\SpotlightSnapshotCache::get($this->user->id))->not->toBe(['stale']);
+        ->and(WatchlistCache::remember($this->user->id, fn () => ['fresh']))->not->toBe(['stale'])
+        ->and(FeedSnapshotCache::get($this->user->id, 'spotlight'))->toBe(['stale']);
 });

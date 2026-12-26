@@ -23,6 +23,7 @@ import "./echo";
 
 import updateListItem from "./components/updateListItem.js";
 import sourceListItem from "./components/source-list-item";
+import rowActions, { withRowActions } from "./components/row-actions";
 import sourceMeta from "./components/sourceMeta.js";
 import { SidebarNavStore } from "./stores/SidebarNavStore.js";
 import favoritesSidebar from "./stores/favoritesSidebar";
@@ -30,9 +31,14 @@ import SourceStateStore from "./stores/SourceStateStore.js";
 import pageHeader from "./components/pageHeader.js";
 import saveToggle from "./components/saveToggle";
 import aiConnectionForm from "./components/aiConnectionForm";
+import ceUpdateWatcher from "./components/ceUpdateWatcher.js";
 import toastCenter from "./components/toastCenter.js";
 import mediaScreenStore from "./stores/mediaScreenStore.js";
 import { syncUserTimezone } from "./utils/userTimezone.js";
+
+// Inline x-data on update rows calls this while Alpine scans the DOM, so it must exist before
+// Alpine starts: keep it at module top level, not inside registerAlpineComponents.
+window.withRowActions = withRowActions;
 
 if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", syncUserTimezone, { once: true });
@@ -45,6 +51,7 @@ const registerAlpineComponents = () => {
     
     Alpine.plugin(updateListItem);
     Alpine.plugin(sourceListItem);
+    Alpine.plugin(rowActions);
     Alpine.plugin(sourceMeta);
     Alpine.store("toastCenter", toastCenter());
     Alpine.store("mediaScreen", mediaScreenStore());
@@ -427,6 +434,7 @@ document.addEventListener("alpine:init", () => {
 
     Alpine.data("saveToggle", saveToggle);
     Alpine.data("aiConnectionForm", aiConnectionForm);
+    Alpine.data("ceUpdateWatcher", ceUpdateWatcher);
 
     // Global UI State
     Alpine.store("ui", {
@@ -726,7 +734,7 @@ document.addEventListener("alpine:init", () => {
             // so whether one was open is noted on the way down.
             window.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") {
-                    this._menuWasOpen = document.querySelector("[data-flux-menu]:popover-open, [data-flux-navmenu]:popover-open") !== null;
+                    this._menuWasOpen = document.querySelector("[data-flux-menu]:popover-open, [data-flux-navmenu]:popover-open, [data-row-actions-open]") !== null;
                 }
             }, true);
 
@@ -1403,7 +1411,11 @@ document.addEventListener("alpine:init", () => {
                 const layer = this.stack[i];
                 if (!layer || layer.type !== 'list' || this.isOverlay(layer)) continue;
 
-                const matched = asides.find((a) => a.match === 'layer' && a.context === layer.context);
+                // The topic's own sources page lists the same sources, so it carries no aside.
+                if (layer.topicView === 'sources') return null;
+
+                const matched = asides.find((a) => a.match === 'layer' && a.context === layer.context
+                    && !(a.requires === 'topic' && !layer.topic));
                 if (matched) return matched.id;
 
                 if (
@@ -1416,6 +1428,18 @@ document.addEventListener("alpine:init", () => {
                 }
             }
 
+            return null;
+        },
+
+        // Topic key of the page the topic aside belongs to; null when that aside is not active.
+        get activeTopic() {
+            if (this.activeAside !== 'topic') return null;
+            for (let i = this.stack.length - 1; i >= 0; i--) {
+                const layer = this.stack[i];
+                if (layer && layer.type === 'list' && !this.isOverlay(layer) && layer.topic && !layer.topicView) {
+                    return layer.topic;
+                }
+            }
             return null;
         },
 
@@ -1463,7 +1487,7 @@ document.addEventListener("alpine:init", () => {
             const registry = (typeof window !== "undefined" && window.__neuplaceAsides) || { asides: [] };
             const asides = Array.isArray(registry.asides) ? registry.asides : [];
             const def = asides.find((a) => a.id === activeId);
-            if (!def) return null;
+            if (!def || def.requires) return null;
 
             if (sv.stack.length <= 1) {
                 if (def.match !== "root" || def.context !== sv.currentContext) return null;

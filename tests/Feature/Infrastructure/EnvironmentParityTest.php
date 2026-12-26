@@ -5,7 +5,9 @@ namespace Tests\Feature\Infrastructure;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
+use App\Support\EmailRenderUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class EnvironmentParityTest extends TestCase
@@ -24,7 +26,7 @@ class EnvironmentParityTest extends TestCase
             'source_id' => $source->id,
         ]);
 
-        $url = \App\Support\EmailRenderUrl::generate($email, $user->id);
+        $url = EmailRenderUrl::generate($email, $user->id);
         $expectedHost = config('services.render_domain_host');
         $parsedHost = parse_url($url, PHP_URL_HOST);
 
@@ -57,7 +59,7 @@ class EnvironmentParityTest extends TestCase
     public function test_render_route_exists()
     {
         $this->assertTrue(
-            \Illuminate\Support\Facades\Route::has('emails.render'),
+            Route::has('emails.render'),
             'emails.render named route must exist'
         );
     }

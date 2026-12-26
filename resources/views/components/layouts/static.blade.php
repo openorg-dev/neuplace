@@ -4,7 +4,7 @@
     'icon' => 'megaphone-fill'
 ])
 
-<x-layouts.app :title="$title">
+<x-layouts.app>
     <div class="max-w-4xl py-10">
         <header class="mb-10 flex flex-col items-start">
             <div class="inline-flex items-center justify-center size-12 rounded-xl bg-zinc-800 border border-zinc-700/50 shadow-inner mb-4">

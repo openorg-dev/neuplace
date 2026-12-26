@@ -6,7 +6,7 @@
 @endif
 <meta name="render-origin" content="{{ config('services.render_domain') }}">
 <meta name="reverb-key" content="{{ config('reverb.apps.apps.0.key') }}">
-<title>{{ $title ?? config('app.name', 'Neuplace') }}</title>
+<title>{{ config('app.name', 'Neuplace') }}</title>
 <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}" />
 {{-- ---------------------------------------------------------------------------
 🧬 STACK VIEWER: DEEP LINK BRIDGE
@@ -30,6 +30,7 @@ Fed from the controller via 'View::share'.
       'heading' => $a['heading'],
       'label' => $a['label'],
       'hide_when_empty' => (bool) ($a['hide_when_empty'] ?? false),
+      'requires' => $a['requires'] ?? null,
     ])->values()->all(),
     'suppressedContexts' => config('asides.suppressed_contexts', []),
   ]);

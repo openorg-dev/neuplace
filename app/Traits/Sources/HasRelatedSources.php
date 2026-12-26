@@ -2,6 +2,8 @@
 
 namespace App\Traits\Sources;
 
+use App\Recon\DTO\ReconContext;
+use App\Recon\ReconEngine;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 
@@ -28,10 +30,10 @@ trait HasRelatedSources
             return ['reason' => 'no_focus_source', 'topic_label' => null, 'updates' => []];
         }
 
-        $result = app(\App\Recon\ReconEngine::class)->runModule(
+        $result = app(ReconEngine::class)->runModule(
             'related-sources',
             $user,
-            new \App\Recon\DTO\ReconContext(user: $user, focusSourceId: $this->sourceId),
+            new ReconContext(user: $user, focusSourceId: $this->sourceId),
         );
 
         // runModule returns null when the module is disabled in config; the section is omitted.

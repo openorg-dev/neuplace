@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Jobs\ProcessYouTubeImport;
+use App\Jobs\StoreSourceIconFromUrlJob;
+use App\Jobs\SyncUserYouTubeSubscriptionsJob;
 use App\Models\Source;
 use App\Models\User;
 use App\Services\YouTubeService;
@@ -75,7 +77,7 @@ it('records the refresh on the daily subscription sync too', function () {
         'thumbnail_url' => null,
     ]]));
 
-    (new \App\Jobs\SyncUserYouTubeSubscriptionsJob($this->user->id))->handle($youtube);
+    (new SyncUserYouTubeSubscriptionsJob($this->user->id))->handle($youtube);
 
     expect(Source::where('source_name', 'Linus Tech Tips')->first()?->youtube_refreshed_at?->equalTo(now()))
         ->toBeTrue();
@@ -91,7 +93,7 @@ function syncChannel(User $user, ?string $description, ?string $thumbnail = 'htt
         'thumbnail_url' => $thumbnail,
     ]]));
 
-    (new \App\Jobs\SyncUserYouTubeSubscriptionsJob($user->id))->handle($youtube);
+    (new SyncUserYouTubeSubscriptionsJob($user->id))->handle($youtube);
 }
 
 it('refreshes the stored icon copy on every sync, not only for new subscriptions', function () {
@@ -99,10 +101,10 @@ it('refreshes the stored icon copy on every sync, not only for new subscriptions
     syncChannel($this->user, 'Tech reviews.');
 
     Bus::assertDispatchedTimes(
-        \App\Jobs\StoreSourceIconFromUrlJob::class,
+        StoreSourceIconFromUrlJob::class,
         2,
     );
-    Bus::assertDispatched(\App\Jobs\StoreSourceIconFromUrlJob::class, fn ($job) => $job->refresh === true);
+    Bus::assertDispatched(StoreSourceIconFromUrlJob::class, fn ($job) => $job->refresh === true);
 });
 
 it('does not overwrite a local icon path with the YouTube URL on sync', function () {

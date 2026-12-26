@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Cache\FavoritesCache;
+use App\Cache\SpotlightSettingsCache;
 use App\Cache\WatchedSourcesCache;
+use App\Domain\Updates\WatchlistService;
 use App\Events\Cache\SourceSettingsChanged;
 use App\Models\Source;
 use App\Models\UserSourceSetting;
@@ -171,8 +173,8 @@ class UserSourceSettingService
                     $setting->save();
 
                     $this->clearUserCache($userId, $sourceId);
-                    \App\Domain\Updates\SpotlightEngine::clearCache($userId);
-                    app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
+                    SpotlightSettingsCache::invalidate($userId);
+                    app(WatchlistService::class)->clearCache($userId);
 
                     return [
                         'success' => true,
@@ -326,9 +328,9 @@ class UserSourceSettingService
         Cache::forget("user:{$userId}:pinned_sources");
         Cache::forget("user:{$userId}:disabled_sources");
 
-        // Clear Spotlight and Watchlist caches
-        \App\Domain\Updates\SpotlightEngine::clearCache($userId);
-        app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
+        // Clear Spotlight settings and Watchlist caches
+        SpotlightSettingsCache::invalidate($userId);
+        app(WatchlistService::class)->clearCache($userId);
 
         SourceSettingsChanged::dispatch($userId, $sourceId ?: null);
     }
@@ -361,7 +363,7 @@ class UserSourceSettingService
         //   dedupKey: "source.discovered.{$data['user_id']}.{$data['source_id']}"
         // );
 
-        // Invalidate Spotlight Cache to show new source immediately
+        // Clear the Spotlight settings and Watchlist caches so the new source shows immediately
         $this->clearUserCache($data['user_id'], $data['source_id']);
 
         return $setting;

@@ -50,9 +50,9 @@
     </x-slot:prefix>
 
     <x-slot:actions>
-      {{-- Kept visible on mobile (shortened) as the only entry point to the topic's sources list. --}}
+      {{-- Below lg (no aside there): button to the topic's sources page. Desktop: plain text, the aside lists the sources. --}}
       @if ($topicSummary['sources'] > 0)
-        <button type="button" class="flex items-center gap-4 cursor-pointer group"
+        <button type="button" class="lg:hidden flex items-center gap-4 cursor-pointer group"
           x-on:click.stop="$store.stackViewer.push({
             type: 'list',
             context: 'topics',
@@ -62,9 +62,12 @@
             url: {{ Js::from(route('viewer.topics.sources', $topic)) }}
           })">
           <flux:text variant="subtle" class="tabular-nums whitespace-nowrap group-hover:text-zinc-300 transition-colors">
-            {{ $topicSummary['sources'] }} {{ Str::plural('source', $topicSummary['sources']) }}<span class="hidden md:inline"> this week</span>
+            {{ $topicSummary['sources'] }} {{ Str::plural('source', $topicSummary['sources']) }}
           </flux:text>
         </button>
+        <flux:text variant="subtle" class="hidden lg:block tabular-nums whitespace-nowrap">
+          {{ $topicSummary['sources'] }} {{ Str::plural('source', $topicSummary['sources']) }} this week
+        </flux:text>
       @else
         <flux:text variant="subtle" class="hidden md:block">No sources active this week</flux:text>
       @endif

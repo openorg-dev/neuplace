@@ -3,13 +3,16 @@
 namespace Tests\Unit\Jobs;
 
 use App\Enums\SourceType;
+use App\Exceptions\ExternalServiceException;
 use App\Jobs\SyncRssFeedsJob;
+use App\Models\Integration;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use App\Services\CircuitBreakerService;
 use App\Services\RssExtractionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -273,10 +276,10 @@ class SyncRssFeedsJobTest extends TestCase
             'source_id' => $source->id,
             'status' => 'active',
         ]);
-        $integration = \App\Models\Integration::create([
+        $integration = Integration::create([
             'user_id' => $user->id,
             'provider' => 'youtube',
-            'phase' => \App\Models\Integration::PHASE_DONE,
+            'phase' => Integration::PHASE_DONE,
         ]);
 
         Http::fake([
@@ -287,13 +290,13 @@ class SyncRssFeedsJobTest extends TestCase
         (new SyncRssFeedsJob($source))->handle(app(RssExtractionService::class));
 
         // Paused: job returns without reading the feed and resets the clock
-        $integration->update(['phase' => \App\Models\Integration::PHASE_PAUSED]);
+        $integration->update(['phase' => Integration::PHASE_PAUSED]);
         $this->travel(1)->hours();
         (new SyncRssFeedsJob($source))->handle(app(RssExtractionService::class));
         $this->assertNotEquals(Source::STATUS_PROCESSING, $source->fresh()->status_meta);
 
         // Resume a day later, followed by another 404: channel must stay active
-        $integration->update(['phase' => \App\Models\Integration::PHASE_DONE]);
+        $integration->update(['phase' => Integration::PHASE_DONE]);
         $this->travel(25)->hours();
         (new SyncRssFeedsJob($source))->handle(app(RssExtractionService::class));
 
@@ -368,7 +371,7 @@ class SyncRssFeedsJobTest extends TestCase
 
         // 408 via ConnectionException (RssExtractionService timeout path)
         Http::fake([
-            'example.com/*' => fn () => throw new \Illuminate\Http\Client\ConnectionException('Connection timed out'),
+            'example.com/*' => fn () => throw new ConnectionException('Connection timed out'),
         ]);
 
         (new SyncRssFeedsJob($source))->handle(app(RssExtractionService::class));
@@ -405,7 +408,7 @@ class SyncRssFeedsJobTest extends TestCase
         try {
             (new SyncRssFeedsJob($source))->handle(app(RssExtractionService::class));
             $this->fail('Expected ExternalServiceException for HTTP 403 was not thrown.');
-        } catch (\App\Exceptions\ExternalServiceException $e) {
+        } catch (ExternalServiceException $e) {
             $this->assertEquals(403, $e->httpStatus);
         }
 
@@ -521,7 +524,7 @@ class SyncRssFeedsJobTest extends TestCase
             (new SyncRssFeedsJob($source))->handle(app(RssExtractionService::class));
             $this->fail('Expected Exception for malformed XML was not thrown.');
         } catch (\Exception $e) {
-            $this->assertNotInstanceOf(\App\Exceptions\ExternalServiceException::class, $e);
+            $this->assertNotInstanceOf(ExternalServiceException::class, $e);
         }
 
         $this->assertEquals(Source::STATUS_FAILED, $source->fresh()->status_meta);

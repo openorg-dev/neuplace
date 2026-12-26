@@ -51,14 +51,6 @@ class GlobalSaveHandler extends BaseComponent
                 ['isSaved' => $result['isSaved']]
             );
 
-            // 🧠 Spotlight Cache Sync: Ensure the saved state is persisted in the Spotlight section
-            $update = ExtractedEmail::find($updateId);
-            if ($update) {
-                app(\App\Domain\Updates\SpotlightEngine::class)->updateItemInCache($user->id, $updateId, [
-                    'saved_at' => $update->saved_at ? $update->saved_at->toIso8601String() : null,
-                ]);
-            }
-
         } catch (\Throwable $e) {
             $this->handleException($e, 'Save toggle', ['email_id' => $updateId], 'update.save');
             $this->dispatch('save-toggle-failed', updateId: $updateId);

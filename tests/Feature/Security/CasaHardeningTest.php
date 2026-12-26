@@ -1,8 +1,12 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\GoogleProvider;
 use Livewire\Volt\Volt;
 
 describe('POST /user/preferences allowlist', function () {
@@ -137,17 +141,17 @@ describe('account deletion re-authentication for Google users', function () {
 
         // 1. Real login event
         session()->forget('auth.logged_in_at');
-        event(new \Illuminate\Auth\Events\Login('web', $user, false));
+        event(new Login('web', $user, false));
         expect(session('auth.logged_in_at'))->not->toBeNull();
         expect(now()->timestamp - session('auth.logged_in_at'))->toBeLessThanOrEqual(2);
 
         // 2. Remember-me cookie restore: viaRemember returns true
         session()->forget('auth.logged_in_at');
-        $guard = Mockery::mock(\Illuminate\Contracts\Auth\StatefulGuard::class);
+        $guard = Mockery::mock(StatefulGuard::class);
         $guard->shouldReceive('viaRemember')->andReturn(true);
-        \Illuminate\Support\Facades\Auth::shouldReceive('guard')->with('web')->andReturn($guard);
+        Illuminate\Support\Facades\Auth::shouldReceive('guard')->with('web')->andReturn($guard);
 
-        event(new \Illuminate\Auth\Events\Login('web', $user, true));
+        event(new Login('web', $user, true));
         expect(session('auth.logged_in_at'))->toBeNull();
     });
 });
@@ -161,11 +165,11 @@ describe('Google OAuth reauth and callback flows', function () {
     it('sets google_reauth_user_id and redirects to google with prompt select_account on reauth', function () {
         $user = User::factory()->create(['google_id' => 'google-user-123']);
 
-        $provider = Mockery::mock(\Laravel\Socialite\Two\GoogleProvider::class);
+        $provider = Mockery::mock(GoogleProvider::class);
         $provider->shouldReceive('with')->with(['prompt' => 'select_account'])->once()->andReturnSelf();
         $provider->shouldReceive('redirect')->once()->andReturn(redirect('https://accounts.google.com/o/oauth2/auth'));
 
-        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+        Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
         $response = $this->actingAs($user)->get(route('google.reauth'));
 
@@ -194,14 +198,14 @@ describe('Google OAuth reauth and callback flows', function () {
         session()->put('google_reauth_user_id', $user->id);
         session()->put('url.intended', route('settings.index', ['page' => 'profile']));
 
-        $googleUser = Mockery::mock(\Laravel\Socialite\Two\User::class);
+        $googleUser = Mockery::mock(Laravel\Socialite\Two\User::class);
         $googleUser->shouldReceive('getId')->andReturn('google-user-123');
         $googleUser->shouldReceive('getEmail')->andReturn($user->email);
 
-        $provider = Mockery::mock(\Laravel\Socialite\Two\GoogleProvider::class);
+        $provider = Mockery::mock(GoogleProvider::class);
         $provider->shouldReceive('user')->once()->andReturn($googleUser);
 
-        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+        Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
         $response = $this->get('/auth/google/callback');
 
@@ -219,14 +223,14 @@ describe('Google OAuth reauth and callback flows', function () {
         session()->put('google_reauth_user_id', $user->id);
         session()->forget('auth.logged_in_at');
 
-        $googleUser = Mockery::mock(\Laravel\Socialite\Two\User::class);
+        $googleUser = Mockery::mock(Laravel\Socialite\Two\User::class);
         $googleUser->shouldReceive('getId')->andReturn('google-user-DIFFERENT');
         $googleUser->shouldReceive('getEmail')->andReturn($user->email);
 
-        $provider = Mockery::mock(\Laravel\Socialite\Two\GoogleProvider::class);
+        $provider = Mockery::mock(GoogleProvider::class);
         $provider->shouldReceive('user')->once()->andReturn($googleUser);
 
-        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+        Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
         $response = $this->get('/auth/google/callback');
 
@@ -245,15 +249,15 @@ describe('Google OAuth reauth and callback flows', function () {
         ]);
         allowCeUser($user);
 
-        $googleUser = Mockery::mock(\Laravel\Socialite\Two\User::class);
+        $googleUser = Mockery::mock(Laravel\Socialite\Two\User::class);
         $googleUser->shouldReceive('getId')->andReturn('google-user-existing');
         $googleUser->shouldReceive('getEmail')->andReturn('existing@example.com');
         $googleUser->shouldReceive('getAvatar')->andReturn('https://avatar.url/img.jpg');
 
-        $provider = Mockery::mock(\Laravel\Socialite\Two\GoogleProvider::class);
+        $provider = Mockery::mock(GoogleProvider::class);
         $provider->shouldReceive('user')->once()->andReturn($googleUser);
 
-        \Laravel\Socialite\Facades\Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+        Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
         $response = $this->get('/auth/google/callback');
 

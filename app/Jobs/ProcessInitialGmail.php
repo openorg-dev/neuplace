@@ -4,15 +4,19 @@ namespace App\Jobs;
 
 use App\Events\GmailInitializationFailed;
 use App\Events\GmailInitialProcessUpdated;
+use App\Exceptions\GoogleReconnectRequiredException;
+use App\Exceptions\InvalidIntegrationTransitionException;
 use App\Models\Integration;
 use App\Models\User;
 use App\Services\EmailExtractionService;
+use App\Services\EntitlementService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class ProcessInitialGmail implements ShouldBeUnique, ShouldQueue
@@ -47,7 +51,7 @@ class ProcessInitialGmail implements ShouldBeUnique, ShouldQueue
 
     public function handle(EmailExtractionService $emailExtractionService)
     {
-        \Illuminate\Support\Facades\Cache::forget("finalize_broadcasted_user_{$this->userId}");
+        Cache::forget("finalize_broadcasted_user_{$this->userId}");
 
         $user = User::find($this->userId);
 
@@ -66,7 +70,7 @@ class ProcessInitialGmail implements ShouldBeUnique, ShouldQueue
             } else {
                 try {
                     $integration->transitionTo($phase, $message);
-                } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+                } catch (InvalidIntegrationTransitionException $e) {
                     // Log invalid state transitions without failing the job
                     Log::warning('Phase transition skipped: '.$e->getMessage());
                 }
@@ -81,7 +85,7 @@ class ProcessInitialGmail implements ShouldBeUnique, ShouldQueue
             }
         };
 
-        if (! app(\App\Services\EntitlementService::class)->canSync($user)) {
+        if (! app(EntitlementService::class)->canSync($user)) {
             Log::info("⏸️ Initial Sync paused for user {$this->userId} due to expired subscription.");
             $updatePhase('error', 'Subscription required to sync emails.');
 
@@ -92,7 +96,7 @@ class ProcessInitialGmail implements ShouldBeUnique, ShouldQueue
 
         try {
             $client = $emailExtractionService->getClientForUser($this->userId);
-        } catch (\App\Exceptions\GoogleReconnectRequiredException $e) {
+        } catch (GoogleReconnectRequiredException $e) {
             $updatePhase('error', 'Google account reconnection required.');
             $this->fail($e);
 
@@ -131,7 +135,7 @@ class ProcessInitialGmail implements ShouldBeUnique, ShouldQueue
         Log::info('Dispatching FinalizeOnboardingJob. Broadcaster: '.config('broadcasting.default'));
 
         // 4. Finalize
-        \App\Jobs\FinalizeOnboardingJob::dispatch($this->userId)->onQueue(config('integrations.gmail.initialization.queue', 'high'));
+        FinalizeOnboardingJob::dispatch($this->userId)->onQueue(config('integrations.gmail.initialization.queue', 'high'));
     }
 
     // public function handle()
@@ -236,14 +240,14 @@ class ProcessInitialGmail implements ShouldBeUnique, ShouldQueue
             $userFriendlyMessage = 'We couldn’t complete the Gmail sync. Please try again later or contact support.';
         }
 
-        $integration = \App\Models\Integration::where('user_id', $this->userId)
+        $integration = Integration::where('user_id', $this->userId)
             ->where('provider', 'gmail')
             ->first();
 
         if ($integration) {
             try {
                 $integration->transitionTo('failed', $userFriendlyMessage);
-            } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+            } catch (InvalidIntegrationTransitionException $e) {
                 Log::warning('Phase transition skipped: '.$e->getMessage());
             }
         }
