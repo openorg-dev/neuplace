@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 class UserNotification extends Model
@@ -111,7 +113,7 @@ class UserNotification extends Model
             return null;
         }
 
-        if (\Illuminate\Support\Facades\Route::has($this->action_url)) {
+        if (Route::has($this->action_url)) {
             return route($this->action_url, $this->action_params ?? $this->meta ?? []);
         }
 
@@ -155,6 +157,6 @@ class UserNotification extends Model
      */
     public function getUiConfigAttribute(): array
     {
-        return (new \App\Services\NotificationService)->resolveUiConfig($this->type);
+        return (new NotificationService)->resolveUiConfig($this->type);
     }
 }

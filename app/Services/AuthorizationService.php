@@ -7,6 +7,8 @@ use App\Exceptions\GoogleReconnectRequiredException;
 use App\Models\GoogleToken;
 use App\Services\Encryption\GoogleTokenEncrypter;
 use Google\Client as GoogleClient;
+use Google\Service\Gmail;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -60,7 +62,7 @@ class AuthorizationService
 
             // Temporarily set token to fetch the user's profile and email
             $this->client->setAccessToken($tokenData);
-            $service = new \Google\Service\Gmail($this->client);
+            $service = new Gmail($this->client);
             $googleEmail = $service->users->getProfile('me')->getEmailAddress();
 
             // Enforce Google Account Uniqueness
@@ -99,7 +101,7 @@ class AuthorizationService
             $this->storeAccessTokenInCache($userId, $tokenData['access_token'], ($tokenData['expires_in'] ?? 3600) - 60);
 
             // Clear token cache if needed
-            \App\Services\OnboardingStatusService::clearGoogleTokenCache($userId);
+            OnboardingStatusService::clearGoogleTokenCache($userId);
 
             return $token;
         } catch (\Google\Service\Exception $e) {
@@ -148,7 +150,7 @@ class AuthorizationService
 
         // Clear Redis cache
         Cache::forget($this->getCacheKey($userId));
-        \App\Services\OnboardingStatusService::clearGoogleTokenCache($userId);
+        OnboardingStatusService::clearGoogleTokenCache($userId);
 
         return true;
     }
@@ -224,7 +226,7 @@ class AuthorizationService
 
                 return $token->fresh();
             });
-        } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
+        } catch (LockTimeoutException $e) {
             Log::error("Lock timeout while waiting for token refresh for user {$userId}");
             throw new GoogleAuthException('Token refresh timeout.');
         } catch (\Exception $e) {

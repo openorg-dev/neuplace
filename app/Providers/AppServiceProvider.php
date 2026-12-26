@@ -2,23 +2,42 @@
 
 namespace App\Providers;
 
+use App\Contracts\Entitlements;
 use App\Contracts\IntegrationServiceInterface;
+use App\Contracts\UpdateQueryService;
+use App\Listeners\InvalidateUserCaches;
 use App\Models\SourceFeedback;
+use App\Models\UserSourceSetting;
 use App\Observers\SourceFeedbackObserver;
 use App\Observers\UserSourceSettingObserver;
+use App\Recon\ReconEngine;
+use App\Services\Ce\CeUpdateAlertProvider;
 use App\Services\DefaultIntegrationService;
+use App\Services\EntitlementService;
 use App\Services\GmailIntegrationService;
+use App\Services\NotificationService;
 use App\Services\OnboardingStatusService;
 use App\Services\Search\ReminderSearchService;
 use App\Services\Search\SearchService;
 use App\Services\Search\SourceSearchService;
 use App\Services\Search\UpdateSearchService;
+use App\Services\Tagging\Contracts\SourceClassifier;
+use App\Services\Tagging\PrismSourceClassifier;
+use App\Services\Tagging\RandomSourceClassifier;
+use App\Services\UpdateService;
+use Barryvdh\Debugbar\Facades\Debugbar;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
+use Illuminate\Support\Once;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -38,13 +57,13 @@ class AppServiceProvider extends ServiceProvider
 
         // Bound to the interface so provider comparison and test fakes can swap implementations.
         $this->app->bind(
-            \App\Services\Tagging\Contracts\SourceClassifier::class,
+            SourceClassifier::class,
             function ($app) {
                 if ($app->environment('local') && config('services.source_classifier') === 'random') {
-                    return $app->make(\App\Services\Tagging\RandomSourceClassifier::class);
+                    return $app->make(RandomSourceClassifier::class);
                 }
 
-                return $app->make(\App\Services\Tagging\PrismSourceClassifier::class);
+                return $app->make(PrismSourceClassifier::class);
             },
         );
 
@@ -53,16 +72,16 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(UpdateSearchService::class);
         $this->app->scoped(ReminderSearchService::class);
 
-        $this->app->scoped(\App\Recon\ReconEngine::class);
+        $this->app->scoped(ReconEngine::class);
 
         $this->app->bind(
-            \App\Contracts\UpdateQueryService::class,
-            \App\Services\UpdateService::class
+            UpdateQueryService::class,
+            UpdateService::class
         );
 
         $this->app->bind(
-            \App\Contracts\Entitlements::class,
-            fn ($app) => $app->make(\App\Services\EntitlementService::class)
+            Entitlements::class,
+            fn ($app) => $app->make(EntitlementService::class)
         );
     }
 
@@ -81,26 +100,26 @@ class AppServiceProvider extends ServiceProvider
             return mb_strtolower(trim((string) $user->email)) === mb_strtolower(trim($ownerEmail));
         });
 
-        \App\Services\NotificationService::registerAlertProvider(
-            fn ($user, \App\Services\NotificationService $service) => app(\App\Services\Ce\CeUpdateAlertProvider::class)->alerts($user, $service),
+        NotificationService::registerAlertProvider(
+            fn ($user, NotificationService $service) => app(CeUpdateAlertProvider::class)->alerts($user, $service),
             'ce-updates',
         );
 
         $trustedProxies = config('neuplace.trusted_proxies');
         if ($trustedProxies !== null && $trustedProxies !== '') {
-            \Illuminate\Http\Middleware\TrustProxies::at($trustedProxies);
+            TrustProxies::at($trustedProxies);
         } else {
-            \Illuminate\Http\Middleware\TrustProxies::flushState();
+            TrustProxies::flushState();
         }
 
         Vite::useCspNonce();
 
         // Prevent once()-cached values from leaking across jobs in long-running queue workers.
-        \Illuminate\Support\Facades\Queue::looping(fn () => \Illuminate\Support\Once::flush());
+        Queue::looping(fn () => Once::flush());
 
         // Add CSP nonce support for Livewire v3 scripts.
         if (app()->bound('csp-nonce') && ! request()->hasHeader('X-Livewire-Navigate')) {
-            \Livewire\Livewire::useScriptTagAttributes(['nonce' => app('csp-nonce')]);
+            Livewire::useScriptTagAttributes(['nonce' => app('csp-nonce')]);
             Vite::useCspNonce(app('csp-nonce'));
         }
 
@@ -110,19 +129,19 @@ class AppServiceProvider extends ServiceProvider
         }
 
         // Disable Debugbar on the email render route because the sandboxed iframe cannot access localStorage (SecurityError).
-        if (app()->isLocal() && class_exists(\Barryvdh\Debugbar\Facades\Debugbar::class)) {
+        if (app()->isLocal() && class_exists(Debugbar::class)) {
             if (request()->is('emails/*/render')) {
-                \Barryvdh\Debugbar\Facades\Debugbar::disable();
+                Debugbar::disable();
             }
         }
 
-        Event::subscribe(\App\Listeners\InvalidateUserCaches::class);
+        Event::subscribe(InvalidateUserCaches::class);
 
         // Send YouTube Import Completed email (Removed to reduce email fatigue)
 
         // Record login timestamp for re-authentication checks (excluding remember-me cookie restores)
-        Event::listen(function (\Illuminate\Auth\Events\Login $event) {
-            $guard = \Illuminate\Support\Facades\Auth::guard($event->guard);
+        Event::listen(function (Login $event) {
+            $guard = Auth::guard($event->guard);
             if (method_exists($guard, 'viaRemember') && $guard->viaRemember()) {
                 return;
             }
@@ -152,6 +171,6 @@ class AppServiceProvider extends ServiceProvider
         });
 
         SourceFeedback::observe(SourceFeedbackObserver::class);
-        \App\Models\UserSourceSetting::observe(UserSourceSettingObserver::class);
+        UserSourceSetting::observe(UserSourceSettingObserver::class);
     }
 }

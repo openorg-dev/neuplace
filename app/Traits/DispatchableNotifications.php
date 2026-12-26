@@ -2,6 +2,8 @@
 
 namespace App\Traits;
 
+use App\Services\NotificationService;
+
 trait DispatchableNotifications
 {
     /**
@@ -9,7 +11,7 @@ trait DispatchableNotifications
      */
     protected function notifyUser(string $type, string $message, string $displayMode = 'toast', array $meta = [], ?string $dedupKey = null, bool $suppressToast = false): void
     {
-        $notification = app(\App\Services\NotificationService::class)->notify(
+        $notification = app(NotificationService::class)->notify(
             userId: auth()->id(),
             type: $type,
             message: $message,

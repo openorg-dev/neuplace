@@ -3,6 +3,7 @@
 namespace App\Domain\Updates;
 
 use App\Cache\SpotlightSettingsCache;
+use App\Models\PulseEvent;
 use App\Models\UserSourceSetting;
 
 class SpotlightEngine
@@ -77,7 +78,7 @@ class SpotlightEngine
 
     public function getActivePulseSourceIds(int $userId): array
     {
-        return \App\Models\PulseEvent::where('user_id', $userId)
+        return PulseEvent::where('user_id', $userId)
             ->where('status', '!=', 'expired')
             ->whereNull('acted_at')
             ->whereNull('dismissed_at')

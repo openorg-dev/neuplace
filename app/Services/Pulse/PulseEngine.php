@@ -45,7 +45,7 @@ class PulseEngine
         PulseInsightsCache::invalidate($user->id);
     }
 
-    protected function calculateTopInsights(User $user, PulseDataset $dataset): \Illuminate\Support\Collection
+    protected function calculateTopInsights(User $user, PulseDataset $dataset): Collection
     {
         return collect($this->providers)
             ->flatMap(function (InsightProvider $provider) use ($user, $dataset) {

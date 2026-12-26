@@ -2,8 +2,9 @@
 
 use App\Helpers\DateHelper;
 use Illuminate\Support\Carbon;
+use Tests\TestCase;
 
-uses(Tests\TestCase::class);
+uses(TestCase::class);
 
 it('formats recent times compactly', function (int $secondsAgo, string $expected) {
     $now = Carbon::parse('2026-09-19 12:00:00', 'UTC');

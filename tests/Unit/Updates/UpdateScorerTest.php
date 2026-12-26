@@ -1,8 +1,9 @@
 <?php
 
 use App\Domain\Updates\UpdateScorer;
+use Tests\TestCase;
 
-uses(Tests\TestCase::class);
+uses(TestCase::class);
 
 it('calculates sigmoid normalization correctly', function () {
     // Actually the code uses a linear weighted average capped at 100, but we test the ranking score

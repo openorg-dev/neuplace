@@ -52,7 +52,7 @@ describe('Early User Threshold', function () {
 // Helper:
 function invokeResolveLabel($engine, $item, int $userAgeDays = 365): ?string
 {
-    $method = new \ReflectionMethod($engine, 'resolveLabel');
+    $method = new ReflectionMethod($engine, 'resolveLabel');
     $method->setAccessible(true);
 
     return $method->invoke($engine, $item, $userAgeDays);

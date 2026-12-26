@@ -4,8 +4,9 @@ use App\Events\Cache\UpdatesIngested;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Cache\Fakes\FakeSingleUserCache;
+use Tests\TestCase;
 
-uses(Tests\TestCase::class);
+uses(TestCase::class);
 
 beforeEach(function () {
     Cache::flush();

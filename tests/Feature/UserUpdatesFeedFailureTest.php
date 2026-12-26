@@ -26,7 +26,7 @@ it('handles feed query failure with a quiet error state and user notification', 
         ->with($user->id)
         ->andReturn(null);
     $mockQueryService->shouldReceive('forMode')
-        ->andThrow(new \RuntimeException('Database connection lost'));
+        ->andThrow(new RuntimeException('Database connection lost'));
 
     app()->instance(UpdateQueryService::class, $mockQueryService);
 
@@ -57,7 +57,7 @@ it('clears error state when retrying via loadData', function () {
         ->andReturn(null);
     $mockQueryService->shouldReceive('forMode')
         ->once()
-        ->andThrow(new \RuntimeException('Database connection lost'));
+        ->andThrow(new RuntimeException('Database connection lost'));
     $mockQueryService->shouldReceive('forMode')
         ->andReturn(ExtractedEmail::whereRaw('1=0'));
 

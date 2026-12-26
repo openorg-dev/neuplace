@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Cache\ActiveTagsCache;
 use App\Contracts\UpdateQueryService;
 use App\Domain\Updates\DTO\UpdateOptions;
+use App\Domain\Updates\SpotlightEngine;
 use App\Events\Cache\UpdatesDeleted;
 use App\Events\Cache\UpdatesRead;
 use App\Models\ExtractedEmail;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Once;
 
 class UpdateService implements UpdateQueryService
 {
@@ -616,7 +618,7 @@ class UpdateService implements UpdateQueryService
      */
     private function activeWatchlistSourceIds(int $userId): array
     {
-        $engine = app(\App\Domain\Updates\SpotlightEngine::class);
+        $engine = app(SpotlightEngine::class);
         $watchedIds = $engine->getWatchlistSourceIds($userId);
         if ($watchedIds === []) {
             return [];
@@ -685,7 +687,7 @@ class UpdateService implements UpdateQueryService
             ->update(['read_at' => now()]);
 
         if ($count > 0) {
-            \Illuminate\Support\Once::flush();
+            Once::flush();
             UpdatesRead::dispatch($userId, 'source');
         }
 
@@ -699,7 +701,7 @@ class UpdateService implements UpdateQueryService
             ->update(['read_at' => now()]);
 
         if ($count > 0) {
-            \Illuminate\Support\Once::flush();
+            Once::flush();
             UpdatesRead::dispatch($userId, 'all');
         }
 
@@ -717,7 +719,7 @@ class UpdateService implements UpdateQueryService
             ->update(['read_at' => now()]);
 
         if ($count > 0) {
-            \Illuminate\Support\Once::flush();
+            Once::flush();
             UpdatesRead::dispatch($userId, 'favorites');
         }
 
@@ -737,7 +739,7 @@ class UpdateService implements UpdateQueryService
             ->update(['read_at' => now()]);
 
         if ($count > 0) {
-            \Illuminate\Support\Once::flush();
+            Once::flush();
             UpdatesRead::dispatch($userId, 'watchlist');
         }
 

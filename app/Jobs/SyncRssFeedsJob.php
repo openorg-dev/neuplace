@@ -5,7 +5,13 @@ namespace App\Jobs;
 use App\Events\Cache\SourcesChanged;
 use App\Events\Cache\UpdatesIngested;
 use App\Exceptions\ExternalServiceException;
+use App\Helpers\SubjectCleaner;
+use App\Jobs\Middleware\RssThrottleMiddleware;
+use App\Models\ExtractedEmail;
+use App\Models\Integration;
 use App\Models\Source;
+use App\Models\User;
+use App\Models\UserSourceSetting;
 use App\Services\CircuitBreakerService;
 use App\Services\RssExtractionService;
 use Illuminate\Bus\Queueable;
@@ -15,6 +21,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
 {
@@ -70,7 +77,7 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
      */
     public function middleware(): array
     {
-        return [new \App\Jobs\Middleware\RssThrottleMiddleware];
+        return [new RssThrottleMiddleware];
     }
 
     /**
@@ -117,7 +124,7 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
                 $source->update(['status_meta' => Source::STATUS_PROCESSING]);
             }
 
-            $userSettings = \App\Models\UserSourceSetting::where('source_id', $source->id)
+            $userSettings = UserSourceSetting::where('source_id', $source->id)
                 ->where('status', '!=', 'disabled')
                 ->get(['id', 'user_id', 'created_at', 'status'])
                 ->keyBy('user_id');
@@ -125,9 +132,9 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
             $subscribers = $userSettings->keys();
 
             if (str_contains($source->feed_url, 'youtube.com')) {
-                $pausedUsers = \App\Models\Integration::whereIn('user_id', $subscribers)
+                $pausedUsers = Integration::whereIn('user_id', $subscribers)
                     ->where('provider', 'youtube')
-                    ->whereIn('phase', [\App\Models\Integration::PHASE_PAUSED, \App\Models\Integration::PHASE_REVOKED])
+                    ->whereIn('phase', [Integration::PHASE_PAUSED, Integration::PHASE_REVOKED])
                     ->pluck('user_id');
 
                 if ($pausedUsers->isNotEmpty()) {
@@ -156,7 +163,7 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
 
             $messageIds = $items->pluck('message_id')->toArray();
 
-            $existingCombinations = \App\Models\ExtractedEmail::withTrashed()
+            $existingCombinations = ExtractedEmail::withTrashed()
                 ->whereIn('user_id', $subscribers)
                 ->whereIn('message_id', $messageIds)
                 ->select(['user_id', 'message_id'])
@@ -165,7 +172,7 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
                 ->toArray();
 
             // "Clean subjects" is per-user; apply when writing each user's row since the feed is fetched once per source.
-            $cleanSubjectUserIds = \App\Models\User::whereIn('id', $subscribers)
+            $cleanSubjectUserIds = User::whereIn('id', $subscribers)
                 ->get(['id', 'preferences'])
                 ->filter(fn ($user) => (bool) ($user->preferences['clean_subjects'] ?? false))
                 ->pluck('id');
@@ -199,9 +206,9 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
                     $row = $itemData;
                     $row['user_id'] = $userId;
                     if ($cleanSubjectUserIds->contains($userId)) {
-                        $row['subject'] = \App\Helpers\SubjectCleaner::clean($row['subject'] ?? null);
+                        $row['subject'] = SubjectCleaner::clean($row['subject'] ?? null);
                     }
-                    $row['public_id'] = \App\Models\ExtractedEmail::generateUniquePublicId();
+                    $row['public_id'] = ExtractedEmail::generateUniquePublicId();
                     $row['created_at'] = $now;
                     $row['updated_at'] = $now;
 
@@ -211,7 +218,7 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
 
             if (! empty($bulkData)) {
                 foreach (array_chunk($bulkData, 500) as $chunk) {
-                    \App\Models\ExtractedEmail::insert($chunk);
+                    ExtractedEmail::insert($chunk);
                 }
 
                 foreach (array_unique(array_column($bulkData, 'user_id')) as $affectedUserId) {
@@ -288,7 +295,7 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
      */
     private function handleCircuitOpen(string $domain, int $sourceId): void
     {
-        $userCount = \App\Models\UserSourceSetting::whereHas(
+        $userCount = UserSourceSetting::whereHas(
             'source',
             fn ($q) => $q->whereRaw('feed_url LIKE ?', ["%{$domain}%"])
         )
@@ -303,9 +310,9 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
      *
      * No user notification is sent to avoid false alarms; status is shown via the /sources icon.
      */
-    private function markSourceInactive(\App\Models\Source $source): void
+    private function markSourceInactive(Source $source): void
     {
-        $affectedUserIds = \App\Models\UserSourceSetting::where('source_id', $source->id)
+        $affectedUserIds = UserSourceSetting::where('source_id', $source->id)
             ->where('status', 'active')
             ->pluck('user_id')
             ->unique()
@@ -315,7 +322,7 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $updated = \App\Models\UserSourceSetting::where('source_id', $source->id)
+        $updated = UserSourceSetting::where('source_id', $source->id)
             ->where('status', 'active')
             ->update(['status' => 'inactive']);
 
@@ -338,8 +345,8 @@ class SyncRssFeedsJob implements ShouldBeUnique, ShouldQueue
      */
     public function failed(\Throwable $exception): void
     {
-        \Illuminate\Support\Facades\Log::warning("[RSS] Job permanently failed for source {$this->source?->id}", [
-            'error' => class_basename($exception).': '.\Illuminate\Support\Str::limit($exception->getMessage(), 200),
+        Log::warning("[RSS] Job permanently failed for source {$this->source?->id}", [
+            'error' => class_basename($exception).': '.Str::limit($exception->getMessage(), 200),
         ]);
 
         // Note: failed_jobs cleanup was removed because Job::fail() invokes failed() before

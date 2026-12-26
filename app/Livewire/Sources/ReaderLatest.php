@@ -8,6 +8,7 @@ use App\Services\SourceService;
 use App\Services\UpdateService;
 use App\Services\Viewer\SourcePayloadBuilder;
 use App\Support\EmailRenderUrl;
+use App\Support\OriginalUrl;
 use App\Traits\HandlesComponentExceptions;
 use App\Traits\HandlesUpdateNavigation;
 use App\Traits\Updates\HasUpdateActions;
@@ -113,7 +114,7 @@ class ReaderLatest extends Component
                 'sourceType' => $selected['source_type'] ?? 'email',
                 'context' => 'sources',
                 'url' => EmailRenderUrl::generate($selected['public_id'], Auth::id()),
-                'originalUrl' => \App\Support\OriginalUrl::forPublicId($selected['public_id']),
+                'originalUrl' => OriginalUrl::forPublicId($selected['public_id']),
                 'isSaved' => $selected['is_saved'] ?? ($selected['saved_at'] !== null),
                 'isNavigation' => false,
                 'direction' => null,

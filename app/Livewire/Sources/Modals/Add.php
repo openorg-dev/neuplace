@@ -9,10 +9,12 @@ use App\Jobs\SyncRssFeedsJob;
 use App\Models\Source;
 use App\Models\UserSourceSetting;
 use App\Services\RssExtractionService;
+use App\Services\SourceService;
 use App\Traits\DispatchableNotifications;
 use App\Traits\WithAuthorizationChecks;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Livewire\Component;
 
@@ -36,11 +38,11 @@ class Add extends Component
         }
     }
 
-    public function addRssSource(RssExtractionService $rssService, \App\Services\SourceService $sourceService): void
+    public function addRssSource(RssExtractionService $rssService, SourceService $sourceService): void
     {
         // Security: Rate limiting (max 5 source additions per minute)
         $rateLimitKey = 'rss.add:'.Auth::id();
-        if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
             $this->addError('newRssUrl', 'Too many attempts. Please try again later.');
 
             return;
@@ -59,7 +61,7 @@ class Add extends Component
             return;
         }
 
-        \Illuminate\Support\Facades\RateLimiter::hit($rateLimitKey, 60);
+        RateLimiter::hit($rateLimitKey, 60);
 
         // 0. Cleanup input before validation
         $this->newRssUrl = trim($this->newRssUrl);

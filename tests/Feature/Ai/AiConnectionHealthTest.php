@@ -20,6 +20,7 @@ use App\Services\Tagging\Contracts\SourceClassifier;
 use App\Services\Tagging\DTO\ClassificationInput;
 use App\Services\Tagging\DTO\ClassificationResult;
 use App\Services\Tagging\NewsletterPlatformPage;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -750,7 +751,7 @@ it('queues the waiting sources when the owner switches back to a provider that w
 
     // Forget the setup backfill, including its uniqueness lock
     $resetBackfill = function () use ($owner): void {
-        (new \Illuminate\Bus\UniqueLock(app('cache')->driver()))->release(new BackfillSourceClassificationJob($owner->id));
+        (new UniqueLock(app('cache')->driver()))->release(new BackfillSourceClassificationJob($owner->id));
         Bus::fake([BackfillSourceClassificationJob::class]);
     };
     $resetBackfill();

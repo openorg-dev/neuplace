@@ -265,7 +265,7 @@ it('treats an undecryptable stored key as not configured, stops classifier and j
     };
 
     (new ClassifySourceJob($source->id, $owner->id))
-        ->handle(app(PrismSourceClassifier::class), $platformPage, app(\App\Services\Ai\AiSettings::class));
+        ->handle(app(PrismSourceClassifier::class), $platformPage, app(AiSettings::class));
 
     Http::assertNothingSent();
     expect($source->fresh()->status_tagging)->toBe(Source::STATUS_PENDING);
@@ -575,7 +575,7 @@ it('stops a queued ClassifySourceJob cleanly without outbound requests or failur
     });
 
     (new ClassifySourceJob($source->id, $user->id))
-        ->handle(app(PrismSourceClassifier::class), $platformPage, app(\App\Services\Ai\AiSettings::class));
+        ->handle(app(PrismSourceClassifier::class), $platformPage, app(AiSettings::class));
 
     Http::assertNothingSent();
 

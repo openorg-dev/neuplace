@@ -3,6 +3,7 @@
 namespace App\Services\Search;
 
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
 abstract class BaseSearchService
@@ -23,7 +24,7 @@ abstract class BaseSearchService
         try {
             // Fetch matching IDs from Typesense without hydrating models
             $keys = $this->getSearchableModel()::search($search)->take(1000)->keys();
-            $resultIds = $keys instanceof \Illuminate\Support\Collection ? $keys->toArray() : (array) $keys;
+            $resultIds = $keys instanceof Collection ? $keys->toArray() : (array) $keys;
 
             if (empty($resultIds)) {
                 return new LengthAwarePaginator([], 0, $perPage, $page);

@@ -6,6 +6,7 @@ use App\Enums\SourceType;
 use App\Events\Cache\SourcesChanged;
 use App\Events\Cache\UpdatesDeleted;
 use App\Models\ExtractedEmail;
+use App\Models\PulseEvent;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
@@ -63,7 +64,7 @@ class RssDeleteService
                 ]);
 
                 // 3. Dismiss any active Pulse notices for this source
-                \App\Models\PulseEvent::where('user_id', $user->id)
+                PulseEvent::where('user_id', $user->id)
                     ->where('source_id', $sourceId)
                     ->update(['status' => 'dismissed']);
             });

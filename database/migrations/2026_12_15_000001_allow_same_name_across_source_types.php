@@ -54,7 +54,7 @@ return new class extends Migration
             ->exists();
 
         if ($hasDuplicates) {
-            throw new \RuntimeException(
+            throw new RuntimeException(
                 'Cannot roll back: duplicate source_name values exist. Restore the database dump taken before running this migration.'
             );
         }

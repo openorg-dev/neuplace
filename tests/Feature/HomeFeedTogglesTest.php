@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Cache\WatchlistCache;
+use App\Domain\Updates\SpotlightEngine;
 use App\Domain\Updates\WatchlistService;
 use App\Livewire\GlobalMarkReadHandler;
 use App\Livewire\Settings\AsideSettings;
@@ -196,7 +197,7 @@ it('respects WatchlistService rules for disabled sources, 5-minute read window, 
     expect($service->getItems($this->user->id))->toBe([]);
 
     $service->clearCache($this->user->id);
-    \App\Domain\Updates\SpotlightEngine::clearCache($this->user->id);
+    SpotlightEngine::clearCache($this->user->id);
 
     $active = Source::factory()->create(['source_name' => 'Active Watch']);
     UserSourceSetting::create([

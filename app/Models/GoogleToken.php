@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Encryption\GoogleTokenEncrypter;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -40,8 +41,8 @@ class GoogleToken extends Model
     protected function refreshToken(): Attribute
     {
         return Attribute::make(
-            get: fn ($value) => $value ? app(\App\Services\Encryption\GoogleTokenEncrypter::class)->decrypt($value) : null,
-            set: fn ($value) => $value ? app(\App\Services\Encryption\GoogleTokenEncrypter::class)->encrypt($value) : null
+            get: fn ($value) => $value ? app(GoogleTokenEncrypter::class)->decrypt($value) : null,
+            set: fn ($value) => $value ? app(GoogleTokenEncrypter::class)->encrypt($value) : null
         );
     }
 

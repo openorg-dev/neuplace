@@ -186,7 +186,7 @@ class EmailRenderSecurityTest extends TestCase
 
     public function test_viewer_stack_builder_generates_signed_url()
     {
-        $url = \App\Support\EmailRenderUrl::generate($this->email, $this->user->id);
+        $url = EmailRenderUrl::generate($this->email, $this->user->id);
         $this->assertStringContainsString('signature=', $url);
         $this->assertStringContainsString('expires=', $url);
         $this->assertStringContainsString('uid='.$this->user->id, $url);

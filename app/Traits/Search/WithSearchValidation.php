@@ -3,6 +3,7 @@
 namespace App\Traits\Search;
 
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 trait WithSearchValidation
 {
@@ -47,7 +48,7 @@ trait WithSearchValidation
 
             return true;
 
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
 
             $this->dispatchSearchValidationError($e->errors());
 

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\DTOs\SourceInsightsDTO;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -248,7 +249,7 @@ class SourceInsightsService
         // 2. Freshness Decay (Exponential)
         // Importance drops by half every 24 hours of silence
         $latestAt = $source->last_email_sent;
-        $hoursSince = $latestAt ? \Carbon\Carbon::parse($latestAt)->diffInHours(now()) : 168;
+        $hoursSince = $latestAt ? Carbon::parse($latestAt)->diffInHours(now()) : 168;
         $normFreshness = exp(-$hoursSince / 24);
 
         // 3. Cold Start Protection (P1)

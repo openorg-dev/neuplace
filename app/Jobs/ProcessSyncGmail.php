@@ -4,10 +4,16 @@ namespace App\Jobs;
 
 use App\Events\Cache\UpdatesIngested;
 use App\Events\SyncGmailCompleted;
+use App\Exceptions\GoogleReconnectRequiredException;
+use App\Exceptions\InvalidIntegrationTransitionException;
+use App\Models\Integration;
 use App\Models\User;
 use App\Services\CircuitBreakerService;
 use App\Services\EmailExtractionService;
+use App\Services\EntitlementService;
+use App\Services\NotificationService;
 use App\Services\SyncOnStartService;
+use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -69,17 +75,17 @@ class ProcessSyncGmail implements ShouldBeUnique, ShouldQueue
                 return;
             }
 
-            if (! app(\App\Services\EntitlementService::class)->canSync($user)) {
+            if (! app(EntitlementService::class)->canSync($user)) {
                 Log::info("⏸️ Sync paused for user {$this->userId} due to expired subscription.");
 
                 return;
             }
 
-            $gmailIntegration = \App\Models\Integration::where('user_id', $this->userId)
+            $gmailIntegration = Integration::where('user_id', $this->userId)
                 ->where('provider', 'gmail')
                 ->first();
 
-            if (! $gmailIntegration || in_array($gmailIntegration->phase, [\App\Models\Integration::PHASE_PAUSED, \App\Models\Integration::PHASE_REVOKED])) {
+            if (! $gmailIntegration || in_array($gmailIntegration->phase, [Integration::PHASE_PAUSED, Integration::PHASE_REVOKED])) {
                 Log::info('⏸️ Sync skipped: Gmail integration is not active (Status: '.($gmailIntegration->phase ?? 'missing').") for user {$this->userId}");
 
                 return;
@@ -88,7 +94,7 @@ class ProcessSyncGmail implements ShouldBeUnique, ShouldQueue
             $localNow = now($user->timezone);
 
             $start = $user->last_synced_at
-              ? \Carbon\Carbon::parse($user->last_synced_at, 'UTC')->setTimezone($user->timezone)
+              ? Carbon::parse($user->last_synced_at, 'UTC')->setTimezone($user->timezone)
               : $localNow->copy()->subDay()->startOfDay();
 
             $end = $localNow;
@@ -129,7 +135,7 @@ class ProcessSyncGmail implements ShouldBeUnique, ShouldQueue
                     'affected sources' => $result['affected_sources'],
                 ]);
 
-            } catch (\App\Exceptions\GoogleReconnectRequiredException $e) {
+            } catch (GoogleReconnectRequiredException $e) {
                 Log::warning("⚠️ [Sync] Google reconnection required for user {$user->id}");
                 $this->fail($e);
 
@@ -170,19 +176,19 @@ class ProcessSyncGmail implements ShouldBeUnique, ShouldQueue
             'error' => $exception->getMessage(),
         ]);
 
-        $integration = \App\Models\Integration::where('user_id', $this->userId)
+        $integration = Integration::where('user_id', $this->userId)
             ->where('provider', 'gmail')
             ->first();
         if ($integration) {
             try {
                 $userFriendlyMessage = 'We couldn’t sync your emails. Please try again later or reconnect your account.';
-                $integration->transitionTo(\App\Models\Integration::PHASE_FAILED, $userFriendlyMessage);
-            } catch (\App\Exceptions\InvalidIntegrationTransitionException $e) {
+                $integration->transitionTo(Integration::PHASE_FAILED, $userFriendlyMessage);
+            } catch (InvalidIntegrationTransitionException $e) {
                 Log::warning('Phase transition skipped: '.$e->getMessage());
             }
         }
 
-        app(\App\Services\NotificationService::class)->notify(
+        app(NotificationService::class)->notify(
             userId: $this->userId,
             type: 'integration.gmail.sync.failed',
             message: 'Gmail Sync Failed',

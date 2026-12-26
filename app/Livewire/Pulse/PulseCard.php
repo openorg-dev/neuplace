@@ -9,6 +9,7 @@ use App\Services\Pulse\Enums\RationaleType;
 use App\Services\Pulse\Presenters\IntelligencePresenter;
 use App\Services\Pulse\PulseActionService;
 use App\Services\Pulse\PulseEngine;
+use App\Services\Viewer\SourcePayloadBuilder;
 use App\Traits\Updates\ResolvesSourceMetrics;
 use Livewire\Component;
 
@@ -134,7 +135,7 @@ class PulseCard extends Component
             if ($type === 'open_source') {
                 $sourceIdentifier = $this->insight['sourceId'] ?? $payload['slug'] ?? $this->insight['sourceSlug'] ?? null;
                 if ($sourceIdentifier) {
-                    $this->dispatch('ui.stack.push', \App\Services\Viewer\SourcePayloadBuilder::build($sourceIdentifier, [
+                    $this->dispatch('ui.stack.push', SourcePayloadBuilder::build($sourceIdentifier, [
                         'from' => 'pulse-card',
                     ]));
 

@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Cache\FavoritesCache;
+use App\Cache\SpotlightSettingsCache;
 use App\Cache\WatchedSourcesCache;
+use App\Domain\Updates\WatchlistService;
 use App\Events\Cache\SourceSettingsChanged;
 use App\Models\Source;
 use App\Models\UserSourceSetting;
@@ -171,8 +173,8 @@ class UserSourceSettingService
                     $setting->save();
 
                     $this->clearUserCache($userId, $sourceId);
-                    \App\Cache\SpotlightSettingsCache::invalidate($userId);
-                    app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
+                    SpotlightSettingsCache::invalidate($userId);
+                    app(WatchlistService::class)->clearCache($userId);
 
                     return [
                         'success' => true,
@@ -327,8 +329,8 @@ class UserSourceSettingService
         Cache::forget("user:{$userId}:disabled_sources");
 
         // Clear Spotlight settings and Watchlist caches
-        \App\Cache\SpotlightSettingsCache::invalidate($userId);
-        app(\App\Domain\Updates\WatchlistService::class)->clearCache($userId);
+        SpotlightSettingsCache::invalidate($userId);
+        app(WatchlistService::class)->clearCache($userId);
 
         SourceSettingsChanged::dispatch($userId, $sourceId ?: null);
     }

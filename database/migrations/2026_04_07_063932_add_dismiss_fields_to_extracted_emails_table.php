@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -18,8 +19,8 @@ return new class extends Migration
 
         // 🚛 Data Migration: Transfer IDs from dismissed_updates to extracted_emails
         if (Schema::hasTable('dismissed_updates')) {
-            \Illuminate\Support\Facades\DB::table('dismissed_updates')->get()->each(function ($dismissed) {
-                \Illuminate\Support\Facades\DB::table('extracted_emails')
+            DB::table('dismissed_updates')->get()->each(function ($dismissed) {
+                DB::table('extracted_emails')
                     ->where('id', $dismissed->update_id)
                     ->update([
                         'is_dismissed' => true,

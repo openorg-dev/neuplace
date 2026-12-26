@@ -2,10 +2,13 @@
 
 namespace App\Livewire;
 
+use App\Models\ExtractedEmail;
 use App\Models\Reminder;
 use App\Services\ReminderService;
 use App\Traits\DispatchableNotifications;
 use App\Traits\WithAuthorizationChecks;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 
 class ReminderToggle extends BaseComponent
 {
@@ -71,7 +74,7 @@ class ReminderToggle extends BaseComponent
     public function toggle()
     {
 
-        if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts('reminder-toggle:'.auth()->id(), 10)) {
+        if (RateLimiter::tooManyAttempts('reminder-toggle:'.auth()->id(), 10)) {
             $this->notifyUser(
                 type: 'system.rate_limited',
                 message: 'Too many attempts. Please try again later.',
@@ -81,11 +84,11 @@ class ReminderToggle extends BaseComponent
             return;
         }
 
-        \Illuminate\Support\Facades\RateLimiter::hit('reminder-toggle:'.auth()->id());
+        RateLimiter::hit('reminder-toggle:'.auth()->id());
 
         $userId = auth()->id();
 
-        if (! \Illuminate\Support\Facades\Gate::allows('create', Reminder::class)) {
+        if (! Gate::allows('create', Reminder::class)) {
             $this->notifyUser(
                 type: 'system.policy_violation',
                 message: 'You are not authorized to manage reminders',
@@ -120,7 +123,7 @@ class ReminderToggle extends BaseComponent
             return;
         }
 
-        if (! \Illuminate\Support\Facades\Gate::allows('delete', $existing)) {
+        if (! Gate::allows('delete', $existing)) {
             $this->notifyUser(
                 type: 'system.policy_violation',
                 message: 'You are not authorized to delete this reminder',
@@ -154,7 +157,7 @@ class ReminderToggle extends BaseComponent
 
     protected function addReminder(int $userId): void
     {
-        if (! \Illuminate\Support\Facades\Gate::allows('create', Reminder::class)) {
+        if (! Gate::allows('create', Reminder::class)) {
             $this->notifyUser(
                 type: 'system.policy_violation',
                 message: 'You are not authorized to create reminders',
@@ -164,7 +167,7 @@ class ReminderToggle extends BaseComponent
             return;
         }
 
-        $emailExists = \App\Models\ExtractedEmail::where('id', $this->emailId)->exists();
+        $emailExists = ExtractedEmail::where('id', $this->emailId)->exists();
         if (! $emailExists) {
             $this->notifyUser(
                 type: 'system.error',

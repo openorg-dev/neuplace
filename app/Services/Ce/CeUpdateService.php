@@ -2,7 +2,9 @@
 
 namespace App\Services\Ce;
 
+use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
@@ -247,7 +249,7 @@ class CeUpdateService
         }
 
         try {
-            return \Carbon\Carbon::parse($value)->getTimestamp();
+            return Carbon::parse($value)->getTimestamp();
         } catch (Throwable) {
             return null;
         }
@@ -560,7 +562,7 @@ class CeUpdateService
         ];
     }
 
-    private function disk(): \Illuminate\Contracts\Filesystem\Filesystem
+    private function disk(): Filesystem
     {
         return Storage::disk((string) config('neuplace.ce.updater_disk', 'updater_requests'));
     }

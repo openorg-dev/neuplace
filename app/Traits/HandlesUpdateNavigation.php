@@ -7,6 +7,7 @@ use App\Domain\Updates\DTO\UpdateDTO;
 use App\Events\Cache\UpdatesRead;
 use App\Models\ExtractedEmail;
 use App\Models\Update;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
 trait HandlesUpdateNavigation
@@ -71,7 +72,7 @@ trait HandlesUpdateNavigation
     protected function activateUpdate(ExtractedEmail $update): void
     {
         $updatedModel = $update->fresh(['source']);
-        $userForDto = \Illuminate\Support\Facades\Auth::user();
+        $userForDto = Auth::user();
         $tz = $userForDto?->timezone ?? 'UTC';
         $stripEmojis = $userForDto?->preferences['appearance']['strip_emojis'] ?? false;
         $transformed = UpdateDTO::fromModel($updatedModel, null, $tz, $stripEmojis)->toArray();

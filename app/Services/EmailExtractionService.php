@@ -2,8 +2,26 @@
 
 namespace App\Services;
 
+use App\Enums\SourceType;
+use App\Events\BusinessEmailReceived;
+use App\Events\GmailInitialProcessUpdated;
+use App\Events\SourceUpdated;
+use App\Exceptions\GoogleAuthException;
+use App\Exceptions\GoogleReconnectRequiredException;
+use App\Helpers\EmailHelper;
+use App\Helpers\SourceHelper;
+use App\Helpers\SubjectCleaner;
 use App\Jobs\ProcessSourceMetaJob;
+use App\Models\ExtractedEmail;
+use App\Models\Integration;
+use App\Models\Source;
+use App\Models\User;
+use App\Models\UserSourceSetting;
 use Carbon\Carbon;
+use Google\Client;
+use Google\Service\Gmail;
+use Google\Service\Gmail\Message;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -22,9 +40,9 @@ class EmailExtractionService
     /**
      * Find an existing email source by name or create one, retrying on concurrent name or slug races.
      */
-    private function resolveOrCreateEmailSource(string $sourceName): \App\Models\Source
+    private function resolveOrCreateEmailSource(string $sourceName): Source
     {
-        $source = \App\Models\Source::where('source_type', \App\Enums\SourceType::Email)
+        $source = Source::where('source_type', SourceType::Email)
             ->where('source_name', $sourceName)
             ->first();
 
@@ -34,24 +52,24 @@ class EmailExtractionService
 
         // Str::slug can grow a name ("@" → "at"), so keep it within the 255-character column.
         $baseSlug = rtrim(Str::substr(Str::slug($sourceName), 0, 255), '-');
-        $slug = ($baseSlug !== '' && ! \App\Models\Source::where('slug', $baseSlug)->exists())
+        $slug = ($baseSlug !== '' && ! Source::where('slug', $baseSlug)->exists())
             ? $baseSlug
             : $this->suffixedSlug($baseSlug);
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
             try {
-                return \App\Models\Source::create([
-                    'source_type' => \App\Enums\SourceType::Email,
+                return Source::create([
+                    'source_type' => SourceType::Email,
                     'source_name' => $sourceName,
                     'slug' => $slug,
                 ]);
-            } catch (\Illuminate\Database\QueryException $e) {
+            } catch (QueryException $e) {
                 if ((string) $e->getCode() !== '23000') {
                     throw $e;
                 }
 
                 // Another sync may have created this email source concurrently.
-                $existing = \App\Models\Source::where('source_type', \App\Enums\SourceType::Email)
+                $existing = Source::where('source_type', SourceType::Email)
                     ->where('source_name', $sourceName)
                     ->first();
 
@@ -64,8 +82,8 @@ class EmailExtractionService
             }
         }
 
-        return \App\Models\Source::create([
-            'source_type' => \App\Enums\SourceType::Email,
+        return Source::create([
+            'source_type' => SourceType::Email,
             'source_name' => $sourceName,
             'slug' => $this->suffixedSlug($baseSlug),
         ]);
@@ -98,7 +116,7 @@ class EmailExtractionService
             // Gmail client
             $client = $this->getClientForUser($userId);
 
-            $user = \App\Models\User::find($userId);
+            $user = User::find($userId);
             if (! $user) {
                 Log::error('EmailExtractionService: User not found', ['user_id' => $userId]);
 
@@ -124,12 +142,12 @@ class EmailExtractionService
                         continue;
                     }
 
-                    $sourceName = \App\Helpers\SourceHelper::sanitizeName($mail['sender_name']);
+                    $sourceName = SourceHelper::sanitizeName($mail['sender_name']);
 
                     $source = $this->resolveOrCreateEmailSource($sourceName);
 
                     // 3. User-source relation (always create/find for the user)
-                    $userSetting = \App\Models\UserSourceSetting::firstOrCreate(
+                    $userSetting = UserSourceSetting::firstOrCreate(
                         [
                             'user_id' => $userId,
                             'source_id' => $source->id,
@@ -161,7 +179,7 @@ class EmailExtractionService
 
                     // 4. ExtractedEmail record
                     // Look up withTrashed() first to avoid race conditions and null returns on soft-deleted rows.
-                    $email = \App\Models\ExtractedEmail::withTrashed()
+                    $email = ExtractedEmail::withTrashed()
                         ->where('message_id', $mail['message_id'])
                         ->where('user_id', $userId)
                         ->first();
@@ -173,14 +191,14 @@ class EmailExtractionService
                         try {
                             $emailAttributes = [
                                 'message_id' => $mail['message_id'],
-                                'source_type' => \App\Enums\SourceType::Email,    // ENUM based
+                                'source_type' => SourceType::Email,    // ENUM based
                                 'status' => 'done', // ProcessMailJob is legacy, emails are instantly done
                                 'user_id' => $userId,
                                 'source_id' => $source->id,
                                 'sender_name' => $mail['sender_name'],
-                                'sender_email' => \App\Helpers\EmailHelper::sanitize($mail['sender_email'] ?? $mail['from'] ?? null),
+                                'sender_email' => EmailHelper::sanitize($mail['sender_email'] ?? $mail['from'] ?? null),
                                 'sent_at' => isset($mail['sent_at'])
-                                  ? \Carbon\Carbon::parse($mail['sent_at'])->timezone('UTC')
+                                  ? Carbon::parse($mail['sent_at'])->timezone('UTC')
                                   : now()->timezone('UTC'),
                                 'subject' => $mail['subject'] ?? '(No Subject)',
                                 'read_at' => $apiRead ? now() : null, // Set read_at during ingestion
@@ -190,11 +208,11 @@ class EmailExtractionService
                             $emailAttributes['body'] = null;
                             $emailAttributes['raw_message'] = null;
 
-                            $email = \App\Models\ExtractedEmail::create($emailAttributes);
-                        } catch (\Illuminate\Database\QueryException $e) {
+                            $email = ExtractedEmail::create($emailAttributes);
+                        } catch (QueryException $e) {
                             // Re-fetch if another process inserted it concurrently (1062 Duplicate)
                             if ($e->getCode() == 23000) {
-                                $email = \App\Models\ExtractedEmail::withTrashed()
+                                $email = ExtractedEmail::withTrashed()
                                     ->where('message_id', $mail['message_id'])
                                     ->first();
                                 \Log::info('Email already exists (Duplicate suppressed): '.($mail['message_id'] ?? 'unknown'));
@@ -215,9 +233,9 @@ class EmailExtractionService
                     if ($email) {
                         // Trigger Livewire event only in sync context
                         if ($context === 'sync') {
-                            event(new \App\Events\SourceUpdated($userId, $source));
+                            event(new SourceUpdated($userId, $source));
 
-                            event(new \App\Events\BusinessEmailReceived(
+                            event(new BusinessEmailReceived(
                                 emailId: $email->id,
                                 sourceId: $source->id,
                                 userId: $userId,
@@ -231,7 +249,7 @@ class EmailExtractionService
                     }
 
                     $processed++;
-                } catch (\Illuminate\Database\QueryException $e) {
+                } catch (QueryException $e) {
                     // Catch separately to avoid dumping SQL on DB errors
                     $errors[] = 'DB Error: '.$e->getCode();
                     \Log::warning('DB Error during extraction (SQL hidden): '.$e->getCode(), [
@@ -276,7 +294,7 @@ class EmailExtractionService
                 'errors' => $errors,
                 'affected_sources' => array_keys($affectedSourceIds),
             ];
-        } catch (\App\Exceptions\GoogleReconnectRequiredException $e) {
+        } catch (GoogleReconnectRequiredException $e) {
             throw $e;
         } catch (\Exception $e) {
 
@@ -292,7 +310,7 @@ class EmailExtractionService
         }
     }
 
-    public function getClientForUser(int $userId): \Google\Client
+    public function getClientForUser(int $userId): Client
     {
         $token = $this->authService->refreshToken($userId);
 
@@ -313,11 +331,11 @@ class EmailExtractionService
     //   return $client;
     // }
 
-    protected function extractFromGmail(int $userId, \Google\Client $client, Carbon $start, Carbon $end, string $context = 'sync', bool $cleanSubjects = false): array
+    protected function extractFromGmail(int $userId, Client $client, Carbon $start, Carbon $end, string $context = 'sync', bool $cleanSubjects = false): array
     {
-        $service = new \Google\Service\Gmail($client);
+        $service = new Gmail($client);
 
-        $integration = \App\Models\Integration::where('user_id', $userId)->where('provider', 'gmail')->first();
+        $integration = Integration::where('user_id', $userId)->where('provider', 'gmail')->first();
         $settings = $integration?->settings['categories'] ?? config('integrations.gmail.categories');
 
         $categories = [];
@@ -426,13 +444,13 @@ class EmailExtractionService
 
             if ($cleanSubjects && $subject) {
                 // Reply/forward prefixes and decorative leading/trailing emoji
-                $subject = \App\Helpers\SubjectCleaner::clean($subject);
+                $subject = SubjectCleaner::clean($subject);
             }
             $dateHeader = $headers->firstWhere('name', 'Date')?->getValue();
 
             [$senderName, $senderEmail] = $this->parseEmailAddress($from);
 
-            $sentAt = $dateHeader ? \Carbon\Carbon::parse(preg_replace('/\s*\(.*?\)\s*/', '', $dateHeader)) : null;
+            $sentAt = $dateHeader ? Carbon::parse(preg_replace('/\s*\(.*?\)\s*/', '', $dateHeader)) : null;
 
             $emails[] = [
                 'message_id' => 'gmail:'.$msgId,
@@ -476,7 +494,7 @@ class EmailExtractionService
         return [null, trim($rawFrom)];
     }
 
-    protected function extractHtmlBody(\Google\Service\Gmail\Message $message): ?string
+    protected function extractHtmlBody(Message $message): ?string
     {
         $payload = $message->getPayload();
         $parts = $payload->getParts();
@@ -512,7 +530,7 @@ class EmailExtractionService
 
         try {
             $client = $this->getClientForUser($userId);
-            $service = new \Google\Service\Gmail($client);
+            $service = new Gmail($client);
 
             // Strip 'gmail:' prefix if present
             if (str_starts_with($messageId, 'gmail:')) {
@@ -526,7 +544,7 @@ class EmailExtractionService
             \Log::info("[On-demand fetch] ✅ API Fetch COMPLETED in {$duration}ms for message: {$messageId}");
 
             return $body;
-        } catch (\App\Exceptions\GoogleReconnectRequiredException|\App\Exceptions\GoogleAuthException $e) {
+        } catch (GoogleReconnectRequiredException|GoogleAuthException $e) {
             $duration = round((microtime(true) - $startTime) * 1000, 2);
             \Log::error("[On-demand fetch] ❌ API Fetch FAILED after {$duration}ms for message {$messageId}: ".$e->getMessage());
 
@@ -560,7 +578,7 @@ class EmailExtractionService
     protected function broadcastProgress(int $userId, string $status, string $message, int $progress, int $total)
     {
         try {
-            broadcast(new \App\Events\GmailInitialProcessUpdated($userId, $status, $message, $progress, $total));
+            broadcast(new GmailInitialProcessUpdated($userId, $status, $message, $progress, $total));
         } catch (\Exception $e) {
             Log::error('Failed to broadcast progress: '.$e->getMessage());
         }

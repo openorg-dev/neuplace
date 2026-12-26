@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Support\SsrfGuard;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -47,7 +48,7 @@ class StoreSourceIconFromUrlJob implements ShouldQueue
 
         try {
             // SSRF: validate + IP-pin + re-validate redirects (see SsrfGuard::safeGet).
-            $response = \App\Support\SsrfGuard::safeGet(
+            $response = SsrfGuard::safeGet(
                 $this->iconUrl,
                 15,
                 ['User-Agent' => 'Mozilla/5.0 (compatible; Googlebot/2.1)'],

@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 // Legacy model autoloading workaround
 // require_once __DIR__ . '/../app/Models/RecentlyRead.php';
@@ -17,8 +19,8 @@ require_once __DIR__.'/../app/Models/Reminder.php';
  |
  */
 
-pest()->extend(Tests\TestCase::class)
-    ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
     ->in('Feature', 'Unit/Services', 'Unit/Models', 'Unit/Jobs', 'Unit/Security');
 
 pest()->beforeEach(function () {

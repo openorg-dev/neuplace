@@ -8,7 +8,7 @@ use App\Models\UserSourceSetting;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<\App\Models\UserSourceSetting>
+ * @extends Factory<UserSourceSetting>
  */
 class UserSourceSettingFactory extends Factory
 {

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Events\Cache\UpdatesDeleted;
 use App\Models\ExtractedEmail;
+use App\Services\NotificationService;
 use Illuminate\Console\Command;
 
 class CleanupTrashCommand extends Command
@@ -39,7 +40,7 @@ class CleanupTrashCommand extends Command
             if ($count > 0) {
                 UpdatesDeleted::dispatch((int) $userId);
 
-                app(\App\Services\NotificationService::class)->notify(
+                app(NotificationService::class)->notify(
                     userId: $userId,
                     type: 'system_health.cleanup.completed',
                     message: "Trash Cleanup: {$count} items permanently removed.",

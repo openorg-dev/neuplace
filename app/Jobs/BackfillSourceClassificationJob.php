@@ -8,6 +8,7 @@ use App\Models\Source;
 use App\Models\User;
 use App\Services\Ai\AiConnectionHealth;
 use App\Services\Ai\AiSettings;
+use App\Services\Tagging\SourceClassificationDispatcher;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -41,7 +42,7 @@ class BackfillSourceClassificationJob implements ShouldBeUnique, ShouldQueue
     {
         $health ??= app(AiConnectionHealth::class);
 
-        if (! \App\Services\Tagging\SourceClassificationDispatcher::isConfigured()) {
+        if (! SourceClassificationDispatcher::isConfigured()) {
             Log::info('Classification backfill skipped: AI is not configured', ['user_id' => $this->userId]);
 
             return;

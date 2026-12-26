@@ -1,5 +1,20 @@
 <?php
 
+use App\Services\Pulse\Providers\ActiveReminderInsight;
+use App\Services\Pulse\Providers\BurstActivityInsight;
+use App\Services\Pulse\Providers\ComebackSourceInsight;
+use App\Services\Pulse\Providers\ConsistentSourceProvider;
+use App\Services\Pulse\Providers\EmergingSourceProvider;
+use App\Services\Pulse\Providers\FirstPostTodayInsight;
+use App\Services\Pulse\Providers\ForgottenSavedInsight;
+use App\Services\Pulse\Providers\GhostingSourceInsight;
+use App\Services\Pulse\Providers\MissedHighValueProvider;
+use App\Services\Pulse\Providers\NewSourceInsight;
+use App\Services\Pulse\Providers\NewYouTubeChannelInsight;
+use App\Services\Pulse\Providers\OldSourceInsight;
+use App\Services\Pulse\Providers\PopularTodayInsight;
+use App\Services\Pulse\Providers\UnreadOverloadInsight;
+
 return [
     /*
   |--------------------------------------------------------------------------
@@ -11,20 +26,20 @@ return [
   |
   */
     'providers' => [
-        \App\Services\Pulse\Providers\BurstActivityInsight::class,
-        \App\Services\Pulse\Providers\PopularTodayInsight::class,
-        \App\Services\Pulse\Providers\ComebackSourceInsight::class,
-        \App\Services\Pulse\Providers\FirstPostTodayInsight::class,
-        \App\Services\Pulse\Providers\OldSourceInsight::class,
-        \App\Services\Pulse\Providers\ForgottenSavedInsight::class,
-        \App\Services\Pulse\Providers\ConsistentSourceProvider::class,
-        \App\Services\Pulse\Providers\MissedHighValueProvider::class,
-        \App\Services\Pulse\Providers\EmergingSourceProvider::class,
-        \App\Services\Pulse\Providers\NewSourceInsight::class,
-        \App\Services\Pulse\Providers\GhostingSourceInsight::class,
-        \App\Services\Pulse\Providers\ActiveReminderInsight::class,
-        \App\Services\Pulse\Providers\UnreadOverloadInsight::class,
-        \App\Services\Pulse\Providers\NewYouTubeChannelInsight::class,
+        BurstActivityInsight::class,
+        PopularTodayInsight::class,
+        ComebackSourceInsight::class,
+        FirstPostTodayInsight::class,
+        OldSourceInsight::class,
+        ForgottenSavedInsight::class,
+        ConsistentSourceProvider::class,
+        MissedHighValueProvider::class,
+        EmergingSourceProvider::class,
+        NewSourceInsight::class,
+        GhostingSourceInsight::class,
+        ActiveReminderInsight::class,
+        UnreadOverloadInsight::class,
+        NewYouTubeChannelInsight::class,
     ],
 
     'youtube_new_channels' => [

@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Pulse\DTO\GlobalMetrics;
 use App\Services\Pulse\DTO\SourceMetrics;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class EmailMetricsAggregator
@@ -116,7 +117,7 @@ class EmailMetricsAggregator
 
             $globalData = (array) $globalResult;
 
-            $youtubeData = \Illuminate\Support\Facades\Cache::get("user_{$userId}_youtube_discoveries_v1");
+            $youtubeData = Cache::get("user_{$userId}_youtube_discoveries_v1");
             if ($youtubeData) {
                 $globalData['youtube_pending_count'] = $youtubeData['count'] ?? 0;
                 $globalData['youtube_discovered_names'] = $youtubeData['names'] ?? [];

@@ -1,5 +1,9 @@
 <?php
 
+use App\Recon\Modules\PulseModule;
+use App\Recon\Modules\RelatedSourcesModule;
+use App\Recon\Modules\SourceSpotlightModule;
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -14,17 +18,17 @@ return [
     'modules' => [
         'pulse' => [
             'enabled' => true,
-            'class' => \App\Recon\Modules\PulseModule::class,
+            'class' => PulseModule::class,
         ],
         // Runs on a single source page only; produces no signals without ReconContext::$focusSourceId.
         'related-sources' => [
             'enabled' => env('RECON_RELATED_SOURCES_ENABLED', true),
-            'class' => \App\Recon\Modules\RelatedSourcesModule::class,
+            'class' => RelatedSourcesModule::class,
             'limit' => env('RECON_RELATED_SOURCES_LIMIT', 5),
         ],
         'source-spotlight' => [
             'enabled' => env('RECON_SOURCE_SPOTLIGHT_ENABLED', true),
-            'class' => \App\Recon\Modules\SourceSpotlightModule::class,
+            'class' => SourceSpotlightModule::class,
             'limit' => env('RECON_SOURCE_SPOTLIGHT_LIMIT', 4),
         ],
     ],

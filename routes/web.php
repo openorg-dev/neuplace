@@ -5,14 +5,33 @@ use App\Http\Controllers\ChangelogController;
 use App\Http\Controllers\EmailRenderController;
 use App\Http\Controllers\GoogleAuthorizationController;
 use App\Http\Controllers\IntegrationController;
+use App\Http\Controllers\MediaScreenController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SourceController;
 use App\Http\Controllers\SourceFeedbackController;
 use App\Http\Controllers\SourceIconController;
+use App\Http\Controllers\TopicController;
 use App\Http\Controllers\UpdateController;
+use App\Http\Controllers\UserTimezoneController;
+use App\Livewire\Sources\DiscoveriesList;
+use App\Livewire\Sources\Index;
+use App\Livewire\Sources\Show;
+use App\Livewire\Topics\TopicSources;
+use App\Livewire\UserUpdates;
+use App\Livewire\Viewer\AsideLayer;
+use App\Models\Integration;
+use App\Services\Tagging\TaggingVocabulary;
+use App\Services\Viewer\ViewerStackBuilder;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\View;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Livewire\Volt\Volt;
 
 // Public: source icon images with HTTP cache headers (no auth required)
@@ -37,7 +56,7 @@ Route::get('/health', function () {
 });
 
 Route::get('/welcome', function () {
-    $doneInits = \App\Models\Integration::where('user_id', auth()->id())->where('phase', 'done')->count();
+    $doneInits = Integration::where('user_id', auth()->id())->where('phase', 'done')->count();
     if ($doneInits > 0) {
         return redirect()->route('updates.index');
     }
@@ -45,7 +64,7 @@ Route::get('/welcome', function () {
     return view('onboarding.welcome');
 })->middleware(['auth'])->name('welcome');
 
-Route::post('/me/timezone', \App\Http\Controllers\UserTimezoneController::class)
+Route::post('/me/timezone', UserTimezoneController::class)
     ->middleware(['auth', 'throttle:30,1'])
     ->name('user.timezone.update');
 
@@ -55,18 +74,18 @@ Route::get('/integrations/data-handling', fn () => redirect()->route('integratio
 
 // Media screen (experimental): a second screen that plays YouTube videos sent from the reader.
 Route::middleware(['auth'])->group(function () {
-    Route::get('/media', [\App\Http\Controllers\MediaScreenController::class, 'show'])->name('media.screen');
-    Route::post('/media/play', [\App\Http\Controllers\MediaScreenController::class, 'play'])
+    Route::get('/media', [MediaScreenController::class, 'show'])->name('media.screen');
+    Route::post('/media/play', [MediaScreenController::class, 'play'])
         ->middleware('throttle:30,1')->name('media.play');
 });
 
 // Email render — session/auth middleware YOK (signed URL auth)
 $renderRoute = Route::middleware(['throttle:120,1'])
     ->withoutMiddleware([
-        \Illuminate\Session\Middleware\StartSession::class,
-        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
-        \Illuminate\View\Middleware\ShareErrorsFromSession::class,
-        \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+        StartSession::class,
+        AddQueuedCookiesToResponse::class,
+        ShareErrorsFromSession::class,
+        ValidateCsrfToken::class,
     ]);
 
 $renderRoute->group(function () {
@@ -111,7 +130,7 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
         ->name('discoveries.index');
 
     // Mobil aside tam ekran liste adresi (/updates/list, /favorites/list, /watchlist/list)
-    Route::get('/{context}/list', function (\Illuminate\Http\Request $request, string $context) {
+    Route::get('/{context}/list', function (Request $request, string $context) {
         $aside = collect(config('asides.asides', []))
             ->first(fn ($a) => $a['context'] === $context && ! empty($a['component']) && empty($a['requires']));
         abort_unless($aside !== null, 404);
@@ -122,11 +141,11 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
             default => 'updates.index',
         };
 
-        $baseRequest = \Illuminate\Http\Request::create(route($routeName));
+        $baseRequest = Request::create(route($routeName));
         $baseRequest->setUserResolver(fn () => $request->user());
         $baseRequest->setRouteResolver(fn () => app('router')->getRoutes()->match($baseRequest));
 
-        $builder = app(\App\Services\Viewer\ViewerStackBuilder::class);
+        $builder = app(ViewerStackBuilder::class);
         $stack = $builder->buildFromRequest($baseRequest)->toArray();
         $mode = $builder->getRootMode($baseRequest);
 
@@ -141,7 +160,7 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
             'uniqueKey' => 'layer-aside-'.$aside['id'].'-'.bin2hex(random_bytes(4)),
         ];
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stack);
+        View::share('viewerDeepLinkStack', $stack);
 
         return view('updates.index', ['mode' => $mode]);
     })->whereIn('context', ['updates', 'favorites', 'watchlist'])->name('aside.list');
@@ -153,42 +172,42 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
 
     // VIEWERS (Iframe Context)
     Route::prefix('viewer')->group(function () {
-        Route::get('/updates', \App\Livewire\UserUpdates::class)
+        Route::get('/updates', UserUpdates::class)
             ->defaults('mode', 'updates')
             ->defaults('layout', 'viewer')
             ->name('updates.viewer');
 
-        Route::get('/saved', \App\Livewire\UserUpdates::class)
+        Route::get('/saved', UserUpdates::class)
             ->defaults('mode', 'saved')
             ->defaults('layout', 'viewer')
             ->name('saved.viewer');
 
-        Route::get('/recently-read', \App\Livewire\UserUpdates::class)
+        Route::get('/recently-read', UserUpdates::class)
             ->defaults('mode', 'recently-read')
             ->defaults('layout', 'viewer')
             ->name('recently-read.viewer');
 
-        Route::get('/trash', \App\Livewire\UserUpdates::class)
+        Route::get('/trash', UserUpdates::class)
             ->defaults('mode', 'trash')
             ->defaults('layout', 'viewer')
             ->name('trash.viewer');
 
-        Route::get('/unread', \App\Livewire\UserUpdates::class)
+        Route::get('/unread', UserUpdates::class)
             ->defaults('mode', 'unread')
             ->defaults('layout', 'viewer')
             ->name('unread.viewer');
 
-        Route::get('/favorites', \App\Livewire\UserUpdates::class)
+        Route::get('/favorites', UserUpdates::class)
             ->defaults('mode', 'favorites')
             ->defaults('layout', 'viewer')
             ->name('favorites.viewer');
 
-        Route::get('/watchlist', \App\Livewire\UserUpdates::class)
+        Route::get('/watchlist', UserUpdates::class)
             ->defaults('mode', 'watchlist')
             ->defaults('layout', 'viewer')
             ->name('watchlist.viewer');
 
-        Route::get('/discoveries', \App\Livewire\Sources\DiscoveriesList::class)
+        Route::get('/discoveries', DiscoveriesList::class)
             ->defaults('mode', 'discoveries')
             ->defaults('layout', 'viewer')
             ->name('discoveries.viewer');
@@ -211,18 +230,18 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
             // Update detail deep-link (/sources/sentry/view/XYZ123)
             Route::get('/{source:slug}/view/{publicId}', [UpdateController::class, 'showFromSource'])->name('updates.show');
 
-            Route::get('/{source:slug}', \App\Livewire\Sources\Show::class)->name('show');
+            Route::get('/{source:slug}', Show::class)->name('show');
         }
     );
 
     // Topics — overlay opened when clicking a topic tag in a source header
-    Route::get('/topics/{topic}/viewer', [\App\Http\Controllers\TopicController::class, 'viewer'])
+    Route::get('/topics/{topic}/viewer', [TopicController::class, 'viewer'])
         ->middleware('auto-tagging')->name('topics.viewer');
 
     // Browser URL for deep-linking and F5 refresh; fragment routes alone return bare HTML
     // and 404 on reload. Uses View::share instead of ViewerStackBuilder for this flat deep-link.
     $topicDeepLinkStack = function (string $topic): array {
-        $vocabulary = app(\App\Services\Tagging\TaggingVocabulary::class);
+        $vocabulary = app(TaggingVocabulary::class);
         abort_unless($vocabulary->isBrowsableTag($topic), 404);
 
         return [
@@ -247,14 +266,14 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
     };
 
     Route::get('/topics/{topic}', function (string $topic) use ($topicDeepLinkStack) {
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $topicDeepLinkStack($topic));
+        View::share('viewerDeepLinkStack', $topicDeepLinkStack($topic));
 
         return view('updates.index', ['mode' => 'updates']);
     })->middleware('auto-tagging')->name('topics.show');
 
     // All topics of the followed sources, opened from "More" under "Top topics".
     Route::get('/topics', function () {
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', [
+        View::share('viewerDeepLinkStack', [
             // Same base as /sources, so closing Topics returns to Sources and then to Updates.
             [
                 'type' => 'list',
@@ -287,7 +306,7 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
         $stack = $topicDeepLinkStack($topic);
         $stack[] = [
             'type' => 'list',
-            'title' => app(\App\Services\Tagging\TaggingVocabulary::class)->tagLabel($topic).' sources',
+            'title' => app(TaggingVocabulary::class)->tagLabel($topic).' sources',
             'context' => 'topics',
             'topic' => $topic,
             'topicView' => 'sources',
@@ -295,27 +314,27 @@ Route::middleware(['auth', 'throttle:120,1,main_app'])->group(function () {
             'uniqueKey' => 'layer-modal-topic-sources-'.bin2hex(random_bytes(4)),
         ];
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stack);
+        View::share('viewerDeepLinkStack', $stack);
 
         return view('updates.index', ['mode' => 'updates']);
     })->middleware('auto-tagging')->name('topics.sources');
 
     // Viewer sources (route-config-based layout)
     Route::prefix('viewer/sources')->name('viewer.sources.')->group(function () {
-        Route::get('/', \App\Livewire\Sources\Index::class)->name('index')->defaults('layout', 'viewer');
+        Route::get('/', Index::class)->name('index')->defaults('layout', 'viewer');
         Route::get('/{source:slug}/latest', [SourceController::class, 'latestFragment'])->name('latest');
-        Route::get('/{source:slug}', \App\Livewire\Sources\Show::class)->name('show')->defaults('layout', 'viewer');
+        Route::get('/{source:slug}', Show::class)->name('show')->defaults('layout', 'viewer');
     });
 
-    Route::get('/viewer/topics', \App\Livewire\Topics\Index::class)
+    Route::get('/viewer/topics', App\Livewire\Topics\Index::class)
         ->middleware('auto-tagging')->name('viewer.topics.index')->defaults('layout', 'viewer');
 
     // List opened from "N sources this week" in the topic header.
-    Route::get('/viewer/topics/{topic}/sources', \App\Livewire\Topics\TopicSources::class)
+    Route::get('/viewer/topics/{topic}/sources', TopicSources::class)
         ->middleware('auto-tagging')->name('viewer.topics.sources')->defaults('layout', 'viewer');
 
     // Mobile aside layer (renders a config/asides.php component as a full-screen list).
-    Route::get('/viewer/aside/{aside}', \App\Livewire\Viewer\AsideLayer::class)
+    Route::get('/viewer/aside/{aside}', AsideLayer::class)
         ->name('viewer.aside')->defaults('layout', 'viewer');
 
     // Search page (opens Search overlay over Dashboard on F5)
@@ -377,12 +396,12 @@ Route::middleware(['auth', 'throttle:60,1'])->prefix('settings')->group(function
 });
 
 // User Preferences API
-Route::post('/user/preferences', function (\Illuminate\Http\Request $request) {
+Route::post('/user/preferences', function (Request $request) {
     $allowedKeys = ['sidebar_collapsed'];
     $input = $request->all();
 
     if ($input === [] || array_diff(array_keys($input), $allowedKeys) !== []) {
-        throw \Illuminate\Validation\ValidationException::withMessages([
+        throw ValidationException::withMessages([
             'preferences' => __('Unsupported preference key.'),
         ]);
     }
@@ -411,7 +430,7 @@ Route::middleware(['auth', 'throttle:60,1,youtube_integration'])->prefix('integr
         return view('integrations.youtube.youtube-import');
     })->name('integrations.youtube');
 
-    Route::post('/youtube/sync', [\App\Http\Controllers\IntegrationController::class, 'syncYouTube'])->name('integrations.youtube.sync');
+    Route::post('/youtube/sync', [IntegrationController::class, 'syncYouTube'])->name('integrations.youtube.sync');
 });
 
 // Google Social Login Routes

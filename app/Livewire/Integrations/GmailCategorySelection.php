@@ -6,6 +6,7 @@ use App\Livewire\BaseComponent;
 use App\Models\Integration;
 use App\Traits\WithAuthorizationChecks;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Validate;
 
 class GmailCategorySelection extends BaseComponent
@@ -88,10 +89,10 @@ class GmailCategorySelection extends BaseComponent
         }
 
         if ($this->isOnboarding) {
-            \Illuminate\Support\Facades\Log::info('Onboarding save() complete, dispatching event.');
+            Log::info('Onboarding save() complete, dispatching event.');
             $this->dispatch('gmail-categories-saved');
         } else {
-            \Illuminate\Support\Facades\Log::info('Settings save() complete, dispatching notification.');
+            Log::info('Settings save() complete, dispatching notification.');
 
             $message = 'Gmail synchronization preferences updated.';
             if ($changedProperty) {

@@ -4,12 +4,17 @@ namespace App\Livewire;
 
 use App\Contracts\UpdateQueryService;
 use App\Domain\Updates\DTO\UpdateDTO;
+use App\Domain\Updates\DTO\UpdateOptions;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Services\BulkActionService;
+use App\Services\Pulse\EmailMetricsAggregator;
 use App\Services\Search\SearchService;
 use App\Services\SourceService;
 use App\Services\UpdateService;
+use App\Services\Viewer\SourcePayloadBuilder;
+use App\Support\EmailRenderUrl;
+use App\Support\OriginalUrl;
 use App\Traits\DispatchableNotifications;
 use App\Traits\HandlesUpdateNavigation;
 use App\Traits\Search\WithSearchValidation;
@@ -44,7 +49,7 @@ abstract class BaseUpdates extends BaseComponent
 
     protected BulkActionService $bulkActionService;
 
-    protected \App\Services\Pulse\EmailMetricsAggregator $metricsAggregator;
+    protected EmailMetricsAggregator $metricsAggregator;
 
     protected ?Collection $sourceMetrics = null;
 
@@ -121,7 +126,7 @@ abstract class BaseUpdates extends BaseComponent
         SourceService $sourceService,
         SearchService $searchService,
         BulkActionService $bulkActionService,
-        \App\Services\Pulse\EmailMetricsAggregator $metricsAggregator
+        EmailMetricsAggregator $metricsAggregator
     ): void {
         $this->updateService = $updateService;
         $this->sourceService = $sourceService;
@@ -146,7 +151,7 @@ abstract class BaseUpdates extends BaseComponent
             return null;
         }
 
-        return \App\Models\Source::whereHas('userSettings', function ($q) {
+        return Source::whereHas('userSettings', function ($q) {
             $q->where('user_id', auth()->id());
         })->find($this->sourceId);
     }
@@ -220,7 +225,7 @@ abstract class BaseUpdates extends BaseComponent
             $userId = Auth::id();
 
             // 🎯 CALCULATE TOTALS: Crucial for infinite scroll visibility
-            $options = new \App\Domain\Updates\DTO\UpdateOptions(
+            $options = new UpdateOptions(
                 includeRead: ! $this->showUnreadOnly,
                 sourceType: $this->type ?? 'all'
             );
@@ -234,7 +239,7 @@ abstract class BaseUpdates extends BaseComponent
             $limit = $effectivePage * $this->perPage;
             $raw = $this->loadUpdates(1, $limit);
 
-            $user = \Illuminate\Support\Facades\Auth::user();
+            $user = Auth::user();
             $tz = $user?->timezone ?? 'UTC';
             $stripEmojis = $user?->preferences['appearance']['strip_emojis'] ?? false;
 
@@ -334,13 +339,13 @@ abstract class BaseUpdates extends BaseComponent
         try {
             $newItems = $this->loadUpdates($targetPage, $this->perPage);
 
-            $user = \Illuminate\Support\Facades\Auth::user();
+            $user = Auth::user();
             $tz = $user?->timezone ?? 'UTC';
             $stripEmojis = $user?->preferences['appearance']['strip_emojis'] ?? false;
 
             $mapped = $newItems->map(function ($u) use ($tz, $stripEmojis) {
                 $base = is_array($u) ? $u : (
-                    $u instanceof \App\Domain\Updates\DTO\UpdateDTO ? $u->toLeanArray() : UpdateDTO::fromModel($u, null, $tz, $stripEmojis)->toLeanArray()
+                    $u instanceof UpdateDTO ? $u->toLeanArray() : UpdateDTO::fromModel($u, null, $tz, $stripEmojis)->toLeanArray()
                 );
 
                 return array_merge($base, [
@@ -539,7 +544,7 @@ abstract class BaseUpdates extends BaseComponent
 
         $formattedDate = $item['formatted_date'] ?? null;
 
-        $payload = \App\Services\Viewer\SourcePayloadBuilder::build($source->id, [
+        $payload = SourcePayloadBuilder::build($source->id, [
             'type' => 'iframe',
             'title' => $item['subject'],
             'id' => $id,
@@ -547,8 +552,8 @@ abstract class BaseUpdates extends BaseComponent
             'formatted_date' => $formattedDate,
             'sourceType' => $item['source_type'] ?? 'email',
             'context' => $context,
-            'url' => \App\Support\EmailRenderUrl::generate($publicId, auth()->id()),
-            'originalUrl' => \App\Support\OriginalUrl::forPublicId($publicId),
+            'url' => EmailRenderUrl::generate($publicId, auth()->id()),
+            'originalUrl' => OriginalUrl::forPublicId($publicId),
             'isSaved' => $isSaved,
             'isNavigation' => $isNavigation,
             'direction' => $direction,
@@ -1025,7 +1030,7 @@ abstract class BaseUpdates extends BaseComponent
 
             $existingIds = collect($this->updates)->pluck('id')->all();
 
-            $user = \Illuminate\Support\Facades\Auth::user();
+            $user = Auth::user();
             $tz = $user?->timezone ?? 'UTC';
             $stripEmojis = $user?->preferences['appearance']['strip_emojis'] ?? false;
 

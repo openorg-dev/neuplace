@@ -1,8 +1,9 @@
 <?php
 
 use App\Domain\Updates\UpdateGrouper;
+use Tests\TestCase;
 
-uses(Tests\TestCase::class);
+uses(TestCase::class);
 
 it('puts in hot updates if label score is 65 or higher', function () {
     $grouper = new UpdateGrouper;

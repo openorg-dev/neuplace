@@ -530,7 +530,7 @@ it('refuses schema down() when duplicate names exist and restores uniqueness cle
     ]);
 
     // With duplicates present, down() must throw and leave the schema intact.
-    expect(fn () => $schemaMigration->down())->toThrow(\RuntimeException::class);
+    expect(fn () => $schemaMigration->down())->toThrow(RuntimeException::class);
 
     // Schema is unchanged: another RSS source with the same name still succeeds,
     // while a duplicate email source is still blocked by email_name uniqueness.

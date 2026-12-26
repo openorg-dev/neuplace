@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
 /**
- * @extends Factory<\App\Models\ExtractedEmail>
+ * @extends Factory<ExtractedEmail>
  */
 class ExtractedEmailFactory extends Factory
 {

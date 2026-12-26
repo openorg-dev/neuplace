@@ -7,6 +7,7 @@ use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use App\Services\IntegrationHealthService;
+use Illuminate\Support\Facades\Blade;
 use Livewire\Volt\Volt;
 
 beforeEach(function () {
@@ -27,7 +28,7 @@ beforeEach(function () {
         foreach (['settings.viewer', 'components.viewer.partials._settings-aside'] as $menu) {
             $html = $menu === 'settings.viewer'
                 ? view($menu, ['page' => 'integrations'])->render()
-                : Illuminate\Support\Facades\Blade::render('<x-ui.aside>@include("components.viewer.partials._settings-aside")</x-ui.aside>');
+                : Blade::render('<x-ui.aside>@include("components.viewer.partials._settings-aside")</x-ui.aside>');
             expect(substr_count($html, 'aria-label="Needs attention"'))->toBe($marked ? 1 : 0, $menu);
         }
 

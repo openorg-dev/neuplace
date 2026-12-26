@@ -5,8 +5,11 @@ namespace App\Livewire\Pulse;
 use App\Domain\Feed\FeedContext;
 use App\Domain\Feed\FeedSnapshotService;
 use App\Domain\Feed\Pulse\PulseSection;
+use App\Enums\PulseActionType;
 use App\Services\Pulse\PulseActionService;
 use App\Services\Pulse\PulseEventRepository;
+use App\Services\Viewer\SourcePayloadBuilder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -155,7 +158,7 @@ class PulseFeed extends Component
         }
 
         if ($actionIndex === -1) {
-            $type = \App\Enums\PulseActionType::DISMISS->value;
+            $type = PulseActionType::DISMISS->value;
             $payload = [];
         } else {
             if (! isset($insight['ui_actions'][$actionIndex])) {
@@ -173,7 +176,7 @@ class PulseFeed extends Component
 
         // Intercept specific insight dismiss actions
         if ($type === 'dismiss' && $insight['meta']['pulse_key'] === 'youtube_new_channels') {
-            \Illuminate\Support\Facades\Cache::forget('user_'.auth()->id().'_youtube_discoveries_v1');
+            Cache::forget('user_'.auth()->id().'_youtube_discoveries_v1');
         }
 
         $success = app(PulseActionService::class)->handle(
@@ -191,7 +194,7 @@ class PulseFeed extends Component
                 'open_source' => (function () use ($payload) {
                     $sourceIdentifier = $payload['source_id'] ?? $payload['slug'] ?? null;
                     if ($sourceIdentifier) {
-                        $this->dispatch('ui.stack.push', \App\Services\Viewer\SourcePayloadBuilder::build($sourceIdentifier, [
+                        $this->dispatch('ui.stack.push', SourcePayloadBuilder::build($sourceIdentifier, [
                             'from' => 'pulse',
                         ]));
                     }

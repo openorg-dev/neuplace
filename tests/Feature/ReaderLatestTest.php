@@ -178,10 +178,10 @@ it('does not respond to viewer-next or viewer-prev events', function () {
     ]);
 
     expect(fn () => $component->dispatch('viewer-next'))
-        ->toThrow(\Exception::class, 'Handler for event viewer-next does not exist');
+        ->toThrow(Exception::class, 'Handler for event viewer-next does not exist');
 
     expect(fn () => $component->dispatch('viewer-prev'))
-        ->toThrow(\Exception::class, 'Handler for event viewer-prev does not exist');
+        ->toThrow(Exception::class, 'Handler for event viewer-prev does not exist');
 });
 
 it('shows More only when the source has more than 10 updates', function () {

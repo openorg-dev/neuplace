@@ -4,7 +4,10 @@ use App\Events\GmailInitialProcessUpdated;
 use App\Jobs\FinalizeOnboardingJob;
 use App\Models\ExtractedEmail;
 use App\Models\Integration;
+use App\Models\Source;
 use App\Models\User;
+use App\Models\UserSourceSetting;
+use App\Services\NotificationService;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -101,7 +104,7 @@ it('transitions integration to failed and broadcasts when failed() hook is calle
     Log::shouldReceive('error')->once();
 
     $job = new FinalizeOnboardingJob($this->user->id, 1);
-    $job->failed(new \Exception('Some random job failure'));
+    $job->failed(new Exception('Some random job failure'));
 
     expect($this->integration->fresh()->phase)->toBe(Integration::PHASE_FAILED);
 
@@ -111,50 +114,50 @@ it('transitions integration to failed and broadcasts when failed() hook is calle
 });
 
 it('ignores youtube rss records and finalizes without infinite loop', function () {
-    Event::fake([\App\Events\GmailInitialProcessUpdated::class]);
+    Event::fake([GmailInitialProcessUpdated::class]);
     Cache::forget("finalize_broadcasted_user_{$this->user->id}");
 
     // No pending Gmail emails, but a pending RSS record from YouTube
-    \App\Models\ExtractedEmail::factory()->create([
+    ExtractedEmail::factory()->create([
         'user_id' => $this->user->id,
         'source_type' => 'rss',        // YouTube origin
         'status' => 'pending',
     ]);
 
-    $job = new \App\Jobs\FinalizeOnboardingJob($this->user->id, 1);
+    $job = new FinalizeOnboardingJob($this->user->id, 1);
     $job->handle();
 
     expect($this->integration->fresh()->phase)->toBe(Integration::PHASE_DONE);
 });
 
 it('counts only email sources in completion notification, not youtube rss sources', function () {
-    Event::fake([\App\Events\GmailInitialProcessUpdated::class]);
+    Event::fake([GmailInitialProcessUpdated::class]);
     Cache::forget("finalize_broadcasted_user_{$this->user->id}");
 
     // Email source + setting
-    $emailSource = \App\Models\Source::factory()->create(['source_type' => 'email']);
-    \App\Models\UserSourceSetting::factory()->create([
+    $emailSource = Source::factory()->create(['source_type' => 'email']);
+    UserSourceSetting::factory()->create([
         'user_id' => $this->user->id,
         'source_id' => $emailSource->id,
     ]);
 
     // RSS (YouTube) source + setting — must NOT be counted
-    $rssSource = \App\Models\Source::factory()->create(['source_type' => 'rss']);
-    \App\Models\UserSourceSetting::factory()->create([
+    $rssSource = Source::factory()->create(['source_type' => 'rss']);
+    UserSourceSetting::factory()->create([
         'user_id' => $this->user->id,
         'source_id' => $rssSource->id,
     ]);
 
-    \App\Models\ExtractedEmail::factory()->create([
+    ExtractedEmail::factory()->create([
         'user_id' => $this->user->id,
         'source_type' => 'email',
         'status' => 'done',
     ]);
 
-    $notificationSpy = Mockery::spy(\App\Services\NotificationService::class);
-    app()->instance(\App\Services\NotificationService::class, $notificationSpy);
+    $notificationSpy = Mockery::spy(NotificationService::class);
+    app()->instance(NotificationService::class, $notificationSpy);
 
-    $job = new \App\Jobs\FinalizeOnboardingJob($this->user->id, 1);
+    $job = new FinalizeOnboardingJob($this->user->id, 1);
     $job->handle();
 
     $notificationSpy->shouldHaveReceived('notify')
@@ -167,17 +170,17 @@ it('counts only email sources in completion notification, not youtube rss source
 
 it('only checks email source_type when determining pending status', function () {
     Queue::fake();
-    Event::fake([\App\Events\GmailInitialProcessUpdated::class]);
+    Event::fake([GmailInitialProcessUpdated::class]);
 
     // Only a pending RSS record exists, no email records
-    \App\Models\ExtractedEmail::factory()->create([
+    ExtractedEmail::factory()->create([
         'user_id' => $this->user->id,
         'source_type' => 'rss',
         'status' => 'processing',
     ]);
 
-    $job = new \App\Jobs\FinalizeOnboardingJob($this->user->id, 1);
+    $job = new FinalizeOnboardingJob($this->user->id, 1);
     $job->handle();
 
-    Queue::assertNotPushed(\App\Jobs\FinalizeOnboardingJob::class);
+    Queue::assertNotPushed(FinalizeOnboardingJob::class);
 });

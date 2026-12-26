@@ -9,10 +9,12 @@ use App\Cache\SourceListCache;
 use App\Cache\SourceSpotlightCache;
 use App\Cache\UserCache;
 use App\Cache\WatchedSourcesCache;
+use App\Domain\Sources\DTO\SourceDTO;
 use App\Events\Cache\SourcesChanged;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\UserSourceSetting;
+use App\Services\Pulse\EmailMetricsAggregator;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -22,7 +24,7 @@ use Illuminate\Support\Facades\Log;
 class SourceService
 {
     public function __construct(
-        private \App\Services\Pulse\EmailMetricsAggregator $metricsAggregator
+        private EmailMetricsAggregator $metricsAggregator
     ) {}
 
     public function getSegmentCounts(int $userId): array
@@ -126,7 +128,7 @@ class SourceService
             $userId = auth()->id();
 
             // Base query for counts
-            $baseCountQuery = \App\Models\ExtractedEmail::where('user_id', $userId)
+            $baseCountQuery = ExtractedEmail::where('user_id', $userId)
                 ->where('source_id', $source->id)
                 ->whereNull('deleted_at');
 
@@ -159,7 +161,7 @@ class SourceService
         }
 
         // 🌿 Use the centralized SourceDTO as the single source of truth
-        return \App\Domain\Sources\DTO\SourceDTO::fromModel($source, $metrics)->toArray();
+        return SourceDTO::fromModel($source, $metrics)->toArray();
     }
 
     public function getUserSourcesWithPagination(

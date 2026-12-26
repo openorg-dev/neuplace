@@ -4,17 +4,21 @@ namespace App\Services\Viewer;
 
 use App\Domain\Viewer\UpdateMetaResolver;
 use App\Domain\Viewer\ViewerStack;
+use App\Models\Source;
+use App\Services\Pulse\EmailMetricsAggregator;
+use App\Support\EmailRenderUrl;
+use App\Support\OriginalUrl;
 use Illuminate\Http\Request;
 
 class ViewerStackBuilder
 {
     protected UpdateMetaResolver $metaResolver;
 
-    protected \App\Services\Pulse\EmailMetricsAggregator $metricsAggregator;
+    protected EmailMetricsAggregator $metricsAggregator;
 
     public function __construct(
         UpdateMetaResolver $metaResolver,
-        \App\Services\Pulse\EmailMetricsAggregator $metricsAggregator
+        EmailMetricsAggregator $metricsAggregator
     ) {
         $this->metaResolver = $metaResolver;
         $this->metricsAggregator = $metricsAggregator;
@@ -116,14 +120,14 @@ class ViewerStackBuilder
 
     protected function wrapDetailLayer(array $meta, string $mode): array
     {
-        return \App\Services\Viewer\SourcePayloadBuilder::build($meta['sourceId'], [
+        return SourcePayloadBuilder::build($meta['sourceId'], [
             'type' => 'iframe',
             'title' => $meta['title'],
             'id' => $meta['id'],
             'publicId' => $meta['publicId'],
             'context' => $mode,
-            'url' => \App\Support\EmailRenderUrl::generate($meta['publicId'], auth()->id()),
-            'originalUrl' => \App\Support\OriginalUrl::forPublicId($meta['publicId']),
+            'url' => EmailRenderUrl::generate($meta['publicId'], auth()->id()),
+            'originalUrl' => OriginalUrl::forPublicId($meta['publicId']),
             'uniqueKey' => 'layer-detail-'.$meta['publicId'],
             'isSaved' => $meta['isSaved'],
             'hasNext' => true,
@@ -187,13 +191,13 @@ class ViewerStackBuilder
         if ($mode === 'sources' && ! empty($context['source'])) {
             $sourceModel = null;
             if (is_string($context['source'])) {
-                $sourceModel = \App\Models\Source::where('slug', $context['source'])->first();
-            } elseif ($context['source'] instanceof \App\Models\Source) {
+                $sourceModel = Source::where('slug', $context['source'])->first();
+            } elseif ($context['source'] instanceof Source) {
                 $sourceModel = $context['source'];
             }
 
             if ($sourceModel) {
-                $payload = \App\Services\Viewer\SourcePayloadBuilder::build($sourceModel->id, $payload);
+                $payload = SourcePayloadBuilder::build($sourceModel->id, $payload);
             }
         }
 

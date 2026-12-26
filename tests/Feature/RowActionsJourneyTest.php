@@ -11,6 +11,7 @@ use App\Models\UserSourceSetting;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Once;
 use Livewire\Livewire;
+use Tests\TestCase;
 
 beforeEach(function (): void {
     Cache::flush();
@@ -20,7 +21,7 @@ beforeEach(function (): void {
 /**
  * @return array{0: User, 1: Source, 2: UserSourceSetting}
  */
-function rowActionsJourneySetup(\Tests\TestCase $case): array
+function rowActionsJourneySetup(TestCase $case): array
 {
     $user = User::factory()->create();
     $case->actingAs($user);

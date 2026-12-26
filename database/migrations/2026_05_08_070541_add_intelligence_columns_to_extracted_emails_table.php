@@ -67,7 +67,7 @@ return new class extends Migration
                 // For SQLite (testing), just use Doctrine or wrap in try-catch
                 try {
                     $table->unique('feed_url', 'sources_feed_url_unique');
-                } catch (\Exception $e) {
+                } catch (Exception $e) {
                     // Ignore if already exists
                 }
 

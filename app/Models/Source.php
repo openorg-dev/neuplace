@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Enums\SourceOrigin;
+use App\Enums\SourceType;
+use App\Services\Tagging\TaggingVocabulary;
 use App\View\Components\Avatar;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Laravel\Scout\Searchable;
 
 class Source extends Model
@@ -51,8 +55,8 @@ class Source extends Model
     ];
 
     protected $casts = [
-        'source_type' => \App\Enums\SourceType::class,
-        'origin' => \App\Enums\SourceOrigin::class,
+        'source_type' => SourceType::class,
+        'origin' => SourceOrigin::class,
         'last_processed_at' => 'datetime',
         'last_activity_at' => 'datetime',
         'youtube_refreshed_at' => 'datetime',
@@ -182,11 +186,11 @@ class Source extends Model
      */
     public function scopeShownUnderTag($query, string $tag)
     {
-        if (app(\App\Services\Tagging\TaggingVocabulary::class)->isValidTopic($tag)) {
+        if (app(TaggingVocabulary::class)->isValidTopic($tag)) {
             return $query->where('sources.topic', $tag);
         }
 
-        if ($tag === \App\Services\Tagging\TaggingVocabulary::UNCATEGORIZED) {
+        if ($tag === TaggingVocabulary::UNCATEGORIZED) {
             return $query->where('sources.status_tagging', self::STATUS_SUCCESS)
                 ->whereNull('sources.topic')
                 ->whereNull('sources.purpose');
@@ -202,7 +206,7 @@ class Source extends Model
      */
     public function scopeShownUnderTags($query, array $tags)
     {
-        $vocabulary = app(\App\Services\Tagging\TaggingVocabulary::class);
+        $vocabulary = app(TaggingVocabulary::class);
         $topics = [];
         $purposes = [];
         $includeUncategorized = false;
@@ -210,7 +214,7 @@ class Source extends Model
         foreach ($tags as $tag) {
             if ($vocabulary->isValidTopic($tag)) {
                 $topics[] = $tag;
-            } elseif ($tag === \App\Services\Tagging\TaggingVocabulary::UNCATEGORIZED) {
+            } elseif ($tag === TaggingVocabulary::UNCATEGORIZED) {
                 $includeUncategorized = true;
             } elseif ($vocabulary->isBrowsablePurpose($tag)) {
                 $purposes[] = $tag;
@@ -346,13 +350,13 @@ class Source extends Model
      */
     public static function youtubeSlug(string $title, string $channelId): string
     {
-        $slug = \Illuminate\Support\Str::slug($title.'-yt-'.substr($channelId, -6));
+        $slug = Str::slug($title.'-yt-'.substr($channelId, -6));
 
         if (strlen($slug) <= 255) {
             return $slug;
         }
 
-        $suffix = \Illuminate\Support\Str::slug('yt-'.substr($channelId, -6));
+        $suffix = Str::slug('yt-'.substr($channelId, -6));
 
         return rtrim(substr($slug, 0, 254 - strlen($suffix)), '-').'-'.$suffix;
     }
@@ -447,10 +451,10 @@ class Source extends Model
      */
     public function getIsYoutubeAttribute(): bool
     {
-        return $this->origin === \App\Enums\SourceOrigin::YouTube;
+        return $this->origin === SourceOrigin::YouTube;
     }
 
-    public function scopeByOrigin($query, \App\Enums\SourceOrigin $origin)
+    public function scopeByOrigin($query, SourceOrigin $origin)
     {
         return $query->where('origin', $origin);
     }

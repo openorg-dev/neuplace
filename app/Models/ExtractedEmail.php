@@ -4,10 +4,12 @@ namespace App\Models;
 
 use App\Enums\EmailStatus;
 use App\Enums\SourceStatus;
+use App\Enums\SourceType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Once;
 use Illuminate\Support\Str;
 use Laravel\Scout\Searchable;
 
@@ -46,7 +48,7 @@ class ExtractedEmail extends Model
     ];
 
     protected $casts = [
-        'source_type' => \App\Enums\SourceType::class,
+        'source_type' => SourceType::class,
         'sent_at' => 'datetime',
         'processed_at' => 'datetime',
         'read_at' => 'datetime',
@@ -67,9 +69,9 @@ class ExtractedEmail extends Model
             }
         });
 
-        static::saved(fn () => \Illuminate\Support\Once::flush());
-        static::deleted(fn () => \Illuminate\Support\Once::flush());
-        static::restored(fn () => \Illuminate\Support\Once::flush());
+        static::saved(fn () => Once::flush());
+        static::deleted(fn () => Once::flush());
+        static::restored(fn () => Once::flush());
     }
 
     public function getRouteKeyName()

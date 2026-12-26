@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 
@@ -154,7 +156,7 @@ class SocialLoginController extends Controller
                 $isNewUser = true;
 
                 // Fire the Registered event to trigger welcome notifications etc.
-                event(new \Illuminate\Auth\Events\Registered($user));
+                event(new Registered($user));
             }
 
             // Log the user in without forcing "remember me"
@@ -163,7 +165,7 @@ class SocialLoginController extends Controller
             // Prevent session fixation
             session()->regenerate();
 
-            \Illuminate\Support\Facades\Log::info('Social Login successful for user: '.$user->id);
+            Log::info('Social Login successful for user: '.$user->id);
 
             // Redirect based on whether it's a new user or not
             if ($isNewUser) {
@@ -172,7 +174,7 @@ class SocialLoginController extends Controller
 
             return redirect()->intended(route('updates.index', absolute: false));
         } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('Socialite Google Login Error: '.$e->getMessage(), [
+            Log::error('Socialite Google Login Error: '.$e->getMessage(), [
                 'exception' => $e,
             ]);
 

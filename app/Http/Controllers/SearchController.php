@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\SearchRequest;
 use App\Models\Source;
+use App\Services\Viewer\ViewerStackBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\View;
@@ -17,12 +18,12 @@ class SearchController extends Controller
     {
         $query = $request->query('q', $request->query('query', ''));
 
-        $stack = app(\App\Services\Viewer\ViewerStackBuilder::class)
+        $stack = app(ViewerStackBuilder::class)
             ->buildFromRequest($request);
 
-        $backgroundMode = app(\App\Services\Viewer\ViewerStackBuilder::class)->getRootMode($request);
+        $backgroundMode = app(ViewerStackBuilder::class)->getRootMode($request);
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stack->toArray());
+        View::share('viewerDeepLinkStack', $stack->toArray());
 
         return view('updates.index', [
             'mode' => $backgroundMode,
@@ -35,12 +36,12 @@ class SearchController extends Controller
      */
     public function showFromSearch(Request $request)
     {
-        $stack = app(\App\Services\Viewer\ViewerStackBuilder::class)
+        $stack = app(ViewerStackBuilder::class)
             ->buildFromRequest($request);
 
-        $backgroundMode = app(\App\Services\Viewer\ViewerStackBuilder::class)->getRootMode($request);
+        $backgroundMode = app(ViewerStackBuilder::class)->getRootMode($request);
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stack->toArray());
+        View::share('viewerDeepLinkStack', $stack->toArray());
 
         return view('updates.index', [
             'mode' => $backgroundMode,

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Tagging;
 
+use App\Models\Source;
+use App\Models\User;
+
 /**
  * Single reader for closed lists in config/tagging.php so prompts,
  * schemas, and validation stay in sync.
@@ -96,7 +99,7 @@ class TaggingVocabulary
         ?string $topic,
         ?string $purpose,
         ?string $statusTagging,
-        ?\App\Models\User $user,
+        ?User $user,
         bool $showEmptyState = true,
     ): ?array {
         if (! $user?->usesAutoTagging()) {
@@ -115,7 +118,7 @@ class TaggingVocabulary
             ];
         }
 
-        if ($showEmptyState && $statusTagging === \App\Models\Source::STATUS_SUCCESS) {
+        if ($showEmptyState && $statusTagging === Source::STATUS_SUCCESS) {
             return [
                 'key' => self::UNCATEGORIZED,
                 'label' => self::UNCATEGORIZED_LABEL,

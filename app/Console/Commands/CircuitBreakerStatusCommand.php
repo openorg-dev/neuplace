@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Services\CircuitBreakerService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Redis;
 
 class CircuitBreakerStatusCommand extends Command
 {
@@ -22,7 +23,7 @@ class CircuitBreakerStatusCommand extends Command
     public function handle(): void
     {
         // Scan Redis for any open circuits beyond the default list
-        $discovered = collect(\Illuminate\Support\Facades\Redis::keys('cb:*:state'))
+        $discovered = collect(Redis::keys('cb:*:state'))
             ->map(fn ($key) => preg_replace('/^(laravel_database_)?cb:(.+):state$/', '$2', $key))
             ->filter()
             ->values();

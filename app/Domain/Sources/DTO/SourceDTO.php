@@ -5,6 +5,7 @@ namespace App\Domain\Sources\DTO;
 use App\Models\Source;
 use App\Models\UserSourceSetting;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Support\Carbon;
 
 class SourceDTO implements Arrayable
 {
@@ -111,7 +112,7 @@ class SourceDTO implements Arrayable
             return false;
         }
 
-        return \Illuminate\Support\Carbon::parse($latest)->greaterThan($since);
+        return Carbon::parse($latest)->greaterThan($since);
     }
 
     public function toArray(): array

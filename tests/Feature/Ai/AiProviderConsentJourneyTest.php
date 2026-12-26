@@ -140,7 +140,7 @@ it('walks through consent across provider switch, paused classification, re-cons
 
     expect(SourceClassificationDispatcher::dispatchForNewSubscriber($source, $user->id))->toBeFalse()
         ->and(SourceClassificationDispatcher::dispatchForAnySubscriber($source))->toBeFalse();
-    (new BackfillSourceClassificationJob($user->id))->handle(app(\App\Services\Ai\AiSettings::class));
+    (new BackfillSourceClassificationJob($user->id))->handle(app(AiSettings::class));
     $this->artisan('tagging:reclassify', ['--user' => $user->id])->assertFailed();
     Bus::assertNotDispatched(ClassifySourceJob::class);
 

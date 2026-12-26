@@ -9,6 +9,7 @@ use App\Jobs\ProcessInitialGmail;
 use App\Jobs\ProcessSyncGmail;
 use App\Models\Integration;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class DefaultIntegrationService implements IntegrationServiceInterface
@@ -16,7 +17,7 @@ class DefaultIntegrationService implements IntegrationServiceInterface
     public function initialize(User $user): bool
     {
         try {
-            $lock = \Illuminate\Support\Facades\Cache::lock('integration_start_'.$user->id, 30);
+            $lock = Cache::lock('integration_start_'.$user->id, 30);
 
             if (! $lock->get()) {
                 Log::warning("Integration race condition prevented for user {$user->id}");

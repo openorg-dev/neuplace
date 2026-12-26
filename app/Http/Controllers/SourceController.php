@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Source;
 use App\Services\SourceService;
 use App\Services\UpdateService;
+use App\Services\Viewer\ViewerStackBuilder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\View;
 
 class SourceController extends Controller
 {
@@ -23,13 +26,13 @@ class SourceController extends Controller
      */
     public function index(Request $request)
     {
-        $stack = app(\App\Services\Viewer\ViewerStackBuilder::class)
+        $stack = app(ViewerStackBuilder::class)
             ->buildFromRequest($request);
 
         $stackArray = $stack->toArray();
-        $backgroundMode = app(\App\Services\Viewer\ViewerStackBuilder::class)->getRootMode($request);
+        $backgroundMode = app(ViewerStackBuilder::class)->getRootMode($request);
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stackArray);
+        View::share('viewerDeepLinkStack', $stackArray);
 
         return view('updates.index', [
             'mode' => $backgroundMode,
@@ -49,12 +52,12 @@ class SourceController extends Controller
      */
     private function renderSourceDetailView(Request $request, $slug)
     {
-        $stack = app(\App\Services\Viewer\ViewerStackBuilder::class)
+        $stack = app(ViewerStackBuilder::class)
             ->buildFromRequest($request);
 
-        $backgroundMode = app(\App\Services\Viewer\ViewerStackBuilder::class)->getRootMode($request);
+        $backgroundMode = app(ViewerStackBuilder::class)->getRootMode($request);
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stack->toArray());
+        View::share('viewerDeepLinkStack', $stack->toArray());
 
         return view('updates.index', [
             'mode' => $backgroundMode,
@@ -72,7 +75,7 @@ class SourceController extends Controller
 
         $selectedId = $request->query('selected_id');
 
-        $sourceModel = \App\Models\Source::where('slug', $slug)->first();
+        $sourceModel = Source::where('slug', $slug)->first();
 
         if (! $sourceModel || $request->user()->cannot('view', $sourceModel)) {
             // Return a graceful empty state within the viewer layout
@@ -90,7 +93,7 @@ class SourceController extends Controller
         ]);
     }
 
-    public function latestFragment(Request $request, \App\Models\Source $source)
+    public function latestFragment(Request $request, Source $source)
     {
         $authorized = $request->user()?->can('view', $source) ?? false;
 
@@ -101,7 +104,7 @@ class SourceController extends Controller
         ]);
     }
 
-    public function edit(Request $request, \App\Models\Source $source)
+    public function edit(Request $request, Source $source)
     {
         abort_unless($request->user()?->can('update', $source), 403);
 
@@ -114,7 +117,7 @@ class SourceController extends Controller
         $sourceRequest->setUserResolver(fn () => $request->user());
         $sourceRequest->setRouteResolver(fn () => app('router')->getRoutes()->match($sourceRequest));
 
-        $builder = app(\App\Services\Viewer\ViewerStackBuilder::class);
+        $builder = app(ViewerStackBuilder::class);
         $stack = $builder->buildFromRequest($sourceRequest)->toArray();
         $mode = $builder->getRootMode($sourceRequest);
 
@@ -127,7 +130,7 @@ class SourceController extends Controller
             'uniqueKey' => 'layer-edit-'.bin2hex(random_bytes(4)),
         ];
 
-        \Illuminate\Support\Facades\View::share('viewerDeepLinkStack', $stack);
+        View::share('viewerDeepLinkStack', $stack);
 
         return view('updates.index', ['mode' => $mode]);
     }

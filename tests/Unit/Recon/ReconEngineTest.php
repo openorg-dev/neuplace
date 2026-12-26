@@ -8,6 +8,11 @@ use App\Recon\DTO\ReconContext;
 use App\Recon\DTO\ReconResult;
 use App\Recon\Modules\PulseModule;
 use App\Recon\ReconEngine;
+use App\Services\Pulse\DTO\GlobalMetrics;
+use App\Services\Pulse\EmailMetricsAggregator;
+use App\Services\Pulse\PulseEngine;
+use App\Services\Pulse\PulseEventRepository;
+use App\Services\Pulse\SourceLoader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -23,22 +28,22 @@ class ReconEngineTest extends TestCase
         config(['recon.modules.pulse.enabled' => true]);
 
         // Mock dependencies for modules to avoid hitting DB or heavy logic
-        $this->mock(\App\Services\Pulse\PulseEngine::class, function ($mock) {
+        $this->mock(PulseEngine::class, function ($mock) {
             $mock->shouldReceive('run')->andReturn(collect([]));
         });
 
-        $this->mock(\App\Services\Pulse\EmailMetricsAggregator::class, function ($mock) {
+        $this->mock(EmailMetricsAggregator::class, function ($mock) {
             $mock->shouldReceive('aggregate')->andReturn([
                 'sources' => collect(),
-                'global' => new \App\Services\Pulse\DTO\GlobalMetrics(0, 0, 0, 0, 0, 0),
+                'global' => new GlobalMetrics(0, 0, 0, 0, 0, 0),
             ]);
         });
 
-        $this->mock(\App\Services\Pulse\PulseEventRepository::class, function ($mock) {
+        $this->mock(PulseEventRepository::class, function ($mock) {
             $mock->shouldReceive('load')->andReturn(collect());
         });
 
-        $this->mock(\App\Services\Pulse\SourceLoader::class, function ($mock) {
+        $this->mock(SourceLoader::class, function ($mock) {
             $mock->shouldReceive('load')->andReturn(collect());
         });
 
@@ -60,19 +65,19 @@ class ReconEngineTest extends TestCase
     {
         config(['recon.modules.pulse.enabled' => false]);
 
-        $this->mock(\App\Services\Pulse\PulseEngine::class, function ($mock) {
+        $this->mock(PulseEngine::class, function ($mock) {
             $mock->shouldReceive('run')->andReturn(collect([]));
         });
-        $this->mock(\App\Services\Pulse\EmailMetricsAggregator::class, function ($mock) {
+        $this->mock(EmailMetricsAggregator::class, function ($mock) {
             $mock->shouldReceive('aggregate')->andReturn([
                 'sources' => collect(),
-                'global' => new \App\Services\Pulse\DTO\GlobalMetrics(0, 0, 0, 0, 0, 0),
+                'global' => new GlobalMetrics(0, 0, 0, 0, 0, 0),
             ]);
         });
-        $this->mock(\App\Services\Pulse\PulseEventRepository::class, function ($mock) {
+        $this->mock(PulseEventRepository::class, function ($mock) {
             $mock->shouldReceive('load')->andReturn(collect());
         });
-        $this->mock(\App\Services\Pulse\SourceLoader::class, function ($mock) {
+        $this->mock(SourceLoader::class, function ($mock) {
             $mock->shouldReceive('load')->andReturn(collect());
         });
 

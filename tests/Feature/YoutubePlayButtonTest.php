@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domain\Updates\DTO\UpdateDTO;
+use App\Livewire\GlobalSearch;
 use App\Livewire\UserUpdates;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
@@ -149,7 +150,7 @@ it('does not render the Play button in global-search even for YouTube updates', 
     $ytEmail->setRelation('source', $source);
     $ytDto = UpdateDTO::fromModel($ytEmail)->toArray();
 
-    Livewire::test(\App\Livewire\GlobalSearch::class)
+    Livewire::test(GlobalSearch::class)
         ->set('query', 'YouTube')
         ->set('totalUpdatesCount', 1)
         ->set('updates', [$ytDto])

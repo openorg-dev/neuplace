@@ -127,7 +127,7 @@ class UpdateDTO implements Arrayable
             return null;
         }
 
-        $ts = $sentAt instanceof \Illuminate\Support\Carbon ? $sentAt : \Illuminate\Support\Carbon::parse($sentAt);
+        $ts = $sentAt instanceof Carbon ? $sentAt : Carbon::parse($sentAt);
 
         return $ts->diffForHumans();
     }

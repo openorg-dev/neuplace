@@ -52,7 +52,7 @@ class BurstGrouper
             $ts = data_get($u, $sortBy) ?? data_get($u, 'sent_at') ?? data_get($u, 'created_at');
 
             // Create a stable bucket ID based on Y-m-d and 6-hour block (0, 6, 12, 18)
-            $date = $ts ? \Carbon\Carbon::parse($ts) : now();
+            $date = $ts ? Carbon::parse($ts) : now();
             $bucket = floor($date->hour / 6) * 6;
             $bucketId = $date->format('Ymd').'H'.$bucket;
 

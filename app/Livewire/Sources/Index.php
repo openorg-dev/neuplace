@@ -2,8 +2,9 @@
 
 namespace App\Livewire\Sources;
 
-use App\Constants\UpdateAction;
+use App\Constants\ListAction;
 // ... (rest of uses)
+use App\Constants\UpdateAction;
 use App\Domain\Sources\DTO\SourceDTO;
 use App\Models\Source;
 use App\Services\SourceInsightsService;
@@ -259,7 +260,7 @@ class Index extends Component
     public function handleStatusChange(string $action = '', array $ids = [], array $data = [], ?int $sourceId = null): void
     {
         // Global Refresh / Add events should trigger a full reload
-        if ($action === \App\Constants\ListAction::LIST_REFRESHED) {
+        if ($action === ListAction::LIST_REFRESHED) {
             $this->loadInitialSources();
 
             return;
@@ -286,17 +287,17 @@ class Index extends Component
                         $target = &$source['source'];
                     }
 
-                    if ($action === \App\Constants\ListAction::ITEMS_DISABLE_TOGGLED && (isset($data['isDisabled']) || isset($data['isSourceDisabled']))) {
+                    if ($action === ListAction::ITEMS_DISABLE_TOGGLED && (isset($data['isDisabled']) || isset($data['isSourceDisabled']))) {
                         $target['is_disabled'] = (bool) ($data['isDisabled'] ?? $data['isSourceDisabled']);
                         $changed = true;
                     }
 
-                    if ($action === \App\Constants\ListAction::ITEMS_FAVORITE_TOGGLED && isset($data['isFavorite'])) {
+                    if ($action === ListAction::ITEMS_FAVORITE_TOGGLED && isset($data['isFavorite'])) {
                         $target['is_favorite'] = (bool) $data['isFavorite'];
                         $changed = true;
                     }
 
-                    if ($action === \App\Constants\ListAction::ITEMS_WATCHLIST_TOGGLED && (isset($data['isWatchlistActive']) || isset($data['isWatched']))) {
+                    if ($action === ListAction::ITEMS_WATCHLIST_TOGGLED && (isset($data['isWatchlistActive']) || isset($data['isWatched']))) {
                         $target['watchlist_type'] = ($data['isWatchlistActive'] ?? $data['isWatched']) ? 'all' : null;
                         $changed = true;
                     }
@@ -315,7 +316,7 @@ class Index extends Component
                         $changed = true;
                     }
 
-                    if ($action === \App\Constants\ListAction::ITEMS_REMOVED) {
+                    if ($action === ListAction::ITEMS_REMOVED) {
                         $changed = true;
                         // Mark for removal from the list after the loop
                         $source['__removed'] = true;

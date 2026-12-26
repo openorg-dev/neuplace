@@ -2,13 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Livewire\Topics\Active;
+use App\Livewire\UserUpdates;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use App\Services\UpdateService;
+use App\Services\UserSourceSettingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Js;
 
 uses(RefreshDatabase::class);
 
@@ -97,7 +101,7 @@ it('shows the strip between today and older activity on the home page', function
 
     $this->get(route('updates.index'))->assertOk();
 
-    Livewire\Livewire::test(App\Livewire\UserUpdates::class)
+    Livewire\Livewire::test(UserUpdates::class)
         ->call('loadFeeds')
         ->assertSeeInOrder(["Today's activity", 'Top topics', 'Older activity']);
 });
@@ -108,7 +112,7 @@ it('leaves the strip out when there is only one tag to show', function () {
     messagesFrom($this->user, $design, 1, ['sent_at' => now()->subMinutes(5)]);
     messagesFrom($this->user, $design, 1, ['sent_at' => now()->subDays(2)]);
 
-    Livewire\Livewire::test(App\Livewire\UserUpdates::class)
+    Livewire\Livewire::test(UserUpdates::class)
         ->call('loadFeeds')
         ->assertSee('Older activity')
         ->assertDontSee('Top topics');
@@ -155,11 +159,11 @@ it('drops a disabled source from the cached strip right away', function () {
     messagesFrom($this->user, $sports, 1);
     messagesFrom($this->user, activeSource($this->user, 'design'), 1);
 
-    $strip = fn () => array_column((new \App\Livewire\UserUpdates)->activeTags(), 'key');
+    $strip = fn () => array_column((new UserUpdates)->activeTags(), 'key');
 
     expect($strip())->toContain('sports');
 
-    app(\App\Services\UserSourceSettingService::class)->toggleDisable($this->user->id, $sports->id);
+    app(UserSourceSettingService::class)->toggleDisable($this->user->id, $sports->id);
 
     expect($strip())->not->toContain('sports');
 });
@@ -175,7 +179,7 @@ it('leaves the strip out for a user who has not opted in to Auto Tagging', funct
     messagesFrom($user, $design, 1, ['sent_at' => now()->subMinutes(5)]);
     messagesFrom($user, $music, 1, ['sent_at' => now()->subDays(2)]);
 
-    Livewire\Livewire::test(App\Livewire\UserUpdates::class)
+    Livewire\Livewire::test(UserUpdates::class)
         ->call('loadFeeds')
         ->assertSee('Older activity')
         ->assertDontSee('Top topics');
@@ -186,10 +190,10 @@ it('renders the active topics widget with topic viewer links and no unread count
     $design = activeSource($this->user, 'design');
     messagesFrom($this->user, $design, 2);
 
-    Livewire\Livewire::test(App\Livewire\Topics\Active::class)
+    Livewire\Livewire::test(Active::class)
         ->assertSee('Design')
         ->assertDontSeeHtml('tabular-nums')
-        ->assertSee(\Illuminate\Support\Js::from(route('topics.viewer', 'design')), escape: false)
+        ->assertSee(Js::from(route('topics.viewer', 'design')), escape: false)
         ->assertSee("aside-widget-has-items', { key: 'top_topics', hasItems: true }", escape: false);
 });
 
@@ -198,13 +202,13 @@ it('keeps the active topics widget empty when auto-tagging is disabled or no tag
     $this->actingAs($optedOut);
     messagesFrom($optedOut, activeSource($optedOut, 'design'), 2);
 
-    Livewire\Livewire::test(App\Livewire\Topics\Active::class)
+    Livewire\Livewire::test(Active::class)
         ->assertDontSee('Design')
         ->assertSee("aside-widget-has-items', { key: 'top_topics', hasItems: false }", escape: false);
 
     $this->actingAs($this->user);
 
-    Livewire\Livewire::test(App\Livewire\Topics\Active::class)
+    Livewire\Livewire::test(Active::class)
         ->assertDontSee('Design')
         ->assertSee("aside-widget-has-items', { key: 'top_topics', hasItems: false }", escape: false);
 });
@@ -214,10 +218,10 @@ it('refreshes the active topics widget when source status changes', function () 
     $sports = activeSource($this->user, 'sports');
     messagesFrom($this->user, $sports, 1);
 
-    $widget = Livewire\Livewire::test(App\Livewire\Topics\Active::class)
+    $widget = Livewire\Livewire::test(Active::class)
         ->assertSee('Sports');
 
-    app(\App\Services\UserSourceSettingService::class)->toggleDisable($this->user->id, $sports->id);
+    app(UserSourceSettingService::class)->toggleDisable($this->user->id, $sports->id);
 
     $widget->dispatch('business.list.status.changed')
         ->assertDontSee('Sports');

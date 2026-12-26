@@ -2,11 +2,16 @@
 
 namespace Tests\Unit\Recon;
 
+use App\Livewire\Sources\SourceSpotlight;
 use App\Models\User;
 use App\Recon\DTO\ReconContext;
 use App\Recon\DTO\ReconResult;
 use App\Recon\ReconEngine;
 use App\Services\Presenters\SourceSpotlightPresenter;
+use App\Services\Pulse\DTO\GlobalMetrics;
+use App\Services\Pulse\DTO\PulseDataset;
+use App\Services\Pulse\PulseDatasetBuilder;
+use App\Services\Pulse\PulseEngine;
 use App\Services\SourceSpotlightService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -72,21 +77,21 @@ class Phase3Test extends TestCase
         $user = User::factory()->create();
         $this->actingAs($user);
 
-        $this->mock(\App\Recon\ReconEngine::class, function ($mock) {
+        $this->mock(ReconEngine::class, function ($mock) {
             $mock->shouldReceive('runModule')->andReturn(new ReconResult('source-spotlight', [], now()->toIso8601String()));
         });
 
-        Livewire::test(\App\Livewire\Sources\SourceSpotlight::class)->assertOk();
+        Livewire::test(SourceSpotlight::class)->assertOk();
     }
 
     #[Test]
     public function recon_engine_runs_all_three_modules_together()
     {
-        $this->mock(\App\Services\Pulse\PulseEngine::class, function ($mock) {
+        $this->mock(PulseEngine::class, function ($mock) {
             $mock->shouldReceive('run')->andReturn(collect([]));
         });
-        $this->mock(\App\Services\Pulse\PulseDatasetBuilder::class, function ($mock) {
-            $mock->shouldReceive('build')->andReturn(new \App\Services\Pulse\DTO\PulseDataset(collect(), new \App\Services\Pulse\DTO\GlobalMetrics(0, 0, 0, 0, 0, 0), collect(), collect()));
+        $this->mock(PulseDatasetBuilder::class, function ($mock) {
+            $mock->shouldReceive('build')->andReturn(new PulseDataset(collect(), new GlobalMetrics(0, 0, 0, 0, 0, 0), collect(), collect()));
         });
         $this->mock(SourceSpotlightService::class, function ($mock) {
             $mock->shouldReceive('getForUser')->andReturn(['sources' => collect(), 'overflowCount' => 0]);

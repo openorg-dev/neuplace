@@ -4,7 +4,10 @@ namespace App\Jobs;
 
 use App\Events\Cache\SourcesChanged;
 use App\Helpers\SourceDescription;
+use App\Jobs\Middleware\AiRateLimitMiddleware;
 use App\Models\Source;
+use App\Models\User;
+use App\Models\UserSourceSetting;
 use App\Services\Tagging\SourceClassificationDispatcher;
 use App\Support\SsrfGuard;
 use Illuminate\Bus\Queueable;
@@ -13,6 +16,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Symfony\Component\DomCrawler\Crawler;
 
 class ProcessSourceMetaJob implements ShouldQueue
@@ -40,7 +44,7 @@ class ProcessSourceMetaJob implements ShouldQueue
 
     public function middleware(): array
     {
-        return [new \App\Jobs\Middleware\AiRateLimitMiddleware];
+        return [new AiRateLimitMiddleware];
     }
 
     public function handle(): void
@@ -88,8 +92,8 @@ class ProcessSourceMetaJob implements ShouldQueue
             }
 
             // 1. Save primary domain
-            if (\App\Models\User::find($this->userId)) {
-                $setting = \App\Models\UserSourceSetting::updateOrCreate(
+            if (User::find($this->userId)) {
+                $setting = UserSourceSetting::updateOrCreate(
                     [
                         'source_id' => $this->sourceId,
                         'user_id' => $this->userId,
@@ -441,7 +445,7 @@ class ProcessSourceMetaJob implements ShouldQueue
             $baseUrl = $scheme.'://'.$host;
 
             if (! preg_match('/^https?:\/\//i', $favicon)) {
-                if (\Illuminate\Support\Str::startsWith($favicon, '/')) {
+                if (Str::startsWith($favicon, '/')) {
                     $favicon = $baseUrl.$favicon;
                 } else {
                     $dir = rtrim(dirname($parsed['path'] ?? '/'), '/');

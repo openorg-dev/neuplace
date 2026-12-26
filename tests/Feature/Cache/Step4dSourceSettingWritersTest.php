@@ -19,6 +19,7 @@ use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use App\Services\Ai\AiProviderConfig;
+use App\Services\Ai\AiSettings;
 use App\Services\NotificationService;
 use App\Services\RssExtractionService;
 use App\Services\SourceService;
@@ -325,7 +326,7 @@ it('dispatches SourcesChanged once per active subscriber from ClassifySourceJob'
 
     Event::fake([SourcesChanged::class, SourceSettingsChanged::class]);
 
-    (new ClassifySourceJob($source->id, $userA->id))->handle($classifier, $platformPage, app(\App\Services\Ai\AiSettings::class));
+    (new ClassifySourceJob($source->id, $userA->id))->handle($classifier, $platformPage, app(AiSettings::class));
 
     Event::assertDispatchedTimes(SourcesChanged::class, 2);
     Event::assertDispatched(SourcesChanged::class, fn (SourcesChanged $e) => $e->userId === $userA->id);

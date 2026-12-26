@@ -2,14 +2,18 @@
 
 declare(strict_types=1);
 
+use App\Cache\FavoritesCache;
+use App\Domain\Sources\DTO\SourceDTO;
 use App\Livewire\Sources\Favorites;
 use App\Livewire\Sources\Recent;
+use App\Livewire\Sources\ViewerList;
 use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use App\Services\SourceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -99,7 +103,7 @@ it('shows favorite sources only when there are favorites', function () {
 
     sidebarSource($this->user, 'Starred', ['is_favorite' => true]);
     // Toggling a favorite invalidates FavoritesCache in UserSourceSettingService.
-    \App\Cache\FavoritesCache::invalidate($this->user->id);
+    FavoritesCache::invalidate($this->user->id);
 
     Livewire::test(Favorites::class)
         ->assertSee('Starred')
@@ -111,7 +115,7 @@ it('refreshes the favorites list when a source is favorited or unfavorited', fun
         ->assertDontSee('Newly Starred');
 
     sidebarSource($this->user, 'Newly Starred', ['is_favorite' => true]);
-    \App\Cache\FavoritesCache::invalidate($this->user->id);
+    FavoritesCache::invalidate($this->user->id);
 
     $component->dispatch('favorite-toggled')
         ->assertSee('Newly Starred');
@@ -129,7 +133,7 @@ it('leaves favorites out of recently read, since they sit just below it', functi
  */
 it('lights the dot only for mail that arrived after the last visit', function () {
     $source = sidebarSource($this->user, 'Visited', ['last_viewed_at' => now()->subHour()]);
-    $hasNew = fn () => \App\Domain\Sources\DTO\SourceDTO::fromModel(
+    $hasNew = fn () => SourceDTO::fromModel(
         app(SourceService::class)->getUserRecentlyReadSources($this->user->id)->first()
     )->has_new_since_visit;
 
@@ -149,10 +153,10 @@ it('lights the dot only for mail that arrived after the last visit', function ()
 it('records the visit when a source is opened', function () {
     $source = sidebarSource($this->user, 'Opened', ['last_viewed_at' => now()->subDay()]);
 
-    Livewire::test(\App\Livewire\Sources\ViewerList::class, ['sourceId' => $source->id]);
+    Livewire::test(ViewerList::class, ['sourceId' => $source->id]);
 
     $viewedAt = UserSourceSetting::where('user_id', $this->user->id)->where('source_id', $source->id)->value('last_viewed_at');
-    expect(\Illuminate\Support\Carbon::parse($viewedAt)->greaterThan(now()->subMinute()))->toBeTrue();
+    expect(Carbon::parse($viewedAt)->greaterThan(now()->subMinute()))->toBeTrue();
 });
 
 /*

@@ -11,6 +11,9 @@ use App\Models\ExtractedEmail;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\Pulse\DTO\GlobalMetrics;
+use App\Services\Pulse\DTO\SourceMetrics;
+use App\Services\Pulse\EmailMetricsAggregator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -24,7 +27,7 @@ class ViewerListStateSyncTest extends TestCase
      */
     protected function mockMetricsAggregator(int $sourceId, int $unreadCount = 0): void
     {
-        $mock = \Mockery::mock(\App\Services\Pulse\EmailMetricsAggregator::class);
+        $mock = \Mockery::mock(EmailMetricsAggregator::class);
         $mock->shouldReceive('aggregate')
             ->andReturnUsing(function () use ($sourceId, $unreadCount) {
                 $dbUnreadCount = ExtractedEmail::where('source_id', $sourceId)
@@ -38,7 +41,7 @@ class ViewerListStateSyncTest extends TestCase
 
                 return [
                     'sources' => collect([
-                        new \App\Services\Pulse\DTO\SourceMetrics(
+                        new SourceMetrics(
                             sourceId: $sourceId,
                             totalCount: $count,
                             readCount: 0,
@@ -54,7 +57,7 @@ class ViewerListStateSyncTest extends TestCase
                             unreadHighValueCount: 0
                         ),
                     ]),
-                    'global' => new \App\Services\Pulse\DTO\GlobalMetrics(
+                    'global' => new GlobalMetrics(
                         totalEmails: $count,
                         unreadCount: $count,
                         savedCount: 0,
@@ -69,7 +72,7 @@ class ViewerListStateSyncTest extends TestCase
                 ];
             });
 
-        $this->app->instance(\App\Services\Pulse\EmailMetricsAggregator::class, $mock);
+        $this->app->instance(EmailMetricsAggregator::class, $mock);
     }
 
     /**

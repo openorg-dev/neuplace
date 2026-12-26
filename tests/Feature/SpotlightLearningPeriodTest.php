@@ -8,7 +8,7 @@ use App\Models\User;
 use App\Services\NotificationService;
 use Livewire\Livewire;
 
-function userWithGmailConnectedAt(\DateTimeInterface $connectedAt): User
+function userWithGmailConnectedAt(DateTimeInterface $connectedAt): User
 {
     $user = User::factory()->create();
     $integration = Integration::forceCreate([
