@@ -18,11 +18,20 @@
     phase: 'idle',
     
     
+    _stopEffect: null,
+
+    destroy() {
+        if (this._stopEffect) {
+            Alpine.release(this._stopEffect);
+            this._stopEffect = null;
+        }
+    },
+
     init() {
         let oldVal = this.countObj.unreadCount;
         this.displayCount = oldVal;
         
-        Alpine.effect(() => {
+        this._stopEffect = Alpine.effect(() => {
             const newVal = this.countObj.unreadCount;
             if (newVal === oldVal) return;
             

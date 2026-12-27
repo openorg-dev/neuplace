@@ -9,22 +9,30 @@ export default function saveToggle(config) {
         isLoading: false,
 
         /* ========= LIFECYCLE ========= */
+        _unsubs: [],
+
+        destroy() {
+            this._unsubs.forEach((off) => off?.());
+            this._unsubs = [];
+        },
+
         init() {
             this.isSaved = this.initialSaved;
+            this._unsubs = [];
 
             // Backend → UI sync
-            Livewire.on(
+            this._unsubs.push(Livewire.on(
                 "business.update.status.changed",
                 this.onStatusChanged.bind(this)
-            );
+            ));
 
-            Livewire.on("save-toggle-failed", (data) => {
+            this._unsubs.push(Livewire.on("save-toggle-failed", (data) => {
                 const payload = Array.isArray(data) ? data[0] : data;
                 if (payload?.updateId && String(payload.updateId) === String(this.id)) {
                     this.isSaved = !this.isSaved;
                     this.isLoading = false;
                 }
-            });
+            }));
         },
 
         toggle() {

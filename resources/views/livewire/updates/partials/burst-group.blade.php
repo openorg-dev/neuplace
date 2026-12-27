@@ -21,6 +21,9 @@
 <div x-data="{
     open: false,
     showAll: false,
+    _desktopQuery: null,
+    _onViewportChange: null,
+    _unsubs: [],
     // Desktop: the group is always open (no toggle); mobile keeps the collapsed row.
     isDesktop: window.matchMedia('(min-width: 768px)').matches,
     section: '{{ $sectionName }}',
@@ -48,6 +51,8 @@
     },
     destroy() {
         this._desktopQuery?.removeEventListener('change', this._onViewportChange);
+        (this._unsubs ?? []).forEach((off) => off?.());
+        this._unsubs = [];
     },
     init() {
         this._desktopQuery = window.matchMedia('(min-width: 768px)');
@@ -84,13 +89,15 @@
                 }
             }
         };
-        Livewire.on('business.update.status.changed', (...args) => args.forEach(arg => processPayload(arg, 'update_status_changed')));
-        Livewire.on('business.list.status.changed', (...args) => args.forEach(arg => processPayload(arg, 'list_status_changed')));
-        Livewire.on('business.source.marked_read', ({ sourceId }) => {
-            if (String(sourceId) === '{{ $burst['source']['id'] ?? '' }}') {
-                this.items.forEach(item => { item.isRead = true; });
-            }
-        });
+        this._unsubs = [
+            Livewire.on('business.update.status.changed', (...args) => args.forEach(arg => processPayload(arg, 'update_status_changed'))),
+            Livewire.on('business.list.status.changed', (...args) => args.forEach(arg => processPayload(arg, 'list_status_changed'))),
+            Livewire.on('business.source.marked_read', ({ sourceId }) => {
+                if (String(sourceId) === '{{ $burst['source']['id'] ?? '' }}') {
+                    this.items.forEach(item => { item.isRead = true; });
+                }
+            }),
+        ];
     }
 }" wire:key="burst-container-{{ $burst['id'] }}">
   <x-ui.list-card density="spacious" @click="open = !open"

@@ -398,7 +398,8 @@
 
   <!-- Fix for iframe swallowing clicks (dropdowns not closing) -->
   <script @cspNonce>
-    window.addEventListener('blur', () => {
+    // Bound once per page load: this script re-runs on every wire:navigate and would stack handlers.
+    if (!window._iframeBlurBound) window.addEventListener('blur', window._iframeBlurBound = () => {
       if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
         // Dispatch synthetic events to trigger Alpine's @click.outside handlers
         document.dispatchEvent(new Event('pointerdown', {
