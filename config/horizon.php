@@ -186,12 +186,14 @@ return [
     'environments' => [
 
         'production' => [
+            // One pool working the queues in priority order. A balanced
+            // supervisor keeps a process per queue (seven PHP workers even
+            // when idle), far more memory than a personal install needs.
             'supervisor-1' => [
                 'connection' => 'redis',
-                'queue' => ['default', 'high', 'low', 'long-tasks', 'rss-sync', 'gmail-sync', 'icons'],
-                'balance' => 'simple',
-                'minProcesses' => 1,
-                'maxProcesses' => 3,
+                'queue' => ['high', 'default', 'gmail-sync', 'rss-sync', 'icons', 'low', 'long-tasks'],
+                'balance' => false,
+                'maxProcesses' => max(1, (int) env('HORIZON_PROCESSES', 2)),
                 'memory' => 256,
                 'timeout' => 300,
                 'tries' => 3,
