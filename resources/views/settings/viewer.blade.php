@@ -9,7 +9,9 @@
 
     // Each section has its own URL (/settings/{section}); unknown or empty opens Profile.
     $sectionSlugs = collect($navGroups)->pluck('items')->flatten(1)->pluck('id')->all();
-    $initialSection = in_array($page ?? null, $sectionSlugs, true) ? $page : 'profile';
+    // Appearance now lives on the Home page; old links still land there.
+    $page = ($page ?? null) === 'appearance' ? 'aside' : ($page ?? null);
+    $initialSection = in_array($page, $sectionSlugs, true) ? $page : 'profile';
   @endphp
 
   <div
@@ -134,11 +136,6 @@
         <livewire:settings.retention-settings />
       </section>
 
-      <!-- Section: Appearance -->
-      <section id="appearance" x-show="active === 'appearance'" @if ($initialSection !== 'appearance') style="display: none" @endif>
-        <livewire:settings.appearance />
-      </section>
-
       <!-- Section: Content -->
       <section id="content" x-show="active === 'content'" @if ($initialSection !== 'content') style="display: none" @endif>
         <x-ui.settings.card>
@@ -149,7 +146,13 @@
 
       <!-- Section: Home -->
       <section id="aside" x-show="active === 'aside'" @if ($initialSection !== 'aside') style="display: none" @endif>
-        <livewire:settings.aside-settings />
+        <div class="space-y-8">
+          <livewire:settings.aside-settings />
+          <div class="space-y-2">
+            <flux:heading size="lg">{{ __('Background') }}</flux:heading>
+            <livewire:settings.appearance />
+          </div>
+        </div>
       </section>
 
       @if (config('neuplace.media_screen'))

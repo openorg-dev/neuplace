@@ -52,3 +52,37 @@ it('renders all three content settings in order inside the content section', fun
         ->and($posDescribe)->toBeLessThan($posClean)
         ->and($posClean)->toBeLessThan($posCleanup);
 });
+
+it('shows the menu as two groups with the owner pages under Workspace', function () {
+    config(['neuplace.ce.owner_email' => auth()->user()->email]);
+
+    $groups = require resource_path('views/settings/partials/_nav-groups.php');
+
+    expect(array_column($groups, 'label'))->toBe(['Workspace', 'Preferences'])
+        ->and(array_column($groups[0]['items'], 'label'))->toBe(['Profile', 'Integrations', 'AI', 'Retention period', 'Updates'])
+        ->and(array_column($groups[1]['items'], 'label'))->toBe(['Home', 'Reading', 'Keyboard shortcuts']);
+});
+
+it('keeps owner-only pages out of the menu for anyone else', function () {
+    config(['neuplace.ce.owner_email' => 'someone-else@example.com']);
+
+    $groups = require resource_path('views/settings/partials/_nav-groups.php');
+
+    expect(array_column($groups[0]['items'], 'id'))->toBe(['profile', 'integrations', 'retention']);
+});
+
+it('shows the background switch on the Home page and sends old Appearance links there', function () {
+    $html = $this->get(route('settings.viewer', ['page' => 'appearance']))->assertOk()->getContent();
+
+    expect(initialSection($html))->toBe('aside')
+        ->and($html)->not->toContain('<section id="appearance"')
+        ->and(strpos($html, 'data-testid="clean-mode-toggle"'))->toBeGreaterThan(strpos($html, '<section id="aside"'))
+        ->and(strpos($html, 'data-testid="clean-mode-toggle"'))->toBeLessThan(strpos($html, '<section id="shortcuts"'));
+});
+
+it('lists the settings pages in the sidebar without group headings', function () {
+    $html = view('components.viewer.partials._settings-aside')->render();
+
+    expect($html)->toContain('Profile')->toContain('Home')
+        ->not->toContain('>Workspace<')->not->toContain('>Preferences<');
+});

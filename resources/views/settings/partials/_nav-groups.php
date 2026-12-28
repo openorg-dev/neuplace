@@ -1,34 +1,25 @@
 <?php
 
-return array_values(array_filter([
-    [
-        'label' => 'Account',
-        'items' => [
-            ['id' => 'profile', 'label' => 'Profile'],
-        ],
-    ],
+$isOwner = auth()->user()?->can('ce-admin');
+
+return [
     [
         'label' => 'Workspace',
-        'items' => [
+        'items' => array_values(array_filter([
+            ['id' => 'profile', 'label' => 'Profile'],
             ['id' => 'integrations', 'label' => 'Integrations'],
+            $isOwner ? ['id' => 'ai', 'label' => 'AI'] : null,
             ['id' => 'retention', 'label' => 'Retention period'],
-        ],
+            $isOwner ? ['id' => 'system', 'label' => 'Updates'] : null,
+        ])),
     ],
     [
         'label' => 'Preferences',
         'items' => array_values(array_filter([
-            ['id' => 'appearance', 'label' => 'Appearance'],
-            ['id' => 'content', 'label' => 'Content'],
             ['id' => 'aside', 'label' => 'Home'],
+            ['id' => 'content', 'label' => 'Reading'],
             config('neuplace.media_screen') ? ['id' => 'media-screen', 'label' => 'Media screen'] : null,
             ['id' => 'shortcuts', 'label' => 'Keyboard shortcuts'],
         ])),
     ],
-    auth()->user()?->can('ce-admin') ? [
-        'label' => 'System',
-        'items' => [
-            ['id' => 'ai', 'label' => 'AI'],
-            ['id' => 'system', 'label' => 'Updates'],
-        ],
-    ] : null,
-]));
+];

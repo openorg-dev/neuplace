@@ -5,7 +5,7 @@
 @endphp
 
 @foreach ($settingsNavGroups as $group)
-  <x-ui.aside.group :heading="$group['label']" :sub="true">
+  <x-ui.aside.group>
     @foreach ($group['items'] as $item)
       <x-ui.aside.item
         active="$store.stackViewer.activeSettingsSection === '{{ $item['id'] }}'"
