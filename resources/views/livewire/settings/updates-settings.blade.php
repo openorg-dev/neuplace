@@ -2,7 +2,7 @@
   <x-ui.settings.card :bare="$bare">
 
       {{-- Clean Subjects --}}
-      <x-ui.settings.row title="Clean subjects" description='Remove decorative emoji at the start or end of update titles, and prefixes like "Re:" and "Fwd:".'>
+      <x-ui.settings.row :divided="$bare" title="Clean subjects" description='Remove decorative emoji at the start or end of update titles, and prefixes like "Re:" and "Fwd:".'>
         <x-slot:action>
           {{-- Turning on is confirmed first: the switch must not move until then. Flux toggles
                ui-switch on its own click / Enter keydown / Space keyup, so those are stopped here

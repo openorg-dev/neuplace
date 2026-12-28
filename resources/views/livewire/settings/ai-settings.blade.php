@@ -1,6 +1,6 @@
-<section class="w-full relative" x-data="{ connecting: null }" x-on:ai-connecting.window="connecting = $event.detail">
+<section class="w-full relative flex flex-col gap-4" x-data="{ connecting: null }" x-on:ai-connecting.window="connecting = $event.detail">
   @unless ($anyConfigured)
-    <flux:text variant="subtle" class="mb-4">
+    <flux:text>
       Connect a provider to describe your sources by topic and kind. You only need one.
     </flux:text>
   @endunless
@@ -61,7 +61,7 @@
               </div>
             @endif
           @else
-            <flux:text variant="subtle">{{ $state['model'] }}</flux:text>
+            <flux:text variant="subtle" class="font-mono">{{ $state['model'] }}</flux:text>
             @if ($state['origin'] === 'env')
               <flux:text variant="subtle" class="mt-2">Uses the API key in your .env file.</flux:text>
             @endif
@@ -163,7 +163,7 @@
   </x-ui.settings.card>
 
   @if ($anyConfigured)
-    <flux:text size="sm" variant="subtle" class="mt-4 px-4 md:px-5">
+    <flux:text class="px-6">
       {{ $hasUsableActive ? 'Used to describe sources by topic and kind.' : 'No provider is in use, so new sources are not described.' }}
       <flux:link href="https://neuplace.app/docs/auto-tagging/" target="_blank" rel="noopener noreferrer">Learn more</flux:link>
     </flux:text>

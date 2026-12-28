@@ -32,22 +32,20 @@ new class extends Component {
   }
 }; ?>
 
-<section class="w-full">
+<section class="w-full flex flex-col gap-10">
   <x-ui.settings.card>
-    <form method="post" wire:submit="updateProfileInformation" class="w-full divide-y divide-white/5">
-      @csrf
-      
+    <form method="post" wire:submit="updateProfileInformation" class="w-full">
 
       <!-- Email Row -->
       <x-ui.settings.row title="{{ __('Email') }}">
         <x-slot:descriptionSlot>
           <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <flux:text class="font-medium text-sm text-zinc-200 truncate">{{ auth()->user()->email }}</flux:text>
+            <flux:text variant="strong" class="truncate">{{ auth()->user()->email }}</flux:text>
             <flux:badge size="sm" color="green" inset="top bottom">{{ __('Verified') }}</flux:badge>
           </div>
         </x-slot:descriptionSlot>
         <x-slot:action>
-          <flux:text variant="subtle" class="text-sm">{{ __('Managed by Google') }}</flux:text>
+          <flux:text>{{ __('Managed by Google') }}</flux:text>
         </x-slot:action>
       </x-ui.settings.row>
 
@@ -70,6 +68,7 @@ new class extends Component {
       </div>
       @endif
 
+      @csrf
     </form>
 
     <x-ui.settings.row title="{{ __('Time zone') }}" description="{{ __('Detected automatically from your browser.') }}">
@@ -79,7 +78,5 @@ new class extends Component {
     </x-ui.settings.row>
   </x-ui.settings.card>
 
-  <div class="mt-10">
-    <livewire:settings.delete-user-form />
-  </div>
+  <livewire:settings.delete-user-form />
 </section>

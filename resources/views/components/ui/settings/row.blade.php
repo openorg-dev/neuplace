@@ -5,67 +5,63 @@
     'hideActionOnMobile' => false,
     'hideTitleOnMobile' => false,
     'compact' => false,
+    // Draw the inset divider even on the first child (a row that opens a bare card after another block).
+    'divided' => false,
+    // Unusable row: the title drops from strong to the normal tone; controls are disabled by the caller.
+    'disabled' => false,
 ])
 
 @php
-    $titleClasses = match($type) {
-        'danger' => 'text-red-400',
-        'success' => 'text-emerald-400',
-        'warning' => 'text-amber-400',
-        default => '',
-    };
-    
-    $descriptionClasses = match($type) {
-        'danger' => 'text-red-400/80',
-        'success' => 'text-emerald-400/80',
-        'warning' => 'text-amber-400/80',
-        default => '',
+    // Status tone goes through Flux's own colour prop.
+    $tone = match($type) {
+        'danger' => 'red',
+        'success' => 'green',
+        'warning' => 'amber',
+        default => null,
     };
 
-    $containerClasses = 'grid grid-cols-[1fr_auto] justify-between transition-colors group ' . 
-        ($compact ? 'py-4 min-h-[4rem] gap-x-4 gap-y-2' : 'px-4 py-4 md:flex md:flex-row md:items-center md:px-5 md:py-4 min-h-[4rem] gap-x-4 gap-y-2 md:gap-4 lg:gap-6');
+    // Stacked: title over description on the left, the control on the right. The inset hairline
+    // above every row but the first comes from ::before, so it stops short of the card edges.
+    $dividerClasses = $divided
+        ? 'before:absolute before:top-0 before:inset-x-6 before:border-t before:border-white/10'
+        : '[&:not(:first-child)]:before:absolute [&:not(:first-child)]:before:top-0 [&:not(:first-child)]:before:inset-x-6 [&:not(:first-child)]:before:border-t [&:not(:first-child)]:before:border-white/10';
 
-    $titleColClasses = 'col-start-1 col-end-2 flex items-center gap-4 shrink-0 ' . 
-        ($compact ? '' : 'md:w-64');
+    $containerClasses = 'relative flex flex-wrap items-center justify-between gap-x-6 gap-y-4 min-h-16 '
+        . ($compact ? 'py-4' : 'px-6 py-4') . ' ' . $dividerClasses;
 
-    $descColClasses = 'col-start-1 col-end-3 min-w-0 ' . 
-        ($compact ? '' : 'md:col-auto md:flex-1');
-
-    $actionColClasses = 'col-start-2 col-end-3 row-start-1 w-full shrink-0 flex items-center justify-end gap-4 ' . 
-        ($compact ? '' : 'md:col-auto md:row-auto md:w-auto') . ' ' . 
-        ($hideActionOnMobile ? ($compact ? 'hidden' : 'hidden md:flex') : '');
+    $actionClasses = 'shrink-0 flex items-center justify-end gap-4 '
+        . ($hideActionOnMobile ? 'hidden md:flex' : '');
 @endphp
 
-<div {{ $attributes->merge(['class' => $containerClasses]) }}>
-  
-  <div class="{{ $titleColClasses }}">
-    @if(isset($leading))
-      <div class="shrink-0">
-        {{ $leading }}
+<div data-settings-row {{ $attributes->merge(['class' => $containerClasses]) }}>
+
+  @if(isset($leading))
+    <div class="shrink-0">
+      {{ $leading }}
+    </div>
+  @endif
+
+  <div class="min-w-0 flex-1 basis-60 flex flex-col gap-1">
+    @if($title || isset($titleSuffix))
+      <div class="flex items-center gap-2 flex-wrap">
+        @if($title)
+          <flux:text :variant="$disabled ? null : 'strong'" :color="$tone" class="font-medium {{ $hideTitleOnMobile ? 'hidden md:block' : '' }}">{{ $title }}</flux:text>
+        @endif
+        {{ $titleSuffix ?? '' }}
       </div>
     @endif
-    <div class="flex items-center gap-2 flex-wrap">
-      @if($title)
-        <div class="{{ $hideTitleOnMobile && !$compact ? 'hidden md:block' : '' }}">
-          <flux:heading class="{{ $titleClasses }}">{{ $title }}</flux:heading>
-        </div>
-      @endif
-      {{ $titleSuffix ?? '' }}
-    </div>
-  </div>
-  
-  <div class="{{ $descColClasses }}">
+
     @if($description)
-      <flux:text variant="subtle" class="{{ $descriptionClasses }}">{{ $description }}</flux:text>
+      <flux:text variant="subtle" :color="$tone">{{ $description }}</flux:text>
     @endif
     {{ $descriptionSlot ?? '' }}
   </div>
 
   @if(isset($action))
-    <div class="{{ $actionColClasses }}">
+    <div class="{{ $actionClasses }}">
       {{ $action }}
     </div>
   @endif
-  
+
 </div>
 {{ $slot }}

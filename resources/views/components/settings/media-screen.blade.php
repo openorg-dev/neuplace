@@ -27,7 +27,7 @@
             <span class="hidden md:inline-flex">
               <flux:button size="sm" href="{{ route('media.screen') }}" target="_blank" x-show="!($store.mediaScreen.enabled && $store.mediaScreen.screenOnline)">Open media screen</flux:button>
             </span>
-            <flux:button size="sm" variant="ghost"
+            <flux:button size="sm" variant="filled"
               x-data="{ copied: false, timeout: null }"
               @click="
                 clearTimeout(timeout);

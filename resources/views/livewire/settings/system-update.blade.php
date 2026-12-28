@@ -52,7 +52,7 @@
 @endphp
 
 <section
-  class="w-full relative space-y-6"
+  class="w-full relative space-y-10"
   x-data="ceUpdateWatcher"
   data-ce-update-root
   data-updating="{{ $isUpdating ? 'true' : 'false' }}"
@@ -62,7 +62,7 @@
     <div x-ref="poller" wire:poll.2s.visible="refreshStatus" class="hidden"></div>
   @endif
 
-  <div class="relative space-y-6">
+  <div class="relative space-y-10">
   <x-ui.settings.card>
     <x-ui.settings.row
       title="Installed version"
@@ -90,7 +90,7 @@
           @if ($this->safeNotesUrl)
             <flux:button
               size="sm"
-              variant="ghost"
+              variant="filled"
               href="{{ $this->safeNotesUrl }}"
               target="_blank"
               rel="noopener noreferrer"
@@ -100,13 +100,13 @@
           @endif
 
           @if (! $this->isActive)
-            <flux:button size="sm" variant="ghost" wire:click="refreshStatus" :loading="false">
+            <flux:button size="sm" variant="filled" wire:click="refreshStatus" :loading="false">
               <x-phosphor-arrow-clockwise class="size-4 mr-2" />
               Refresh
             </flux:button>
           @endif
 
-          <flux:button size="sm" variant="ghost" wire:click="checkNow" :disabled="$this->isActive">
+          <flux:button size="sm" variant="filled" wire:click="checkNow" :disabled="$this->isActive">
             Check now
           </flux:button>
 
@@ -133,9 +133,9 @@
             @if ($area[4] === 'retry')
               <flux:button size="sm" variant="primary" wire:click="tryAgain">Try again</flux:button>
             @elseif ($area[4] === 'check')
-              <flux:button size="sm" variant="ghost" wire:click="checkNow">Check again</flux:button>
+              <flux:button size="sm" variant="filled" wire:click="checkNow">Check again</flux:button>
             @elseif ($area[4] === 'notes')
-              <flux:button size="sm" variant="ghost" href="{{ $this->safeNotesUrl }}" target="_blank" rel="noopener noreferrer">
+              <flux:button size="sm" variant="filled" href="{{ $this->safeNotesUrl }}" target="_blank" rel="noopener noreferrer">
                 What is new
               </flux:button>
             @endif
@@ -143,7 +143,7 @@
         </x-ui.settings.row>
 
         @if ($stepIndex !== null || $area[5] || $area[6] || $area[7] || $this->retryMessage)
-          <div class="px-4 py-4 md:px-5 space-y-4">
+          <div class="px-6 py-4 space-y-4">
             @if ($stepIndex !== null)
               <ul class="space-y-2">
                 @foreach ($steps as $i => $label)
@@ -189,11 +189,11 @@
             @endif
 
             @if ($area[7])
-              <div class="rounded-lg bg-black/25 px-4 py-2 text-xs font-mono text-zinc-300">docker compose restart updater</div>
+              <div class="rounded-lg bg-black/25 px-4 py-2 text-sm font-mono text-zinc-300">docker compose restart updater</div>
             @endif
 
             @if ($area[6])
-              <div class="rounded-lg bg-black/25 px-4 py-2 text-xs font-mono text-zinc-300 break-words">{{ $area[6] }}</div>
+              <div class="rounded-lg bg-black/25 px-4 py-2 text-sm font-mono text-zinc-300 break-words">{{ $area[6] }}</div>
             @endif
 
             @if ($this->retryMessage)
@@ -214,10 +214,10 @@
           type="danger"
         >
           <x-slot:action>
-            <flux:button size="sm" variant="ghost" x-on:click="reload()">Reload</flux:button>
+            <flux:button size="sm" variant="filled" x-on:click="reload()">Reload</flux:button>
           </x-slot:action>
         </x-ui.settings.row>
-        <div class="px-4 py-4 md:px-5">
+        <div class="px-6 py-4">
           <flux:text>Wait a little and reload. If it stays down, open the manual steps below or check the server logs.</flux:text>
         </div>
       </x-ui.settings.card>
@@ -226,7 +226,7 @@
     <div
       x-show="reconnecting && !timedOut"
       x-cloak
-      class="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-zinc-950/80"
+      class="absolute inset-0 z-10 flex items-center justify-center rounded-[20px] bg-zinc-950/80"
     >
       <div class="max-w-sm space-y-2 rounded-2xl bg-zinc-900 px-8 py-8 text-center">
         <x-phosphor-circle-notch class="mx-auto size-6 animate-spin text-amber-400" aria-hidden="true" />
@@ -263,7 +263,7 @@
       Always available without enabling the updater container. Backups are stored in the <code>backups</code> volume; migrations are never rolled back automatically.
     </x-slot:description>
 
-    <div class="p-4 space-y-2 text-xs font-mono text-zinc-300 overflow-x-auto">
+    <div class="px-6 py-4 space-y-2 text-sm font-mono text-zinc-300 overflow-x-auto">
       <div># 1. Back up MySQL before updating</div>
       <div>docker compose exec mysql sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' | gzip &gt; backup.sql.gz</div>
       <div class="pt-2"># 2. Set digest-pinned NEUPLACE_VERSION in .env (from latest.json), then pull &amp; apply</div>

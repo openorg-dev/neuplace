@@ -49,9 +49,9 @@
     class="w-full max-w-4xl self-center pb-16"
   >
 
-    {{-- Title stays "Settings" at all widths; section picker is mobile-only (desktop uses the aside list). --}}
+    {{-- The shared page header carries the one page heading: the active section's name. The section picker is mobile-only (desktop uses the aside list). --}}
     <div>
-      <x-ui.page.header title="Settings">
+      <x-ui.page.header :title="collect($navGroups)->pluck('items')->flatten(1)->firstWhere('id', $initialSection)['label'] ?? 'Profile'" titleExpr="labels[active]">
         <x-slot:actions>
           {{-- Shares panel, row, and selected indicator styling with x-ui.aside. --}}
           <div class="relative lg:hidden" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape.window="open = false">
@@ -113,12 +113,7 @@
     </div>
 
 
-    <!-- Right Content Column (Active section title + cards) -->
     <div class="min-w-0">
-      {{-- Heading hierarchy: page "Settings" (xxl) > section (xl) > subsection (lg). --}}
-      <flux:heading size="xl" class="mb-8" x-text="labels[active]">{{ collect($navGroups)->pluck('items')->flatten(1)->firstWhere('id', $initialSection)['label'] ?? 'Profile' }}</flux:heading>
-
-      <div class="space-y-12">
 
       <!-- Section: Profile -->
       <section id="profile" x-show="active === 'profile'" @if ($initialSection !== 'profile') style="display: none" @endif>
@@ -138,6 +133,7 @@
 
       <!-- Section: Content -->
       <section id="content" x-show="active === 'content'" @if ($initialSection !== 'content') style="display: none" @endif>
+        {{-- One group, no section heading: the page heading is enough. --}}
         <x-ui.settings.card>
           <livewire:settings.source-settings :bare="true" />
           <livewire:settings.updates-settings :bare="true" />
@@ -146,12 +142,12 @@
 
       <!-- Section: Home -->
       <section id="aside" x-show="active === 'aside'" @if ($initialSection !== 'aside') style="display: none" @endif>
-        <div class="space-y-8">
+        <div class="flex flex-col gap-10">
           <livewire:settings.aside-settings />
-          <div class="space-y-2">
-            <flux:heading size="lg">{{ __('Background') }}</flux:heading>
+          <x-ui.settings.group>
+            <x-ui.settings.group-title>{{ __('Background') }}</x-ui.settings.group-title>
             <livewire:settings.appearance />
-          </div>
+          </x-ui.settings.group>
         </div>
       </section>
 
@@ -179,7 +175,6 @@
       </section>
       @endif
 
-      </div>
     </div>
   </div>
 

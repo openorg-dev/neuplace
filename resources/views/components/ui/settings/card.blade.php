@@ -4,34 +4,27 @@
 ])
 
 @php
-    $isOnboarding = $type === 'onboarding' && !$bare;
+    $isOnboarding = $type === 'onboarding' && ! $bare;
 
+    // One opaque surface: no shadow, no translucency, no borders. Status is a tone change.
     if ($bare) {
-        $classes = 'divide-y divide-white/5';
+        $classes = '';
     } else {
-        $baseClasses = 'rounded-2xl divide-y shadow-sm overflow-hidden ';
-
         $typeClasses = match($type) {
-            'danger' => 'bg-red-900/10 border border-red-900/50 divide-red-900/50',
-            'success' => 'bg-emerald-900/10 border border-emerald-900/50 divide-emerald-900/50',
-            'warning' => 'bg-amber-900/10 border border-amber-900/50 divide-amber-900/50',
-            'onboarding' => 'bg-zinc-900 border border-white/10 divide-white/10',
-            default => 'bg-white/5 divide-white/10',
+            'danger' => 'bg-red-950',
+            'success' => 'bg-emerald-950',
+            'warning' => 'bg-amber-950',
+            default => 'bg-neutral-900',
         };
 
-        $classes = $baseClasses . $typeClasses;
+        $classes = 'rounded-[20px] py-2 overflow-hidden ' . $typeClasses;
     }
 
-    $headerClasses = $isOnboarding
-        ? 'px-4 py-4 md:px-6 md:py-6 flex flex-col gap-2 bg-white/[0.03]'
-        : 'px-4 py-4 md:px-6 flex flex-col gap-2';
-
-    $footerClasses = $isOnboarding
-        ? 'px-4 py-4 md:px-6 bg-white/[0.03]'
-        : 'px-4 py-4 md:px-6';
+    $headerClasses = 'px-6 py-4 flex flex-col gap-2';
+    $footerClasses = 'px-6 py-4';
 @endphp
 
-<div {{ $attributes->merge(['class' => $classes]) }}>
+<div data-settings-card {{ $attributes->merge(['class' => $classes]) }}>
   @if (isset($header) || isset($description))
     <div class="{{ $headerClasses }}">
       @if (isset($header))

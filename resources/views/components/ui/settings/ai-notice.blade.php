@@ -4,7 +4,7 @@
 @endphp
 
 @if ($status !== \App\Enums\AiConnectionStatus::Healthy)
-  <p class="px-4 md:px-5 pb-4 text-xs text-zinc-500">
+  <flux:text class="px-6 pb-4">
     @can('ce-admin')
       @if ($status === \App\Enums\AiConnectionStatus::NotConfigured)
         Set up AI in
@@ -31,5 +31,5 @@
     @else
       AI is not available right now.
     @endcan
-  </p>
+  </flux:text>
 @endif
