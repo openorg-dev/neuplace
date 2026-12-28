@@ -10,7 +10,8 @@
     // Each section has its own URL (/settings/{section}); unknown or empty opens Profile.
     $sectionSlugs = collect($navGroups)->pluck('items')->flatten(1)->pluck('id')->all();
     // Appearance now lives on the Home page; old links still land there.
-    $page = ($page ?? null) === 'appearance' ? 'aside' : ($page ?? null);
+    // AI now lives on the System page; old links still land there.
+    $page = match ($page ?? null) { 'appearance' => 'aside', 'ai' => 'system', default => $page ?? null };
     $initialSection = in_array($page, $sectionSlugs, true) ? $page : 'profile';
   @endphp
 
@@ -88,7 +89,7 @@
                       @if ($item['id'] === 'integrations' && $integrationsNeedAttention)
                         <x-ui.settings.attention-mark />
                       @endif
-                      @if ($item['id'] === 'ai')
+                      @if ($item['id'] === 'system')
                         <x-ui.settings.attention-mark :show="$aiNeedsAttention" event="ai-attention-changed" />
                       @endif
                       @if ($item['id'] === 'media-screen')
@@ -164,14 +165,18 @@
       </section>
 
       @if (auth()->user()?->can('ce-admin'))
-      <!-- Section: AI (CE Admin) -->
-      <section id="ai" x-show="active === 'ai'" @if ($initialSection !== 'ai') style="display: none" @endif>
-        <livewire:settings.ai-settings />
-      </section>
-
-      <!-- Section: System Updates (CE Admin) -->
+      <!-- Section: System (CE Admin): AI, then updates -->
       <section id="system" x-show="active === 'system'" @if ($initialSection !== 'system') style="display: none" @endif>
-        <livewire:settings.system-update />
+        <div class="flex flex-col gap-10">
+          <x-ui.settings.group>
+            <x-ui.settings.group-title>{{ __('AI') }}</x-ui.settings.group-title>
+            <livewire:settings.ai-settings />
+          </x-ui.settings.group>
+          <x-ui.settings.group>
+            <x-ui.settings.group-title>{{ __('Updates') }}</x-ui.settings.group-title>
+            <livewire:settings.system-update />
+          </x-ui.settings.group>
+        </div>
       </section>
       @endif
 

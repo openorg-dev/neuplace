@@ -73,7 +73,7 @@ it('shows the section name as the one page heading instead of Settings plus the 
     'content' => ['content', 'Reading'],
     'shortcuts' => ['shortcuts', 'Keyboard shortcuts'],
     'ai' => ['ai', 'AI'],
-    'system' => ['system', 'Updates'],
+    'system' => ['system', 'System'],
 ]);
 
 it('keeps the heading right when the user opens another section by url', function () {
@@ -395,5 +395,5 @@ it('gives only the owner the AI and Updates pages', function () {
     // The owner gets them.
     config(['neuplace.ce.owner_email' => $this->user->email]);
     $ids = collect(require resource_path('views/settings/partials/_nav-groups.php'))->pluck('items')->flatten(1)->pluck('id')->all();
-    expect($ids)->toContain('ai')->toContain('system');
+    expect($ids)->toContain('system')->not->toContain('ai');
 });

@@ -256,19 +256,4 @@
       </div>
     </flux:modal>
   @endif
-
-  <x-ui.settings.card>
-    <x-slot:header>Manual update &amp; restore (CLI)</x-slot:header>
-    <x-slot:description>
-      Always available without enabling the updater container. Backups are stored in the <code>backups</code> volume; migrations are never rolled back automatically.
-    </x-slot:description>
-
-    <div class="px-6 py-4 space-y-2 text-sm font-mono text-zinc-300 overflow-x-auto">
-      <div># 1. Back up MySQL before updating</div>
-      <div>docker compose exec mysql sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' | gzip &gt; backup.sql.gz</div>
-      <div class="pt-2"># 2. Set digest-pinned NEUPLACE_VERSION in .env (from latest.json), then pull &amp; apply</div>
-      <div>docker compose pull app &amp;&amp; docker compose run --rm --no-deps migrate &amp;&amp; docker compose up -d --no-deps app worker scheduler reverb</div>
-      <div class="pt-2"># Image repository: {{ $imageRepo }}</div>
-    </div>
-  </x-ui.settings.card>
 </section>

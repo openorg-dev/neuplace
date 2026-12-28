@@ -59,7 +59,7 @@ it('shows the menu as two groups with the owner pages under Workspace', function
     $groups = require resource_path('views/settings/partials/_nav-groups.php');
 
     expect(array_column($groups, 'label'))->toBe(['Workspace', 'Preferences'])
-        ->and(array_column($groups[0]['items'], 'label'))->toBe(['Profile', 'Integrations', 'AI', 'Retention period', 'Updates'])
+        ->and(array_column($groups[0]['items'], 'label'))->toBe(['Profile', 'Integrations', 'Retention period', 'System'])
         ->and(array_column($groups[1]['items'], 'label'))->toBe(['Home', 'Reading', 'Keyboard shortcuts']);
 });
 

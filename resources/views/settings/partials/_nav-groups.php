@@ -8,9 +8,8 @@ return [
         'items' => array_values(array_filter([
             ['id' => 'profile', 'label' => 'Profile'],
             ['id' => 'integrations', 'label' => 'Integrations'],
-            $isOwner ? ['id' => 'ai', 'label' => 'AI'] : null,
             ['id' => 'retention', 'label' => 'Retention period'],
-            $isOwner ? ['id' => 'system', 'label' => 'Updates'] : null,
+            $isOwner ? ['id' => 'system', 'label' => 'System'] : null,
         ])),
     ],
     [

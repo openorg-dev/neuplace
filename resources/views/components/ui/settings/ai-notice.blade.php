@@ -9,13 +9,13 @@
       @if ($status === \App\Enums\AiConnectionStatus::NotConfigured)
         Set up AI in
         <flux:link
-          href="{{ route('settings.index', ['page' => 'ai']) }}"
+          href="{{ route('settings.index', ['page' => 'system']) }}"
           x-on:click.prevent="window.dispatchEvent(new CustomEvent('settings-select', { detail: 'ai' }))"
         >Settings &gt; AI</flux:link>.
       @elseif ($status === \App\Enums\AiConnectionStatus::Untested)
         Test your AI connection in
         <flux:link
-          href="{{ route('settings.index', ['page' => 'ai']) }}"
+          href="{{ route('settings.index', ['page' => 'system']) }}"
           x-on:click.prevent="window.dispatchEvent(new CustomEvent('settings-select', { detail: 'ai' }))"
         >Settings &gt; AI</flux:link> first.
       @else
@@ -24,7 +24,7 @@
         @endphp
         AI is not working: {{ $problem->message($health->activeProvider()) }} Check
         <flux:link
-          href="{{ route('settings.index', ['page' => 'ai']) }}"
+          href="{{ route('settings.index', ['page' => 'system']) }}"
           x-on:click.prevent="window.dispatchEvent(new CustomEvent('settings-select', { detail: 'ai' }))"
         >Settings &gt; AI</flux:link>.
       @endif
