@@ -12,7 +12,7 @@
     // Appearance now lives on the Home page; old links still land there.
     // AI now lives on the System page; old links still land there.
     $page = match ($page ?? null) { 'appearance' => 'aside', 'ai' => 'system', default => $page ?? null };
-    $initialSection = in_array($page, $sectionSlugs, true) ? $page : 'profile';
+    $initialSection = in_array($page, $sectionSlugs, true) ? $page : 'aside';
   @endphp
 
   <div
@@ -52,7 +52,7 @@
 
     {{-- The shared page header carries the one page heading: the active section's name. The section picker is mobile-only (desktop uses the aside list). --}}
     <div>
-      <x-ui.page.header :title="collect($navGroups)->pluck('items')->flatten(1)->firstWhere('id', $initialSection)['label'] ?? 'Profile'" titleExpr="labels[active]">
+      <x-ui.page.header :title="collect($navGroups)->pluck('items')->flatten(1)->firstWhere('id', $initialSection)['label'] ?? 'Home'" titleExpr="labels[active]">
         <x-slot:actions>
           {{-- Shares panel, row, and selected indicator styling with x-ui.aside. --}}
           <div class="relative lg:hidden" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape.window="open = false">

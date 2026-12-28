@@ -62,7 +62,7 @@ it('opens /settings/ai directly and after a refresh for the owner, and shows Pro
     $this->get('/settings/ai')->assertOk();
 
     $memberViewerHtml = $this->get(route('settings.viewer', ['page' => 'ai']))->assertOk()->getContent();
-    expect(initialSettingsSectionFromHtml($memberViewerHtml))->toBe('profile')
+    expect(initialSettingsSectionFromHtml($memberViewerHtml))->toBe('aside')
         ->and($memberViewerHtml)->not->toContain('id="ai"');
 });
 

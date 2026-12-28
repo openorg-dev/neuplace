@@ -28,9 +28,9 @@ it('opens the section named in the url', function () {
         ->and($html)->toContain('<section id="profile" x-show="active === \'profile\'"  style="display: none" >');
 });
 
-it('falls back to profile for an unknown or missing section', function () {
-    expect(initialSection($this->get(route('settings.viewer', ['page' => 'nope']))->getContent()))->toBe('profile')
-        ->and(initialSection($this->get(route('settings.viewer'))->getContent()))->toBe('profile');
+it('falls back to Home for an unknown or missing section', function () {
+    expect(initialSection($this->get(route('settings.viewer', ['page' => 'nope']))->getContent()))->toBe('aside')
+        ->and(initialSection($this->get(route('settings.viewer'))->getContent()))->toBe('aside');
 });
 
 it('serves the deep-link address of every core section', function (string $slug) {
@@ -53,14 +53,13 @@ it('renders all three content settings in order inside the content section', fun
         ->and($posClean)->toBeLessThan($posCleanup);
 });
 
-it('shows the menu as two groups with the owner pages under Workspace', function () {
+it('lists the settings pages most-used first, with System last for the owner', function () {
     config(['neuplace.ce.owner_email' => auth()->user()->email]);
 
     $groups = require resource_path('views/settings/partials/_nav-groups.php');
 
-    expect(array_column($groups, 'label'))->toBe(['Workspace', 'Preferences'])
-        ->and(array_column($groups[0]['items'], 'label'))->toBe(['Profile', 'Integrations', 'Retention period', 'System'])
-        ->and(array_column($groups[1]['items'], 'label'))->toBe(['Home', 'Reading', 'Keyboard shortcuts']);
+    expect($groups)->toHaveCount(1)
+        ->and(array_column($groups[0]['items'], 'label'))->toBe(['Home', 'Reading', 'Integrations', 'Retention period', 'Keyboard shortcuts', 'Profile', 'System']);
 });
 
 it('keeps owner-only pages out of the menu for anyone else', function () {
@@ -68,7 +67,7 @@ it('keeps owner-only pages out of the menu for anyone else', function () {
 
     $groups = require resource_path('views/settings/partials/_nav-groups.php');
 
-    expect(array_column($groups[0]['items'], 'id'))->toBe(['profile', 'integrations', 'retention']);
+    expect(array_column($groups[0]['items'], 'id'))->not->toContain('system');
 });
 
 it('shows the background switch on the Home page and sends old Appearance links there', function () {
@@ -84,5 +83,5 @@ it('lists the settings pages in the sidebar without group headings', function ()
     $html = view('components.viewer.partials._settings-aside')->render();
 
     expect($html)->toContain('Profile')->toContain('Home')
-        ->not->toContain('>Workspace<')->not->toContain('>Preferences<');
+        ->not->toContain('>Settings</');
 });

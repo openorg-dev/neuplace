@@ -41,7 +41,7 @@ it('shows update banner and Settings Updates section only to ce-admin with zero 
 
     $ownerGroups = require resource_path('views/settings/partials/_nav-groups.php');
     $ownerSectionIds = collect($ownerGroups)->pluck('items')->flatten(1)->pluck('id')->all();
-    expect($ownerGroups[0]['items'][0])->toBe(['id' => 'profile', 'label' => 'Profile'])
+    expect($ownerSectionIds)->toContain('profile')
         ->and($ownerSectionIds)->toContain('system');
 
     $viewerHtml = $this->get(route('settings.viewer', ['page' => 'system']))->assertOk()->getContent();
