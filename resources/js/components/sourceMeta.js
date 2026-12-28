@@ -19,9 +19,18 @@ export default function (Alpine) {
         unreadCount: unreadCount || 0,
         totalCount: totalCount || 0,
 
+        _stopEffect: null,
+
         // Dynamic bindings (updated via Blade $watch)
         _dynamicName: initialName,
         _dynamicDomain: initialDomain,
+
+        destroy() {
+            if (this._stopEffect) {
+                Alpine.release(this._stopEffect);
+                this._stopEffect = null;
+            }
+        },
 
         init() {
             if (this.id && !this.isPreview) {
@@ -36,7 +45,7 @@ export default function (Alpine) {
                 });
 
                 // Use Alpine.effect instead of getters so dependency tracking reliably updates local properties.
-                Alpine.effect(() => {
+                this._stopEffect = Alpine.effect(() => {
                     const state = Alpine.store('sourceState').sources[String(this.id)];
                     if (state) {
                         this.name = state.sourceName || this._dynamicName || '';

@@ -140,7 +140,8 @@
         // Detect scrollable parent (for StackViewer v2.5 support)
         this._scrollParent = this.$el.closest('.overflow-y-auto') || null;
 
-        /* Unload handler for capturing scroll */
+        /* Unload handler for capturing scroll; drop a listener from an earlier init first */
+        this._unbindScroll?.();
         this._unbindScroll = () => {
             document.removeEventListener('scroll', this._onScroll, true);
         };
@@ -150,30 +151,6 @@
 
         // ALWAYS initialize a manual check immediately regardless of observer delays
         this.handleScroll();
-
-        /* Deep Diagnostic Hooks (Globally Managed to avoid duplicates) */
-        if (!window._infiniteScrollHooksRegistered) {
-            window._infiniteScrollHooksRegistered = true;
-
-            Livewire.hook('request', (context) => {
-                // Diagnostic hooks kept silent for performance monitoring without console noise
-                const respond = context?.respond;
-                const succeed = context?.succeed;
-                const reqStart = Date.now();
-
-                if (respond) {
-                    respond(() => {
-                        // console.log('[InfiniteScroll:Request] 📤 Request started');
-                    });
-                }
-
-                if (succeed) {
-                    succeed(() => {
-                        // Diagnostic hooks kept silent for performance monitoring without console noise
-                    });
-                }
-            });
-        }
 
         /* Unbind previous listeners to prevent duplicate triggers during morphs */
         if (this._unbindPending) this._unbindPending();

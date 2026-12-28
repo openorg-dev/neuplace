@@ -101,6 +101,8 @@
     _pendingDisableToastId: null,
     _disableFailedCleanup: null,
     _saveFailedCleanup: null,
+    _docHandler: null,
+    _unsubs: [],
     isSelected: false,
     isDisabled: false,
     isRead: {{ $isRead }},
@@ -168,6 +170,7 @@
         document.addEventListener('selection-changed', handleDocumentEvent);
 
         this._docHandler = handleDocumentEvent;
+        this._unsubs = [];
 
         const processPayload = (payload, eventName) => {
             if (!payload) return;
@@ -213,16 +216,16 @@
             }
         };
         
-        Livewire.on('business.list.status.changed', (...args) => args.forEach(arg => processPayload(arg, 'list_status_changed')));
-        Livewire.on('business.update.status.changed', (...args) => args.forEach(arg => processPayload(arg, 'update_status_changed')));
+        this._unsubs.push(Livewire.on('business.list.status.changed', (...args) => args.forEach(arg => processPayload(arg, 'list_status_changed'))));
+        this._unsubs.push(Livewire.on('business.update.status.changed', (...args) => args.forEach(arg => processPayload(arg, 'update_status_changed'))));
 
         // Backup listener for source-specific Mark all as read
-        Livewire.on('business.source.marked_read', ({ sourceId }) => {
+        this._unsubs.push(Livewire.on('business.source.marked_read', ({ sourceId }) => {
             const itemSourceId = '{{ $update['source']['id'] ?? ($update['source_id'] ?? 'null') }}';
             if (sourceId == itemSourceId && this.forceRead) {
                 this.isRead = true;
             }
-        });
+        }));
 
         if (!this._saveFailedCleanup) {
             this._saveFailedCleanup = Livewire.on('save-toggle-failed', (d) => {
@@ -309,16 +312,19 @@
     },
 
     destroy() {
-        if (this._handler) {
-            document.removeEventListener('selection-changed', this._handler);
+        if (this._docHandler) {
+            document.removeEventListener('selection-changed', this._docHandler);
+            this._docHandler = null;
         }
+        (this._unsubs ?? []).forEach((off) => off?.());
+        this._unsubs = [];
         this._disableFailedCleanup?.();
         this._disableFailedCleanup = null;
         this._saveFailedCleanup?.();
         this._saveFailedCleanup = null;
     }
 
-}, { buttonCount: {{ $rowActionCount }} })" x-init="init()" x-show="isVisible" x-transition.opacity.duration.300ms @destroy.window="destroy()">
+}, { buttonCount: {{ $rowActionCount }} })" x-show="isVisible" x-transition.opacity.duration.300ms @destroy.window="destroy()">
 
   <x-ui.list-card density="spacious" data-testid="source-card" :variant="$inGroup ? 'nested' : 'list'"
     x-on:click="{!! $rowClick !!}"
