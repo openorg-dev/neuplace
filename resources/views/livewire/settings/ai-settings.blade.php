@@ -1,4 +1,6 @@
-<section class="w-full relative flex flex-col gap-4" x-data="{ connecting: null }" x-on:ai-connecting.window="connecting = $event.detail">
+<section class="w-full relative" x-data="{ connecting: null }" x-on:ai-connecting.window="connecting = $event.detail">
+  {{-- Visible content only: the modals below sit outside the gap so they add no space. --}}
+  <div class="flex flex-col gap-4">
   @unless ($anyConfigured)
     <flux:text>
       Connect a provider to describe your sources by topic and kind. You only need one.
@@ -168,6 +170,7 @@
       <flux:link href="https://neuplace.app/docs/auto-tagging/" target="_blank" rel="noopener noreferrer">Learn more</flux:link>
     </flux:text>
   @endif
+  </div>
 
   @foreach ($providers as $item)
     @php
