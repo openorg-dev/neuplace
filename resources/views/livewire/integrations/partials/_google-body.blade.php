@@ -46,12 +46,18 @@
         </x-slot:action>
       </x-ui.settings.row>
 
-        {{-- Gmail Options --}}
-        @if ($gmailActive)
-          <livewire:integrations.gmail-category-selection wire:key="gmail-category-settings" :is-onboarding="false" :integration="$gmailIntegration" />
-        @endif
       </x-ui.settings.card>
     </x-ui.settings.group>
+
+    {{-- Gmail categories: their own block, so the switches don't read as part of the connection --}}
+    @if ($gmailActive)
+      <x-ui.settings.group>
+        <x-ui.settings.group-title>Gmail categories</x-ui.settings.group-title>
+        <x-ui.settings.card>
+          <livewire:integrations.gmail-category-selection wire:key="gmail-category-settings" :is-onboarding="false" :integration="$gmailIntegration" />
+        </x-ui.settings.card>
+      </x-ui.settings.group>
+    @endif
 
     {{-- YouTube Section --}}
     <x-ui.settings.group>

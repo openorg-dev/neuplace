@@ -53,7 +53,7 @@
     @endif
 
     <div>
-      <x-ui.settings.row wire:key="row-promotions" :compact="false" :divided="true" title="Promotions">
+      <x-ui.settings.row wire:key="row-promotions" :compact="false" title="Promotions">
         <x-slot:action>
           <flux:switch wire:key="switch-promotions" :checked="$promotions" wire:click.stop="$toggle('promotions')" />
         </x-slot:action>
