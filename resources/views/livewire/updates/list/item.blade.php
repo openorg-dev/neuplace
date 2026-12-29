@@ -419,7 +419,7 @@
                     variant="filled" class="shrink-0" data-testid="update-row-play"
                     size="xs"
                     square
-                    tooltip="Watch"
+                    title="Watch"
                     aria-label="Watch"
                     x-on:click.stop="
                       const ms = $store.mediaScreen;
