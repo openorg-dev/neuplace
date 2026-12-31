@@ -18,7 +18,7 @@
       @endisset
 
       @if ($titleExpr)
-        <flux:heading size="{{ $titleSize }}" class="truncate" x-text="{{ $titleExpr }}"></flux:heading>
+        <flux:heading size="{{ $titleSize }}" class="truncate" x-text="{{ $titleExpr }}">{{ $title }}</flux:heading>
        
         @isset($titleSuffix)
           {{ $titleSuffix }}

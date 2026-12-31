@@ -49,13 +49,10 @@
     </x-ui.settings.card>
   @else
     @if ($errors->has('categories'))
-      <div
-        class="px-4 py-3 bg-red-50 dark:bg-red-900/20 text-sm text-red-500 dark:text-red-400 border-b border-zinc-200 dark:border-zinc-700">
-        {{ $errors->first('categories') }}
-      </div>
+      <flux:text color="red" class="px-6 py-4">{{ $errors->first('categories') }}</flux:text>
     @endif
 
-    <x-ui.settings.group>
+    <div>
       <x-ui.settings.row wire:key="row-promotions" :compact="false" title="Promotions">
         <x-slot:action>
           <flux:switch wire:key="switch-promotions" :checked="$promotions" wire:click.stop="$toggle('promotions')" />
@@ -74,7 +71,7 @@
           <flux:switch wire:key="switch-social" :checked="$social" wire:click.stop="$toggle('social')" />
         </x-slot:action>
       </x-ui.settings.row>
-    </x-ui.settings.group>
+    </div>
 
     @if (session()->has('message'))
       <div

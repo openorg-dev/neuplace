@@ -2,12 +2,11 @@
     'description' => null,
 ])
 
-<div {{ $attributes->merge(['class' => 'px-4 pt-4 pb-2 md:px-5 md:pt-5 md:pb-2 flex flex-col gap-1']) }}>
-    <flux:text size="sm" class="font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-        {{ $slot }}
-    </flux:text>
-    
+{{-- The one section heading, same for every settings block. --}}
+<div {{ $attributes }}>
+    <flux:heading size="lg">{{ $slot }}</flux:heading>
+
     @if($description)
-        <flux:text variant="subtle" size="sm">{{ $description }}</flux:text>
+        <flux:text variant="subtle">{{ $description }}</flux:text>
     @endif
 </div>

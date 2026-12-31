@@ -9,7 +9,10 @@
 
     // Each section has its own URL (/settings/{section}); unknown or empty opens Profile.
     $sectionSlugs = collect($navGroups)->pluck('items')->flatten(1)->pluck('id')->all();
-    $initialSection = in_array($page ?? null, $sectionSlugs, true) ? $page : 'profile';
+    // Appearance now lives on the Home page; old links still land there.
+    // AI now lives on the System page; old links still land there.
+    $page = match ($page ?? null) { 'appearance' => 'aside', 'ai' => 'system', default => $page ?? null };
+    $initialSection = in_array($page, $sectionSlugs, true) ? $page : 'aside';
   @endphp
 
   <div
@@ -47,9 +50,9 @@
     class="w-full max-w-4xl self-center pb-16"
   >
 
-    {{-- Title stays "Settings" at all widths; section picker is mobile-only (desktop uses the aside list). --}}
+    {{-- The shared page header carries the one page heading: the active section's name. The section picker is mobile-only (desktop uses the aside list). --}}
     <div>
-      <x-ui.page.header title="Settings">
+      <x-ui.page.header :title="collect($navGroups)->pluck('items')->flatten(1)->firstWhere('id', $initialSection)['label'] ?? 'Home'" titleExpr="labels[active]">
         <x-slot:actions>
           {{-- Shares panel, row, and selected indicator styling with x-ui.aside. --}}
           <div class="relative lg:hidden" x-data="{ open: false }" x-on:click.outside="open = false" x-on:keydown.escape.window="open = false">
@@ -86,7 +89,7 @@
                       @if ($item['id'] === 'integrations' && $integrationsNeedAttention)
                         <x-ui.settings.attention-mark />
                       @endif
-                      @if ($item['id'] === 'ai')
+                      @if ($item['id'] === 'system')
                         <x-ui.settings.attention-mark :show="$aiNeedsAttention" event="ai-attention-changed" />
                       @endif
                       @if ($item['id'] === 'media-screen')
@@ -111,12 +114,7 @@
     </div>
 
 
-    <!-- Right Content Column (Active section title + cards) -->
     <div class="min-w-0">
-      {{-- Heading hierarchy: page "Settings" (xxl) > section (xl) > subsection (lg). --}}
-      <flux:heading size="xl" class="mb-8" x-text="labels[active]">{{ collect($navGroups)->pluck('items')->flatten(1)->firstWhere('id', $initialSection)['label'] ?? 'Profile' }}</flux:heading>
-
-      <div class="space-y-12">
 
       <!-- Section: Profile -->
       <section id="profile" x-show="active === 'profile'" @if ($initialSection !== 'profile') style="display: none" @endif>
@@ -134,13 +132,9 @@
         <livewire:settings.retention-settings />
       </section>
 
-      <!-- Section: Appearance -->
-      <section id="appearance" x-show="active === 'appearance'" @if ($initialSection !== 'appearance') style="display: none" @endif>
-        <livewire:settings.appearance />
-      </section>
-
       <!-- Section: Content -->
       <section id="content" x-show="active === 'content'" @if ($initialSection !== 'content') style="display: none" @endif>
+        {{-- One group, no section heading: the page heading is enough. --}}
         <x-ui.settings.card>
           <livewire:settings.source-settings :bare="true" />
           <livewire:settings.updates-settings :bare="true" />
@@ -149,7 +143,13 @@
 
       <!-- Section: Home -->
       <section id="aside" x-show="active === 'aside'" @if ($initialSection !== 'aside') style="display: none" @endif>
-        <livewire:settings.aside-settings />
+        <div class="flex flex-col gap-10">
+          <livewire:settings.aside-settings />
+          <x-ui.settings.group>
+            <x-ui.settings.group-title>{{ __('Background') }}</x-ui.settings.group-title>
+            <livewire:settings.appearance />
+          </x-ui.settings.group>
+        </div>
       </section>
 
       @if (config('neuplace.media_screen'))
@@ -165,18 +165,21 @@
       </section>
 
       @if (auth()->user()?->can('ce-admin'))
-      <!-- Section: AI (CE Admin) -->
-      <section id="ai" x-show="active === 'ai'" @if ($initialSection !== 'ai') style="display: none" @endif>
-        <livewire:settings.ai-settings />
-      </section>
-
-      <!-- Section: System Updates (CE Admin) -->
+      <!-- Section: System (CE Admin): AI, then updates -->
       <section id="system" x-show="active === 'system'" @if ($initialSection !== 'system') style="display: none" @endif>
-        <livewire:settings.system-update />
+        <div class="flex flex-col gap-10">
+          <x-ui.settings.group>
+            <x-ui.settings.group-title>{{ __('AI') }}</x-ui.settings.group-title>
+            <livewire:settings.ai-settings />
+          </x-ui.settings.group>
+          <x-ui.settings.group>
+            <x-ui.settings.group-title>{{ __('Updates') }}</x-ui.settings.group-title>
+            <livewire:settings.system-update />
+          </x-ui.settings.group>
+        </div>
       </section>
       @endif
 
-      </div>
     </div>
   </div>
 

@@ -28,9 +28,9 @@ it('opens the section named in the url', function () {
         ->and($html)->toContain('<section id="profile" x-show="active === \'profile\'"  style="display: none" >');
 });
 
-it('falls back to profile for an unknown or missing section', function () {
-    expect(initialSection($this->get(route('settings.viewer', ['page' => 'nope']))->getContent()))->toBe('profile')
-        ->and(initialSection($this->get(route('settings.viewer'))->getContent()))->toBe('profile');
+it('falls back to Home for an unknown or missing section', function () {
+    expect(initialSection($this->get(route('settings.viewer', ['page' => 'nope']))->getContent()))->toBe('aside')
+        ->and(initialSection($this->get(route('settings.viewer'))->getContent()))->toBe('aside');
 });
 
 it('serves the deep-link address of every core section', function (string $slug) {
@@ -51,4 +51,37 @@ it('renders all three content settings in order inside the content section', fun
         ->and($posCleanup)->not->toBeFalse()
         ->and($posDescribe)->toBeLessThan($posClean)
         ->and($posClean)->toBeLessThan($posCleanup);
+});
+
+it('lists the settings pages most-used first, with System last for the owner', function () {
+    config(['neuplace.ce.owner_email' => auth()->user()->email]);
+
+    $groups = require resource_path('views/settings/partials/_nav-groups.php');
+
+    expect($groups)->toHaveCount(1)
+        ->and(array_column($groups[0]['items'], 'label'))->toBe(['Home', 'Reading', 'Integrations', 'Retention period', 'Keyboard shortcuts', 'Profile', 'System']);
+});
+
+it('keeps owner-only pages out of the menu for anyone else', function () {
+    config(['neuplace.ce.owner_email' => 'someone-else@example.com']);
+
+    $groups = require resource_path('views/settings/partials/_nav-groups.php');
+
+    expect(array_column($groups[0]['items'], 'id'))->not->toContain('system');
+});
+
+it('shows the background switch on the Home page and sends old Appearance links there', function () {
+    $html = $this->get(route('settings.viewer', ['page' => 'appearance']))->assertOk()->getContent();
+
+    expect(initialSection($html))->toBe('aside')
+        ->and($html)->not->toContain('<section id="appearance"')
+        ->and(strpos($html, 'data-testid="clean-mode-toggle"'))->toBeGreaterThan(strpos($html, '<section id="aside"'))
+        ->and(strpos($html, 'data-testid="clean-mode-toggle"'))->toBeLessThan(strpos($html, '<section id="shortcuts"'));
+});
+
+it('lists the settings pages in the sidebar without group headings', function () {
+    $html = view('components.viewer.partials._settings-aside')->render();
+
+    expect($html)->toContain('Profile')->toContain('Home')
+        ->not->toContain('>Settings</');
 });

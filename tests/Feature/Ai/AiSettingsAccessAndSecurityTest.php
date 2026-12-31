@@ -34,22 +34,23 @@ it('opens /settings/ai directly and after a refresh for the owner, and shows Pro
     $member = User::factory()->create(['email' => 'member@example.com', 'email_verified_at' => now()]);
     allowCeUser($owner, $member);
 
-    // Owner sees the AI nav item, deep link, and viewer section
+    // AI lives on the System page: the owner sees System, and old AI links open it
     $this->actingAs($owner);
 
     $ownerGroups = require resource_path('views/settings/partials/_nav-groups.php');
     $ownerSectionIds = collect($ownerGroups)->pluck('items')->flatten(1)->pluck('id')->all();
-    expect($ownerSectionIds)->toContain('ai');
+    expect($ownerSectionIds)->toContain('system')->not->toContain('ai');
 
     $this->get('/settings/ai')->assertOk();
 
     $ownerViewerHtml = $this->get(route('settings.viewer', ['page' => 'ai']))->assertOk()->getContent();
-    expect(initialSettingsSectionFromHtml($ownerViewerHtml))->toBe('ai')
-        ->and($ownerViewerHtml)->toContain('id="ai"');
+    expect(initialSettingsSectionFromHtml($ownerViewerHtml))->toBe('system')
+        ->and($ownerViewerHtml)->toContain('id="system"')
+        ->and($ownerViewerHtml)->toContain('Test connection');
 
-    // Refreshing /settings/ai keeps the owner on the AI section
-    $refreshedHtml = $this->get(route('settings.viewer', ['page' => 'ai']))->assertOk()->getContent();
-    expect(initialSettingsSectionFromHtml($refreshedHtml))->toBe('ai');
+    // Refreshing keeps the owner on the System section
+    $refreshedHtml = $this->get(route('settings.viewer', ['page' => 'system']))->assertOk()->getContent();
+    expect(initialSettingsSectionFromHtml($refreshedHtml))->toBe('system');
 
     // Non-owner does not see the AI nav item or section, and /settings/ai falls back to Profile
     $this->actingAs($member);
@@ -61,7 +62,7 @@ it('opens /settings/ai directly and after a refresh for the owner, and shows Pro
     $this->get('/settings/ai')->assertOk();
 
     $memberViewerHtml = $this->get(route('settings.viewer', ['page' => 'ai']))->assertOk()->getContent();
-    expect(initialSettingsSectionFromHtml($memberViewerHtml))->toBe('profile')
+    expect(initialSettingsSectionFromHtml($memberViewerHtml))->toBe('aside')
         ->and($memberViewerHtml)->not->toContain('id="ai"');
 });
 
@@ -350,7 +351,7 @@ it('directs the owner to Settings > AI and shows a non-owner message when AI is 
         ->html();
 
     expect($ownerHtml)->toContain('settings-select')
-        ->and($ownerHtml)->toContain(route('settings.index', ['page' => 'ai']));
+        ->and($ownerHtml)->toContain(route('settings.index', ['page' => 'system']));
 
     $this->actingAs($member);
     $memberHtml = Livewire::test(SourceSettings::class)
@@ -360,7 +361,7 @@ it('directs the owner to Settings > AI and shows a non-owner message when AI is 
         ->html();
 
     expect($memberHtml)->not->toContain('settings-select')
-        ->and($memberHtml)->not->toContain(route('settings.index', ['page' => 'ai']));
+        ->and($memberHtml)->not->toContain(route('settings.index', ['page' => 'system']));
 });
 
 it('keeps the active provider active when an inactive provider is disconnected', function () {
