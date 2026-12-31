@@ -12,7 +12,7 @@
     class="..."
     size="sm"
     square
-    tooltip="Save"
+    title="Save"
     aria-label="Save"
     :variant="$variant"
 >
