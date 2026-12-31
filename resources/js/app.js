@@ -1449,7 +1449,9 @@ document.addEventListener("alpine:init", () => {
                 if (layer && layer.type === 'list' && layer.context === 'settings') {
                     if (!layer.url) return 'aside';
                     try {
-                        const page = new URL(layer.url, window.location.origin).searchParams.get('page');
+                        const raw = new URL(layer.url, window.location.origin).searchParams.get('page');
+                        // Old links: Appearance lives on Home, AI on System (as in settings/viewer.blade.php).
+                        const page = { appearance: 'aside', ai: 'system' }[raw] ?? raw;
                         return VALID_SETTINGS_SECTIONS.includes(page) ? page : 'aside';
                     } catch (e) {
                         return 'aside';
