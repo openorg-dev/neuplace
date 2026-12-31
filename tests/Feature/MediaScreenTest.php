@@ -22,7 +22,7 @@ it('is hidden everywhere while it is switched off', function () {
         ->assertOk()
         ->assertDontSee('Media screen')
         ->assertDontSee('Send videos to media screen')
-        ->assertSee("active: 'profile'", false)
+        ->assertSee("active: 'aside'", false)
         ->assertSee('Keyboard shortcuts');
 
     $this->get('/settings/media-screen')

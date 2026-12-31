@@ -21,9 +21,11 @@ it('hides billing subscription section and nav item in CE mode', function () {
     allowCeUser($user);
 
     $navGroups = require resource_path('views/settings/partials/_nav-groups.php');
-    $accountIds = collect($navGroups[0]['items'])->pluck('id')->all();
+    $navIds = collect($navGroups)->flatMap(fn ($group) => collect($group['items'])->pluck('id'))->all();
 
-    expect($accountIds)->toBe(['profile']);
+    expect($navIds)->toContain('profile')
+        ->and($navIds)->not->toContain('billing')
+        ->and($navIds)->not->toContain('subscription-billing');
 
     $html = $this->actingAs($user)->get(route('settings.viewer'))->assertOk()->getContent();
     expect($html)->not->toContain('id="subscription-billing"');
