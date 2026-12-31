@@ -1,6 +1,6 @@
-<div class="space-y-8">
-  <div class="space-y-2">
-    <flux:heading size="lg">Feed</flux:heading>
+<div class="flex flex-col gap-10">
+  <x-ui.settings.group>
+    <x-ui.settings.group-title>Feed</x-ui.settings.group-title>
     <x-ui.settings.card>
       <x-ui.settings.row
         title="Pulse"
@@ -28,10 +28,10 @@
         </x-slot:action>
       </x-ui.settings.row>
     </x-ui.settings.card>
-  </div>
+  </x-ui.settings.group>
 
-  <div class="space-y-2">
-    <flux:heading size="lg">Sidebar</flux:heading>
+  <x-ui.settings.group>
+    <x-ui.settings.group-title>Sidebar</x-ui.settings.group-title>
     <x-ui.settings.card>
     @foreach ($widgets as $index => $widget)
       @php
@@ -56,7 +56,7 @@
       <x-ui.settings.row
         :title="$title"
         :description="$description"
-        :class="$isDisabledByTagging ? 'opacity-60' : ''"
+        :disabled="$isDisabledByTagging"
         wire:key="aside-setting-row-{{ $type }}"
       >
         <x-slot:action>
@@ -84,26 +84,27 @@
             </flux:button>
 
             @if ($isCustomizable)
-              <flux:button
-                variant="ghost"
-                size="sm"
-                square
-                wire:click="openCustomEditor"
-                :disabled="! $this->usesAutoTagging"
-                aria-label="Edit topic widget"
-              >
-                <x-phosphor-pencil-simple class="size-4" />
-              </flux:button>
+              <flux:dropdown align="end">
+                <flux:button
+                  variant="ghost"
+                  size="sm"
+                  square
+                  title="{{ __('Actions for :title', ['title' => $title]) }}"
+                  aria-label="{{ __('Actions for :title', ['title' => $title]) }}"
+                >
+                  <x-phosphor-dots-three-bold class="size-4" />
+                </flux:button>
 
-              <flux:button
-                variant="ghost"
-                size="sm"
-                square
-                wire:click="removeCustomWidget"
-                aria-label="Remove topic widget"
-              >
-                <x-phosphor-trash class="size-4" />
-              </flux:button>
+                <flux:menu>
+                  <flux:menu.item wire:click="openCustomEditor" :disabled="! $this->usesAutoTagging">
+                    Edit topic widget
+                  </flux:menu.item>
+                  <flux:menu.separator />
+                  <flux:menu.item variant="danger" wire:click="removeCustomWidget">
+                    Remove topic widget
+                  </flux:menu.item>
+                </flux:menu>
+              </flux:dropdown>
             @endif
 
             <flux:switch
@@ -121,7 +122,7 @@
       <x-ui.settings.row
         title="{{ __('Custom topic widget') }}"
         :description="$this->usesAutoTagging ? __('Show sources from topics you pick.') : __('Enable \'Describe my sources\' in Content settings to add a topic widget.')"
-        :class="! $this->usesAutoTagging ? 'opacity-60' : ''"
+        :disabled="! $this->usesAutoTagging"
       >
         <x-slot:action>
           <flux:button
@@ -136,11 +137,11 @@
       </x-ui.settings.row>
     @endif
     </x-ui.settings.card>
-  </div>
+  </x-ui.settings.group>
 
   @if ($editingCustom)
     <x-ui.settings.card>
-      <div class="p-6 space-y-6">
+      <div class="px-6 py-4 space-y-6">
         <div class="space-y-2">
           <flux:heading>{{ $this->hasCustomWidget ? __('Edit topic widget') : __('Add topic widget') }}</flux:heading>
           <flux:text variant="subtle">{{ __('Pick 1 to 5 topics. Active sources from those topics will appear in your home sidebar.') }}</flux:text>
@@ -186,7 +187,7 @@
         </div>
 
         <div class="flex items-center justify-end gap-2">
-          <flux:button variant="ghost" wire:click="cancelCustomEditor">{{ __('Cancel') }}</flux:button>
+          <flux:button variant="filled" wire:click="cancelCustomEditor">{{ __('Cancel') }}</flux:button>
           <flux:button variant="primary" wire:click="saveCustomWidget">{{ __('Save widget') }}</flux:button>
         </div>
       </div>

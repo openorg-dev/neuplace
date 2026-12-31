@@ -20,6 +20,11 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Once;
 use Livewire\Livewire;
 
+function homeAlwaysVisibleHeadingAt(string $html, string $title): int|false
+{
+    return preg_match('/data-flux-heading[^>]*>(?:\s|<!--.*?-->)*'.preg_quote($title, '/').'\s*</', $html, $m, PREG_OFFSET_CAPTURE) ? $m[0][1] : false;
+}
+
 function homeAlwaysVisibleResetPulseSingletons(): void
 {
     app()->forgetInstance(PulseEngine::class);
@@ -542,4 +547,35 @@ it('walks Watchlist from items to empty state and back to items without hide-for
         ->assertDontSee('Your watched sources are quiet right now.');
 
     expect($reappeared->get('watchlist'))->not->toBeEmpty();
+});
+
+it('puts each empty message next to its section title, not under the desert scene', function () {
+    $user = User::factory()->create([
+        'created_at' => now()->subDays(60),
+        'preferences' => ['home_feed' => ['pulse' => true, 'spotlight' => true]],
+    ]);
+
+    $html = Livewire::actingAs($user)->test(UserUpdates::class)->call('loadFeeds')->html();
+
+    // Title, then its message, then the scene: in Spotlight and in Watchlist.
+    foreach (['Spotlight' => 'No recommendations yet.', 'Watchlist' => 'All caught up.'] as $title => $message) {
+        $titleAt = homeAlwaysVisibleHeadingAt($html, $title);
+        $messageAt = strpos($html, $message, $titleAt);
+        $sceneAt = strpos($html, 'pulse-cactus', $titleAt);
+
+        expect($titleAt)->not->toBeFalse()
+            ->and($messageAt)->toBeGreaterThan($titleAt)
+            ->and($sceneAt)->toBeGreaterThan($messageAt);
+    }
+
+    // The scene itself carries no message.
+    $this->blade('<x-ui.section-empty />')
+        ->assertDontSee('All caught up.')
+        ->assertDontSee('No recommendations yet.');
+
+    $pulse = Livewire::actingAs($user)->test(PulseFeed::class)->html();
+    $pulseTitleAt = homeAlwaysVisibleHeadingAt($pulse, 'Pulse');
+    $pulseMessageAt = strpos($pulse, 'No recommendations yet.');
+    expect($pulseMessageAt)->toBeGreaterThan($pulseTitleAt)
+        ->and(strpos($pulse, 'pulse-cactus'))->toBeGreaterThan($pulseMessageAt);
 });

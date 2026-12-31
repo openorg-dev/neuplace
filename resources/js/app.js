@@ -1447,16 +1447,18 @@ document.addEventListener("alpine:init", () => {
             for (let i = this.stack.length - 1; i >= 0; i--) {
                 const layer = this.stack[i];
                 if (layer && layer.type === 'list' && layer.context === 'settings') {
-                    if (!layer.url) return 'profile';
+                    if (!layer.url) return 'aside';
                     try {
-                        const page = new URL(layer.url, window.location.origin).searchParams.get('page');
-                        return VALID_SETTINGS_SECTIONS.includes(page) ? page : 'profile';
+                        const raw = new URL(layer.url, window.location.origin).searchParams.get('page');
+                        // Old links: Appearance lives on Home, AI on System (as in settings/viewer.blade.php).
+                        const page = { appearance: 'aside', ai: 'system' }[raw] ?? raw;
+                        return VALID_SETTINGS_SECTIONS.includes(page) ? page : 'aside';
                     } catch (e) {
-                        return 'profile';
+                        return 'aside';
                     }
                 }
             }
-            return 'profile';
+            return 'aside';
         },
     });
 

@@ -127,7 +127,7 @@ new class extends Component {
   }
 }; ?>
 
-<section class="w-full" x-data="{ uploading: false }" x-on:livewire-upload-start="uploading = true"
+<section class="w-full flex flex-col gap-4" x-data="{ uploading: false }" x-on:livewire-upload-start="uploading = true"
   x-on:livewire-upload-finish="uploading = false">
 
   <x-ui.settings.card>
@@ -160,17 +160,11 @@ new class extends Component {
   </x-ui.settings.card>
 
   @error('background')
-    <div class="mt-4 flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-xl animate-fade-in">
-      <x-phosphor-warning-fill class="size-4 text-red-400" />
-      <flux:text size="sm" color="red">{{ $message }}</flux:text>
-    </div>
+    <flux:text color="red" class="px-6">{{ $message }}</flux:text>
   @enderror
 
   @if ($status)
-    <div class="mt-4 flex items-center gap-2 p-3 bg-teal-500/10 border border-teal-500/20 rounded-xl animate-fade-in">
-      <x-phosphor-sparkle-fill class="size-4 text-teal-400" />
-      <flux:text size="sm" color="teal">{{ $status }}</flux:text>
-    </div>
+    <flux:text color="green" class="px-6">{{ $status }}</flux:text>
   @endif
 
 </section>

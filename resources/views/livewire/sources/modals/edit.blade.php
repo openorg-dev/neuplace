@@ -1,11 +1,11 @@
 <section class="w-full">
-  <x-ui.settings.group-title>{{ __('Edit source') }}</x-ui.settings.group-title>
+  <x-ui.settings.group-title class="pb-4">{{ __('Edit source') }}</x-ui.settings.group-title>
   <x-ui.settings.card>
-    <form id="edit-source-form" method="post" wire:submit="save" class="w-full divide-y divide-white/5">
+    <form id="edit-source-form" method="post" wire:submit="save" class="w-full">
       @csrf
 
       @if ($source && $source->exists)
-        <x-ui.settings.group>
+        <div>
 
           <x-ui.settings.row title="Name">
             <x-slot:descriptionSlot>
@@ -45,17 +45,17 @@
               @endif
             </x-slot:descriptionSlot>
           </x-ui.settings.row>
-        </x-ui.settings.group>
+        </div>
 
         {{-- Purpose is shown here because it stands alone on the source details screen, whereas it is hidden in lists and headers to avoid confusion beside clickable topic pills. --}}
         @if (auth()->user()?->usesAutoTagging() && ($source->topic || $source->purpose))
-          <x-ui.settings.group>
+          <div>
             <x-ui.settings.row title="How this source is described">
               <x-slot:descriptionSlot>
                 <x-sources.tags :source="$source->toArray()" size="sm" asButton="true" :showPurpose="true" />
               </x-slot:descriptionSlot>
             </x-ui.settings.row>
-          </x-ui.settings.group>
+          </div>
         @endif
       @else
         <x-ui.settings.row title="Loading..." />

@@ -1,5 +1,6 @@
-{{-- Empty state for a home section (Pulse, Spotlight): a small desert scene in a dotted row. --}}
-@props(['message'])
+{{-- Empty state for a home section (Pulse, Spotlight, Watchlist): a small desert scene in a dotted row.
+     The message sits next to the section title; pass one only where there is no title. --}}
+@props(['message' => null])
 
   @once
   <style @cspNonce>
@@ -106,9 +107,11 @@
         </g>
       </svg>
 
-      <flux:text variant="subtle" size="sm">
-        {{ $message }}
-      </flux:text>
+      @if ($message)
+        <flux:text variant="subtle" size="sm">
+          {{ $message }}
+        </flux:text>
+      @endif
       {{ $slot }}
     </div>
   </x-ui.list-card>

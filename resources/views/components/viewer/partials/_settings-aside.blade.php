@@ -4,8 +4,9 @@
   $aiNeedsAttention = auth()->user()?->can('ce-admin') && app(\App\Services\Ai\AiConnectionHealth::class)->needsAttention();
 @endphp
 
-@foreach ($settingsNavGroups as $group)
-  <x-ui.aside.group :heading="$group['label']" :sub="true">
+{{-- One list: the groups carry no heading, so a gap between them would only read as a stray space. --}}
+<x-ui.aside.group>
+  @foreach ($settingsNavGroups as $group)
     @foreach ($group['items'] as $item)
       <x-ui.aside.item
         active="$store.stackViewer.activeSettingsSection === '{{ $item['id'] }}'"
@@ -17,25 +18,24 @@
             <x-ui.settings.attention-mark />
           </x-slot:trailing>
         @endif
-        @if ($item['id'] === 'ai')
-          <x-slot:trailing>
-            <x-ui.settings.attention-mark :show="$aiNeedsAttention" event="ai-attention-changed" />
-          </x-slot:trailing>
-        @endif
         @if ($item['id'] === 'media-screen')
           <x-slot:trailing>
             <flux:badge size="sm" color="zinc">Beta</flux:badge>
           </x-slot:trailing>
         @endif
-        @if ($item['id'] === 'system' && auth()->user()?->can('ce-admin') && app(\App\Services\Ce\CeUpdateService::class)->isUpdateAvailable())
+        @if ($item['id'] === 'system')
+          {{-- One trailing slot: the AI attention mark and the update badge share it. --}}
           <x-slot:trailing>
-            <flux:badge size="sm" color="blue">Update</flux:badge>
+            <x-ui.settings.attention-mark :show="$aiNeedsAttention" event="ai-attention-changed" />
+            @if (auth()->user()?->can('ce-admin') && app(\App\Services\Ce\CeUpdateService::class)->isUpdateAvailable())
+              <flux:badge size="sm" color="blue">Update</flux:badge>
+            @endif
           </x-slot:trailing>
         @endif
       </x-ui.aside.item>
     @endforeach
-  </x-ui.aside.group>
-@endforeach
+  @endforeach
+</x-ui.aside.group>
 
 <x-slot:footer>
   {{-- Kept in the fixed footer above Logout so Trash stays visible without scrolling. --}}

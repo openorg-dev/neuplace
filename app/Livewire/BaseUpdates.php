@@ -961,12 +961,11 @@ abstract class BaseUpdates extends BaseComponent
     #[On('updates.sync.completed')]
     public function onSyncCompleted(int $userId, array $stats, array $affectedSourceIds): void
     {
+        // Nothing for this list: skip the render. Every render makes the browser parse the
+        // whole list again, and each parsed Flux tooltip keeps that copy alive.
+        if ($userId !== auth()->id() || ($stats['new_updates'] ?? 0) === 0) {
+            $this->skipRender();
 
-        if ($userId !== auth()->id()) {
-            return;
-        }
-
-        if (($stats['new_updates'] ?? 0) === 0) {
             return;
         }
 
@@ -980,10 +979,14 @@ abstract class BaseUpdates extends BaseComponent
             empty($affectedSourceIds) ||
             ! in_array($this->sourceId, $affectedSourceIds, true)
         ) {
+            $this->skipRender();
+
             return;
         }
 
         if (($stats['new_updates'] ?? 0) === 0) {
+            $this->skipRender();
+
             return;
         }
 

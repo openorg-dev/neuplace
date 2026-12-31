@@ -335,7 +335,7 @@ it('omits the trigger and actions cluster when sourceId is null while keeping nu
         ->not->toContain('Disable Source');
 });
 
-it('toggles favorite on, undoes it, and drops the source from favorites mode on unfavorite', function (): void {
+it('toggles favorite on, undoes it, and keeps the row on Favorites until the page reloads', function (): void {
     $user = User::factory()->create();
     $this->actingAs($user);
 
@@ -389,6 +389,11 @@ it('toggles favorite on, undoes it, and drops the source from favorites mode on 
             ids: [$source->id],
             data: ['isFavorite' => false]
         )
+        ->assertSee('Favorite Journey Article');
+
+    // A fresh visit no longer lists it.
+    Livewire::test(UserUpdates::class, ['mode' => 'favorites'])
+        ->call('loadFeeds')
         ->assertDontSee('Favorite Journey Article');
 
     // Off -> On again
@@ -933,4 +938,49 @@ it('renders the Save toggle inside the actions cluster as first or last button a
 
     expect($insideTray)->toBeFalse('Expected Play button to remain outside the actions tray')
         ->and($hasHoverRevealAncestor)->toBeFalse('Expected Play button to be visible at rest, after the date in the subject line');
+});
+
+it('keeps an unwatched row on the Watchlist page until the page reloads, so the click can be undone', function (): void {
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $source = Source::factory()->create(['source_name' => 'Watch Undo Feed']);
+    UserSourceSetting::create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+        'watchlist_type' => null,
+    ]);
+    ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Watch Undo Article',
+        'sent_at' => now()->subMinutes(10),
+        'read_at' => null,
+    ]);
+
+    $toggle = fn (bool $active) => Livewire::test(GlobalWatchlistHandler::class)
+        ->dispatch('toggle-watchlist', sourceId: $source->id)
+        ->assertDispatched('business.list.status.changed', action: 'items_watchlist_toggled', ids: [$source->id], data: ['isWatchlistActive' => $active]);
+    $subjects = fn ($component) => collect($component->get('watchlist'))->pluck('subject')->all();
+
+    $toggle(true);
+    $page = Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])->call('loadFeeds');
+    expect($subjects($page))->toContain('Watch Undo Article');
+
+    // Unwatch from the page: the row stays.
+    $toggle(false);
+    $page->dispatch('business.list.status.changed', action: 'items_watchlist_toggled', ids: [$source->id], data: ['isWatchlistActive' => false]);
+    expect($subjects($page))->toContain('Watch Undo Article');
+
+    // Undo: still there.
+    $toggle(true);
+    $page->dispatch('business.list.status.changed', action: 'items_watchlist_toggled', ids: [$source->id], data: ['isWatchlistActive' => true]);
+    expect($subjects($page))->toContain('Watch Undo Article');
+
+    // Unwatch again, then a fresh visit no longer lists it.
+    $toggle(false);
+    $page->dispatch('business.list.status.changed', action: 'items_watchlist_toggled', ids: [$source->id], data: ['isWatchlistActive' => false]);
+    expect($subjects($page))->toContain('Watch Undo Article');
+    expect($subjects(Livewire::test(UserUpdates::class, ['mode' => 'watchlist'])->call('loadFeeds')))->not->toContain('Watch Undo Article');
 });

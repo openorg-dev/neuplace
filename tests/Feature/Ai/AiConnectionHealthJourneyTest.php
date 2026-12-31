@@ -114,7 +114,7 @@ it('walks the owner through not configured, rejected key, healthy key, consent, 
         ->assertSet('showAutoTaggingModal', false)
         ->assertSet('auto_tagging', false);
 
-    expect($content->html())->toContain(route('settings.index', ['page' => 'ai']));
+    expect($content->html())->toContain(route('settings.index', ['page' => 'system']));
     Bus::assertNotDispatched(BackfillSourceClassificationJob::class);
     Http::assertNothingSent();
 

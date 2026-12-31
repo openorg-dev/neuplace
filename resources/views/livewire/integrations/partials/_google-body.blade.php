@@ -1,10 +1,8 @@
-  <div class="space-y-8 mt-6">
+  <div class="flex flex-col gap-10">
 
     {{-- Gmail Section --}}
-    <section>
-      <div class="mb-3">
-        <flux:heading size="{{ $embedded ? 'lg' : 'xl' }}">Gmail</flux:heading>
-      </div>
+    <x-ui.settings.group>
+      <x-ui.settings.group-title>Gmail</x-ui.settings.group-title>
       <x-ui.settings.card>
         @php
           $gmailDesc = 'Connect your Google account to enable email synchronization.';
@@ -29,7 +27,7 @@
           @endif
         </x-slot:titleSuffix>
         <x-slot:action>
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-4">
             @if ($gmailProblem)
               <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'basic']) }}" variant="primary" target="_top">Reconnect</flux:button>
             @endif
@@ -39,7 +37,7 @@
               @endif
               <form action="{{ route('integration.pause', ['provider' => 'gmail']) }}" method="POST" target="_top">
                 @csrf
-                <flux:button type="submit" size="sm" variant="ghost" class="!text-red-400 hover:!bg-red-900/20">Disconnect</flux:button>
+                <flux:button type="submit" size="sm" variant="filled">Disconnect</flux:button>
               </form>
             @elseif (! $gmailProblem)
               <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'basic']) }}" variant="primary" target="_top">Connect</flux:button>
@@ -48,18 +46,22 @@
         </x-slot:action>
       </x-ui.settings.row>
 
-        {{-- Gmail Options --}}
-        @if ($gmailActive)
-          <livewire:integrations.gmail-category-selection wire:key="gmail-category-settings" :is-onboarding="false" :integration="$gmailIntegration" />
-        @endif
       </x-ui.settings.card>
-    </section>
+    </x-ui.settings.group>
+
+    {{-- Gmail categories: their own block, so the switches don't read as part of the connection --}}
+    @if ($gmailActive)
+      <x-ui.settings.group>
+        <x-ui.settings.group-title>Gmail categories</x-ui.settings.group-title>
+        <x-ui.settings.card>
+          <livewire:integrations.gmail-category-selection wire:key="gmail-category-settings" :is-onboarding="false" :integration="$gmailIntegration" />
+        </x-ui.settings.card>
+      </x-ui.settings.group>
+    @endif
 
     {{-- YouTube Section --}}
-    <section class="mt-10">
-      <div class="mb-3">
-        <flux:heading size="{{ $embedded ? 'lg' : 'xl' }}">YouTube</flux:heading>
-      </div>
+    <x-ui.settings.group>
+      <x-ui.settings.group-title>YouTube</x-ui.settings.group-title>
       <x-ui.settings.card>
         @php
           $ytDesc = 'Connect your YouTube account to import your subscriptions as RSS sources.';
@@ -87,12 +89,12 @@
           @endif
         </x-slot:titleSuffix>
         <x-slot:action>
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-4">
             @if ($youtubeProblem)
               <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'youtube']) }}" variant="primary" target="_top">Reconnect</flux:button>
               @if ($youtubeActive || $youtubePending)
                 <flux:modal.trigger name="youtube-disconnect">
-                  <flux:button size="sm" variant="ghost">Pause</flux:button>
+                  <flux:button size="sm" variant="filled">Pause</flux:button>
                 </flux:modal.trigger>
               @endif
             @elseif ($youtubePaused)
@@ -106,7 +108,7 @@
                 <flux:button size="sm" href="{{ route('integrations.youtube') }}" variant="primary" target="_top">Complete Setup</flux:button>
               @endif
               <flux:modal.trigger name="youtube-disconnect">
-                <flux:button size="sm" variant="ghost">Pause</flux:button>
+                <flux:button size="sm" variant="filled">Pause</flux:button>
               </flux:modal.trigger>
             @else
               <flux:button size="sm" href="{{ route('google.connect', ['scope' => 'youtube']) }}" variant="primary" target="_top">Connect</flux:button>
@@ -116,22 +118,20 @@
       </x-ui.settings.row>
       </x-ui.settings.card>
       @if ($youtubeCleanupNote)
-        <flux:text size="sm" variant="subtle" class="mt-3 px-4 md:px-5">
+        <flux:text class="px-6">
           {{ $youtubeCleanupNote }}
           @if ($youtubePaused)
             {{-- Inline flux:text does not set data-color itself; the link needs it to take the colour. --}}
-            <flux:text inline size="sm" color="red" data-color="red"><flux:link href="#" role="button" x-data x-on:click.prevent="$dispatch('modal-show', { name: 'youtube-remove-channels' })">{{ __('Remove all channels') }}</flux:link></flux:text>
+            <flux:text inline color="red" data-color="red"><flux:link href="#" role="button" x-data x-on:click.prevent="$dispatch('modal-show', { name: 'youtube-remove-channels' })">{{ __('Remove all channels') }}</flux:link></flux:text>
           @endif
         </flux:text>
       @endif
-    </section>
+    </x-ui.settings.group>
 
     {{-- Danger Zone / Account Access --}}
     @if ($gmailIntegration || $youtubeIntegration)
-      <section class="pt-10">
-        <div class="mb-3">
-          <flux:heading size="{{ $embedded ? 'lg' : 'xl' }}">Account Access</flux:heading>
-        </div>
+      <x-ui.settings.group>
+        <x-ui.settings.group-title>Account Access</x-ui.settings.group-title>
         <x-ui.settings.card type="danger">
           <x-ui.settings.row type="danger" title="Revoke all Google permissions" description="Disabling both Gmail and YouTube sync simultaneously.">
           <x-slot:action>
@@ -141,7 +141,7 @@
           </x-slot:action>
         </x-ui.settings.row>
         </x-ui.settings.card>
-      </section>
+      </x-ui.settings.group>
     @endif
 
   </div>

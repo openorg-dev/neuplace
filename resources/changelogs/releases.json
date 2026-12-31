@@ -1,5 +1,18 @@
 [
   {
+    "version": "v0.9.4",
+    "date": "2026-12-31",
+    "audience": "all",
+    "features": [
+      "settings_menu",
+      "empty_state_title",
+      "keep_unfavorited_rows",
+      "sync_memory_fix",
+      "logo_refresh"
+    ],
+    "highlight": false
+  },
+  {
     "version": "v0.9.3",
     "date": "2026-12-28",
     "audience": "all",
