@@ -4,6 +4,10 @@
     <div class="flex items-center gap-4 mb-4">
       <x-ui.section-header title="Pulse" margin-bottom="" />
 
+      @if (count($pulseInsights) === 0)
+        <flux:text variant="subtle">{{ $hasRecentActivity ? __('All caught up.') : __('No recommendations yet.') }}</flux:text>
+      @endif
+
       <div>
         @if ($hasNewItems)
           <x-ui.new-items-banner wire:click="applyNewItems" />
@@ -75,10 +79,8 @@
         </x-ui.list-card>
       @endforeach
     </div>
-  @elseif ($hasRecentActivity)
-    <x-ui.section-empty :message="__('All caught up.')" />
   @else
-    <x-ui.section-empty :message="__('No recommendations yet.')" />
+    <x-ui.section-empty />
   @endif
   </section>
 </div>

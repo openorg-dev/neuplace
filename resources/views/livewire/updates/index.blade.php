@@ -108,6 +108,10 @@
 
             <x-ui.section-header title="Spotlight" margin-bottom="" />
 
+            @if (! $spotlightLearningEndsAt && $spotlightCount === 0)
+              <flux:text variant="subtle">{{ $spotlightInitialCount > 0 ? __('All caught up.') : __('No recommendations yet.') }}</flux:text>
+            @endif
+
             <div>
               @if ($spotlightPendingCount > 0)
                 <x-ui.new-items-banner wire:click="refreshSpotlight" />
@@ -132,11 +136,7 @@
 
           {{-- Empty State (Caught Up / No Recommendations Yet) --}}
           @if ($spotlightCount === 0)
-            @if ($spotlightInitialCount > 0)
-              <x-ui.section-empty :message="__('All caught up.')" />
-            @else
-              <x-ui.section-empty :message="__('No recommendations yet.')" />
-            @endif
+            <x-ui.section-empty />
           @endif
 
           @if ($spotlightCount > 0)
@@ -164,7 +164,14 @@
 
         <section class="flex flex-col">
 
-          <x-ui.section-header title="Watchlist" />
+          @php $watchlistEmpty = ! (isset($watchlist) && count($watchlist) > 0); @endphp
+          <div class="flex items-center gap-4 mb-4">
+            <x-ui.section-header title="Watchlist" margin-bottom="" />
+
+            @if ($watchlistEmpty)
+              <flux:text variant="subtle">{{ __('All caught up.') }}</flux:text>
+            @endif
+          </div>
 
           @if (isset($watchlist) && count($watchlist) > 0)
             <div class="mb-2">
@@ -179,7 +186,7 @@
               ])
             </div>
           @else
-            <x-ui.section-empty :message="__('All caught up.')" />
+            <x-ui.section-empty />
           @endif
 
           @if ($this->hasWatchedSources)
