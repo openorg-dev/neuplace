@@ -107,6 +107,16 @@ class UserUpdates extends BaseUpdates
                 return;
             }
 
+            // On the Favorites and Watchlist pages a row stays until the page is reloaded, as on
+            // Saved: a mistaken click can be undone from the same row.
+            if (in_array($this->mode, ['favorites', 'watchlist'], true)) {
+                if ($userId = Auth::id()) {
+                    app(WatchlistService::class)->clearCache($userId);
+                }
+
+                return;
+            }
+
             $savedNavIds = $this->navigationIds;
             $savedIndex = $this->currentIndex;
             $savedItem = $this->update_item;
