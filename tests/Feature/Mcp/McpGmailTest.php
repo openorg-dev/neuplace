@@ -156,7 +156,7 @@ it('shares only title and masked sender domain for Gmail items when Gmail is on,
         'user_id' => $user->id,
         'source_id' => $customAddressSource->id,
         'status' => 'active',
-        'custom_name' => 'digest@sub.domain.org',
+        'custom_name' => 'digest@sub.example.org',
     ]);
 
     $mail = ExtractedEmail::factory()->create([
@@ -176,7 +176,7 @@ it('shares only title and masked sender domain for Gmail items when Gmail is on,
         'subject' => 'GmailOnProbe Custom Sender',
         'summary' => 'AnotherSummaryNeedle',
         'body' => '<p>AnotherBodyNeedle</p>',
-        'original_url' => 'https://sub.domain.org/item',
+        'original_url' => 'https://sub.example.org/item',
         'sent_at' => now()->subMinutes(2),
     ]);
 
@@ -195,11 +195,11 @@ it('shares only title and masked sender domain for Gmail items when Gmail is on,
         ->and($first['source'])->toBe('example.com')
         ->and($first['has_content'])->toBeFalse()
         ->and($first['url'])->toBeNull()
-        ->and($second['source'])->toBe('sub.domain.org');
+        ->and($second['source'])->toBe('sub.example.org');
 
     $rawLatest = json_encode($latest);
     expect($rawLatest)->not->toContain('news@example.com')
-        ->and($rawLatest)->not->toContain('digest@sub.domain.org');
+        ->and($rawLatest)->not->toContain('digest@sub.example.org');
 
     $item = gmailCallTool($plain, 'get_item', ['id' => $mail->public_id]);
     expect($item['title'])->toBe('GmailOnProbe Weekly Digest')
@@ -350,7 +350,7 @@ it('shows the plain-http warning only for non-localhost http addresses', functio
     $warning = 'This address is not encrypted. Use HTTPS when you connect from another device.';
     $path = route('settings.viewer', ['page' => 'system'], false);
 
-    $this->get('http://192.168.1.50'.$path)
+    $this->get('http://neuplace.example.com'.$path)
         ->assertOk()
         ->assertSee($warning);
 
@@ -358,7 +358,6 @@ it('shows the plain-http warning only for non-localhost http addresses', functio
         'http://localhost'.$path,
         'http://127.0.0.1'.$path,
         'http://[::1]'.$path,
-        'https://192.168.1.50'.$path,
         'https://neuplace.example.com'.$path,
     ] as $safeUrl) {
         $this->get($safeUrl)
@@ -423,7 +422,7 @@ it('reduces every email address in a Gmail title or sender name to its domain an
     ['Jane jane.doe+x@mail.example.com', 'Jane mail.example.com'],
     ['Invoice for jane@example.com and joe@example.org', 'Invoice for example.com and example.org'],
     ['Jane (jane@example.com)', 'Jane (example.com)'],
-    ['ayşe@örnek.com', 'örnek.com'],
+    ['renée@éxample.com', 'éxample.com'],
     ['jane＠example.com', 'example.com'],
     ['jane&#64;example.com', 'example.com'],
     ['"jane doe"@example.com', 'example.com'],

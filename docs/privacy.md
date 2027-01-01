@@ -10,7 +10,7 @@ Neuplace Community Edition runs on your own server.
 ## User Account Data
 
 - **Stored fields:** `name`, `email`, `timezone`, `google_id`, `avatar`, `retention_settings`, `preferences`, `last_synced_at`, and authentication fields.
-- **Deletion:** Users can delete their account from Settings. The user row is hard-deleted, Google OAuth tokens are revoked at Google first, and related records (`extracted_emails`, `google_tokens`, per-user source settings, favorites, reminders, notifications, pulse events) are removed via `ON DELETE CASCADE`. Shared `sources` with no remaining subscribers or references are pruned by `OrphanSourceService`.
+- **Deletion:** Users can delete their account from Settings. The user row is hard-deleted, Google OAuth tokens are revoked at Google first, and related records (`extracted_emails`, `google_tokens`, per-user source settings, favorites, reminders, notifications, pulse events, MCP tokens) are removed via `ON DELETE CASCADE`. Shared `sources` with no remaining subscribers or references are pruned by `OrphanSourceService`.
 
 ## Gmail Integration
 
