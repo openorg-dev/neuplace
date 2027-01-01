@@ -7,7 +7,7 @@ use App\Models\User;
 use App\Models\UserSourceSetting;
 use Illuminate\Support\Str;
 
-function issueHygieneToken(User $user, array $topics = ['ai_data_science']): string
+function issueHygieneToken(User $user, array $collections = ['ai_data_science']): string
 {
     $plainText = 'np_mcp_'.Str::random(40);
 
@@ -16,7 +16,7 @@ function issueHygieneToken(User $user, array $topics = ['ai_data_science']): str
         'name' => 'Hygiene Token',
         'token_hash' => hash('sha256', $plainText),
         'last_four' => substr($plainText, -4),
-        'topics' => $topics,
+        'collections' => $collections,
         'expires_at' => now()->addDays(90),
     ]);
 
@@ -37,22 +37,22 @@ function callTool(string $plainToken, string $name, array $arguments)
 }
 
 it('validates since and limit arguments and never echoes user input in errors', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
     $plain = issueHygieneToken($user);
 
     $badSince = callTool($plain, 'latest_items', [
-        'topic' => 'ai_data_science',
+        'collection' => 'ai_data_science',
         'since' => 'malformed-date-marker-xyz',
     ])->assertOk()->assertJsonPath('result.isError', true);
 
     expect(collect($badSince->json('result.content'))->pluck('text')->implode("\n"))
         ->not->toContain('malformed-date-marker-xyz');
 
-    callTool($plain, 'latest_items', ['topic' => 'ai_data_science', 'limit' => 51])
+    callTool($plain, 'latest_items', ['collection' => 'ai_data_science', 'limit' => 51])
         ->assertOk()->assertJsonPath('result.isError', true);
 
-    callTool($plain, 'latest_items', ['topic' => 'ai_data_science', 'limit' => 0])
+    callTool($plain, 'latest_items', ['collection' => 'ai_data_science', 'limit' => 0])
         ->assertOk()->assertJsonPath('result.isError', true);
 
     callTool($plain, 'search', ['query' => 'ai', 'limit' => 21])
@@ -66,7 +66,7 @@ it('validates since and limit arguments and never echoes user input in errors', 
 });
 
 it('escapes LIKE wildcards in search queries', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
     $source = Source::factory()->create(['topic' => 'ai_data_science']);
@@ -111,7 +111,7 @@ it('escapes LIKE wildcards in search queries', function () {
 });
 
 it('sanitizes HTML and control characters, caps lengths, filters unsafe URLs, and omits private fields', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
     $source = Source::factory()->create(['topic' => 'ai_data_science']);

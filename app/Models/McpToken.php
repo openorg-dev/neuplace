@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Tagging\TaggingVocabulary;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,12 +18,39 @@ class McpToken extends Model
 
     public const DEFAULT_EXPIRY_DAYS = 90;
 
+    public const COLLECTION_FAVORITES = 'favorites';
+
+    public const COLLECTION_WATCHLIST = 'watchlist';
+
+    public const COLLECTION_SAVED = 'saved';
+
+    public const COLLECTION_ALL = 'all';
+
+    /**
+     * @var list<string>
+     */
+    public const FIXED_COLLECTIONS = [
+        self::COLLECTION_FAVORITES,
+        self::COLLECTION_WATCHLIST,
+        self::COLLECTION_SAVED,
+        self::COLLECTION_ALL,
+    ];
+
+    /**
+     * @var list<string>
+     */
+    public const DEFAULT_COLLECTIONS = [
+        self::COLLECTION_FAVORITES,
+        self::COLLECTION_WATCHLIST,
+        self::COLLECTION_SAVED,
+    ];
+
     protected $fillable = [
         'user_id',
         'name',
         'token_hash',
         'last_four',
-        'topics',
+        'collections',
         'include_email_text',
         'last_used_at',
         'expires_at',
@@ -36,12 +64,36 @@ class McpToken extends Model
     protected function casts(): array
     {
         return [
-            'topics' => 'array',
+            'collections' => 'array',
             'include_email_text' => 'boolean',
             'last_used_at' => 'datetime',
             'expires_at' => 'datetime',
             'revoked_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function fixedCollectionLabels(): array
+    {
+        return [
+            self::COLLECTION_FAVORITES => 'Favorites',
+            self::COLLECTION_WATCHLIST => 'Watchlist',
+            self::COLLECTION_SAVED => 'Saved',
+            self::COLLECTION_ALL => 'All updates',
+        ];
+    }
+
+    public static function collectionLabel(string $key, TaggingVocabulary $vocabulary): ?string
+    {
+        $fixed = self::fixedCollectionLabels();
+
+        if (isset($fixed[$key])) {
+            return $fixed[$key];
+        }
+
+        return $vocabulary->tagLabel($key);
     }
 
     public function user(): BelongsTo

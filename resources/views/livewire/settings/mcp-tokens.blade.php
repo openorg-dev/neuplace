@@ -46,12 +46,10 @@
     <x-ui.settings.card>
       <x-ui.settings.row
         :title="__('Read-only MCP tokens')"
-        :description="__('Let AI agents read items from selected topics over the Model Context Protocol.')"
+        :description="__('Let AI agents read items from selected collections over the Model Context Protocol.')"
       >
         <x-slot:action>
-          <flux:modal.trigger name="mcp-create-token">
-            <flux:button size="sm" variant="primary">{{ __('Create token') }}</flux:button>
-          </flux:modal.trigger>
+          <flux:button size="sm" variant="primary" wire:click="startCreate">{{ __('Create token') }}</flux:button>
         </x-slot:action>
       </x-ui.settings.row>
 
@@ -68,10 +66,10 @@
 
           <x-slot:descriptionSlot>
             <div class="flex flex-wrap items-center gap-2">
-              @foreach ($token->topics ?? [] as $topicKey)
-                @php($label = $vocabulary->tagLabel($topicKey))
+              @foreach ($token->collections ?? [] as $collectionKey)
+                @php($label = \App\Models\McpToken::collectionLabel($collectionKey, $vocabulary))
                 @if ($label)
-                  <flux:badge size="sm" color="zinc" inset="top bottom">{{ $label }}</flux:badge>
+                  <flux:badge size="sm" color="zinc" inset="top bottom">{{ __($label) }}</flux:badge>
                 @endif
               @endforeach
               @if ($token->include_email_text)
@@ -93,14 +91,23 @@
           </x-slot:descriptionSlot>
 
           <x-slot:action>
-            <flux:button
-              size="sm"
-              variant="danger"
-              wire:click="revokeToken({{ $token->id }})"
-              wire:confirm="{{ __('Revoke this token? Any client using it will immediately lose access.') }}"
-            >
-              {{ __('Revoke') }}
-            </flux:button>
+            <div class="flex items-center gap-2">
+              <flux:button
+                size="sm"
+                variant="ghost"
+                wire:click="editToken({{ $token->id }})"
+              >
+                {{ __('Edit') }}
+              </flux:button>
+              <flux:button
+                size="sm"
+                variant="danger"
+                wire:click="revokeToken({{ $token->id }})"
+                wire:confirm="{{ __('Revoke this token? Any client using it will immediately lose access.') }}"
+              >
+                {{ __('Revoke') }}
+              </flux:button>
+            </div>
           </x-slot:action>
         </x-ui.settings.row>
       @endforeach
@@ -108,11 +115,15 @@
   </x-ui.settings.group>
 
   <flux:modal name="mcp-create-token" class="max-w-lg">
-    <form wire:submit="createToken" class="flex flex-col gap-6">
+    <form wire:submit="saveToken" class="flex flex-col gap-6">
       <div>
-        <flux:heading size="lg">{{ __('Create MCP token') }}</flux:heading>
+        <flux:heading size="lg">
+          {{ $editingTokenId ? __('Edit MCP token') : __('Create MCP token') }}
+        </flux:heading>
         <flux:subheading>
-          {{ __('Choose a name, expiration, and the topics this token can read.') }}
+          {{ $editingTokenId
+              ? __('Update the name, collections, and email text access for this token.')
+              : __('Choose a name, expiration, and the collections this token can read.') }}
         </flux:subheading>
       </div>
 
@@ -122,29 +133,56 @@
         <flux:error name="name" />
       </flux:field>
 
+      @if (! $editingTokenId)
+        <flux:field>
+          <flux:label>{{ __('Expiration') }}</flux:label>
+          <flux:select wire:model="expiry">
+            <option value="30">{{ __('30 days') }}</option>
+            <option value="90">{{ __('90 days') }}</option>
+            <option value="365">{{ __('365 days') }}</option>
+            <option value="never">{{ __('Never') }}</option>
+          </flux:select>
+          <flux:error name="expiry" />
+        </flux:field>
+      @endif
+
       <flux:field>
-        <flux:label>{{ __('Expiration') }}</flux:label>
-        <flux:select wire:model="expiry">
-          <option value="30">{{ __('30 days') }}</option>
-          <option value="90">{{ __('90 days') }}</option>
-          <option value="365">{{ __('365 days') }}</option>
-          <option value="never">{{ __('Never') }}</option>
-        </flux:select>
-        <flux:error name="expiry" />
+        <flux:label>{{ __('Lists') }}</flux:label>
+        <div class="flex flex-col gap-2 py-2">
+          @foreach ($fixedCollections as $collectionKey => $collectionLabel)
+            @if ($collectionKey === \App\Models\McpToken::COLLECTION_ALL)
+              <flux:field variant="inline">
+                <flux:checkbox wire:model="selectedCollections" :value="$collectionKey" />
+                <flux:label>{{ __($collectionLabel) }}</flux:label>
+                <flux:description>{{ __('Shares every update from sources you have not muted.') }}</flux:description>
+              </flux:field>
+            @else
+              <flux:checkbox
+                wire:model="selectedCollections"
+                :value="$collectionKey"
+                :label="__($collectionLabel)"
+              />
+            @endif
+          @endforeach
+        </div>
       </flux:field>
 
       <flux:field>
         <flux:label>{{ __('Topics') }}</flux:label>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto py-2">
-          @foreach ($availableTopics as $topicKey => $topicMeta)
-            <flux:checkbox
-              wire:model="selectedTopics"
-              :value="$topicKey"
-              :label="$topicMeta['label'] ?? $topicKey"
-            />
-          @endforeach
-        </div>
-        <flux:error name="selectedTopics" />
+        @if ($autoTaggingEnabled)
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto py-2">
+            @foreach ($availableTopics as $topicKey => $topicMeta)
+              <flux:checkbox
+                wire:model="selectedCollections"
+                :value="$topicKey"
+                :label="$topicMeta['label'] ?? $topicKey"
+              />
+            @endforeach
+          </div>
+        @else
+          <flux:text variant="subtle">{{ __('Turn on auto-tagging in AI settings to share topics.') }}</flux:text>
+        @endif
+        <flux:error name="selectedCollections" />
       </flux:field>
 
       <flux:field variant="inline">
@@ -157,7 +195,9 @@
         <flux:modal.close>
           <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
         </flux:modal.close>
-        <flux:button type="submit" variant="primary">{{ __('Create token') }}</flux:button>
+        <flux:button type="submit" variant="primary">
+          {{ $editingTokenId ? __('Save changes') : __('Create token') }}
+        </flux:button>
       </div>
     </form>
   </flux:modal>

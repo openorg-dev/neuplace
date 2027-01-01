@@ -1,13 +1,15 @@
 <?php
 
 use App\Models\ExtractedEmail;
+use App\Models\Favorite;
 use App\Models\McpToken;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
-function createTokenFor(User $user, array $topics = ['ai_data_science'], array $overrides = []): array
+function createTokenFor(User $user, array $collections = ['ai_data_science'], array $overrides = []): array
 {
     $plainText = 'np_mcp_'.Str::random(40);
 
@@ -16,7 +18,7 @@ function createTokenFor(User $user, array $topics = ['ai_data_science'], array $
         'name' => 'Tools Token',
         'token_hash' => hash('sha256', $plainText),
         'last_four' => substr($plainText, -4),
-        'topics' => $topics,
+        'collections' => $collections,
         'expires_at' => now()->addDays(90),
     ], $overrides));
 
@@ -57,7 +59,7 @@ it('exposes exactly the four read-only tools and rejects write tool calls', func
     $tools = $listResponse->json('result.tools');
 
     $names = collect($tools)->pluck('name')->sort()->values()->all();
-    expect($names)->toBe(['get_item', 'latest_items', 'list_topics', 'search']);
+    expect($names)->toBe(['get_item', 'latest_items', 'list_collections', 'search']);
 
     foreach ($tools as $tool) {
         expect($tool['annotations']['readOnlyHint'] ?? false)->toBeTrue();
@@ -71,7 +73,7 @@ it('exposes exactly the four read-only tools and rejects write tool calls', func
 });
 
 it('completes the full token lifecycle journey: create, call, revoke, call 401, create again', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
     $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'AI Weekly']);
@@ -88,15 +90,15 @@ it('completes the full token lifecycle journey: create, call, revoke, call 401, 
 
     [$tokenAPlain, $tokenA] = createTokenFor($user, ['ai_data_science']);
 
-    $topicsRes = mcpRpc($tokenAPlain, 'tools/call', ['name' => 'list_topics', 'arguments' => (object) []])
+    $collectionsRes = mcpRpc($tokenAPlain, 'tools/call', ['name' => 'list_collections', 'arguments' => (object) []])
         ->assertOk()
         ->assertJsonPath('result.isError', false);
-    expect(mcpToolText($topicsRes))->toContain('ai_data_science')->toContain('AI & Data Science');
+    expect(mcpToolText($collectionsRes))->toContain('ai_data_science')->toContain('AI & Data Science');
     expect($tokenA->fresh()->last_used_at)->not->toBeNull();
 
     $latestRes = mcpRpc($tokenAPlain, 'tools/call', [
         'name' => 'latest_items',
-        'arguments' => ['topic' => 'ai_data_science'],
+        'arguments' => ['collection' => 'ai_data_science'],
     ])->assertOk()->assertJsonPath('result.isError', false);
     expect(mcpToolText($latestRes))->toContain($item->public_id)->toContain('Transformers in 2027');
 
@@ -116,18 +118,18 @@ it('completes the full token lifecycle journey: create, call, revoke, call 401, 
 
     // Revoke token A -> next call must return 401.
     $tokenA->forceFill(['revoked_at' => now()])->save();
-    mcpRpc($tokenAPlain, 'tools/call', ['name' => 'list_topics', 'arguments' => (object) []])
+    mcpRpc($tokenAPlain, 'tools/call', ['name' => 'list_collections', 'arguments' => (object) []])
         ->assertStatus(401);
 
     // Create token B -> works again.
     [$tokenBPlain] = createTokenFor($user, ['ai_data_science']);
-    mcpRpc($tokenBPlain, 'tools/call', ['name' => 'list_topics', 'arguments' => (object) []])
+    mcpRpc($tokenBPlain, 'tools/call', ['name' => 'list_collections', 'arguments' => (object) []])
         ->assertOk()
         ->assertJsonPath('result.isError', false);
 });
 
-it('scopes list_topics, latest_items, get_item, and search strictly to allowed topics', function () {
-    $user = User::factory()->create();
+it('scopes list_collections, latest_items, get_item, and search strictly to allowed collections', function () {
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
     $sourceA = Source::factory()->create(['topic' => 'ai_data_science']);
@@ -150,17 +152,18 @@ it('scopes list_topics, latest_items, get_item, and search strictly to allowed t
 
     [$plain] = createTokenFor($user, ['ai_data_science']);
 
-    $topicsText = mcpToolText(mcpRpc($plain, 'tools/call', ['name' => 'list_topics', 'arguments' => (object) []])->assertOk());
-    expect($topicsText)->toContain('ai_data_science')
-        ->and($topicsText)->not->toContain('software_development');
+    $collectionsText = mcpToolText(mcpRpc($plain, 'tools/call', ['name' => 'list_collections', 'arguments' => (object) []])->assertOk());
+    expect($collectionsText)->toContain('ai_data_science')
+        ->and($collectionsText)->not->toContain('software_development');
 
-    $outOfScopeLatest = mcpRpc($plain, 'tools/call', ['name' => 'latest_items', 'arguments' => ['topic' => 'software_development']])
+    $outOfScopeLatest = mcpRpc($plain, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'software_development']])
         ->assertOk()
         ->assertJsonPath('result.isError', true);
-    $nonExistentLatest = mcpRpc($plain, 'tools/call', ['name' => 'latest_items', 'arguments' => ['topic' => 'nonexistent_topic']])
+    $nonExistentLatest = mcpRpc($plain, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'nonexistent_topic']])
         ->assertOk()
         ->assertJsonPath('result.isError', true);
-    expect(mcpToolText($outOfScopeLatest))->toBe(mcpToolText($nonExistentLatest));
+    expect(mcpToolText($outOfScopeLatest))->toBe('Unknown collection.')
+        ->and(mcpToolText($nonExistentLatest))->toBe('Unknown collection.');
 
     $outOfScopeGet = mcpRpc($plain, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $itemB->public_id]])
         ->assertOk()
@@ -176,17 +179,18 @@ it('scopes list_topics, latest_items, get_item, and search strictly to allowed t
 
     $outOfScopeSearch = mcpRpc($plain, 'tools/call', [
         'name' => 'search',
-        'arguments' => ['query' => 'Quantum', 'topic' => 'software_development'],
+        'arguments' => ['query' => 'Quantum', 'collection' => 'software_development'],
     ])->assertOk()->assertJsonPath('result.isError', true);
     $nonExistentSearch = mcpRpc($plain, 'tools/call', [
         'name' => 'search',
-        'arguments' => ['query' => 'Quantum', 'topic' => 'nonexistent_topic'],
+        'arguments' => ['query' => 'Quantum', 'collection' => 'nonexistent_topic'],
     ])->assertOk()->assertJsonPath('result.isError', true);
-    expect(mcpToolText($outOfScopeSearch))->toBe(mcpToolText($nonExistentSearch));
+    expect(mcpToolText($outOfScopeSearch))->toBe('Unknown collection.')
+        ->and(mcpToolText($nonExistentSearch))->toBe('Unknown collection.');
 });
 
-it('rejects purpose keys and uncategorized as topic arguments and drops invalid topics', function () {
-    $user = User::factory()->create();
+it('rejects purpose keys and uncategorized as collection arguments and drops invalid collections', function () {
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
     $purposeSource = Source::factory()->create(['topic' => null, 'purpose' => 'publication']);
@@ -195,24 +199,26 @@ it('rejects purpose keys and uncategorized as topic arguments and drops invalid 
 
     [$plain] = createTokenFor($user, ['ai_data_science', 'publication', 'uncategorized', 'retired_topic_key']);
 
-    $topicsText = mcpToolText(mcpRpc($plain, 'tools/call', ['name' => 'list_topics', 'arguments' => (object) []])->assertOk());
-    expect($topicsText)->toContain('ai_data_science')
-        ->and($topicsText)->not->toContain('publication')
-        ->and($topicsText)->not->toContain('uncategorized')
-        ->and($topicsText)->not->toContain('retired_topic_key');
+    $collectionsText = mcpToolText(mcpRpc($plain, 'tools/call', ['name' => 'list_collections', 'arguments' => (object) []])->assertOk());
+    expect($collectionsText)->toContain('ai_data_science')
+        ->and($collectionsText)->not->toContain('publication')
+        ->and($collectionsText)->not->toContain('uncategorized')
+        ->and($collectionsText)->not->toContain('retired_topic_key');
 
-    mcpRpc($plain, 'tools/call', ['name' => 'latest_items', 'arguments' => ['topic' => 'publication']])
+    $pubRes = mcpRpc($plain, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'publication']])
         ->assertOk()
         ->assertJsonPath('result.isError', true);
+    expect(mcpToolText($pubRes))->toBe('Unknown collection.');
 
-    mcpRpc($plain, 'tools/call', ['name' => 'latest_items', 'arguments' => ['topic' => 'uncategorized']])
+    $uncatRes = mcpRpc($plain, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'uncategorized']])
         ->assertOk()
         ->assertJsonPath('result.isError', true);
+    expect(mcpToolText($uncatRes))->toBe('Unknown collection.');
 });
 
 it('isolates items between two users sharing the same source', function () {
-    $user1 = User::factory()->create();
-    $user2 = User::factory()->create();
+    $user1 = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
+    $user2 = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user1, $user2);
 
     $sharedSource = Source::factory()->create(['topic' => 'ai_data_science']);
@@ -234,7 +240,7 @@ it('isolates items between two users sharing the same source', function () {
 
     [$plain1] = createTokenFor($user1, ['ai_data_science']);
 
-    $latestText = mcpToolText(mcpRpc($plain1, 'tools/call', ['name' => 'latest_items', 'arguments' => ['topic' => 'ai_data_science']])->assertOk());
+    $latestText = mcpToolText(mcpRpc($plain1, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'ai_data_science']])->assertOk());
     expect($latestText)->toContain($item1->public_id)
         ->and($latestText)->not->toContain($item2->public_id);
 
@@ -252,7 +258,7 @@ it('isolates items between two users sharing the same source', function () {
 });
 
 it('hides items for inactive, disabled, deleted, soft-deleted, or missing source settings and soft-deleted emails', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
     $activeSource = Source::factory()->create(['topic' => 'ai_data_science']);
@@ -275,7 +281,7 @@ it('hides items for inactive, disabled, deleted, soft-deleted, or missing source
 
     [$plain] = createTokenFor($user, ['ai_data_science']);
 
-    $latestText = mcpToolText(mcpRpc($plain, 'tools/call', ['name' => 'latest_items', 'arguments' => ['topic' => 'ai_data_science']])->assertOk());
+    $latestText = mcpToolText(mcpRpc($plain, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'ai_data_science']])->assertOk());
 
     expect($latestText)->toContain($visibleItem->public_id)
         ->and($latestText)->not->toContain($deletedItem->public_id)
@@ -286,7 +292,7 @@ it('hides items for inactive, disabled, deleted, soft-deleted, or missing source
 });
 
 it('names each item\'s source as its user sees it, never with another user\'s custom name', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     $other = User::factory()->create();
     allowCeUser($user, $other);
 
@@ -302,7 +308,7 @@ it('names each item\'s source as its user sees it, never with another user\'s cu
     [$token] = createTokenFor($user, ['ai_data_science']);
 
     foreach ([
-        ['name' => 'latest_items', 'arguments' => ['topic' => 'ai_data_science']],
+        ['name' => 'latest_items', 'arguments' => ['collection' => 'ai_data_science']],
         ['name' => 'search', 'arguments' => ['query' => 'item']],
     ] as $call) {
         $items = json_decode(mcpToolText(mcpRpc($token, 'tools/call', $call)->assertOk()), true)['items'];
@@ -316,7 +322,7 @@ it('names each item\'s source as its user sees it, never with another user\'s cu
 });
 
 it('returns the item body as clean text when there is no summary, and searches it', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
     $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Video Channel']);
@@ -347,7 +353,7 @@ it('returns the item body as clean text when there is no summary, and searches i
     $none = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $empty->public_id]])->assertOk()), true);
     expect($none['content'])->toBeNull();
 
-    $latest = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'latest_items', 'arguments' => ['topic' => 'ai_data_science']])->assertOk()), true)['items'];
+    $latest = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'ai_data_science']])->assertOk()), true)['items'];
     expect(collect($latest)->pluck('has_content', 'title')->all())->toBe(['Agents in production' => true, 'No text' => false]);
 
     $found = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'search', 'arguments' => ['query' => 'agent frameworks']])->assertOk()), true)['items'];
@@ -355,7 +361,7 @@ it('returns the item body as clean text when there is no summary, and searches i
 });
 
 it('returns email text only when the token allows it, in get_item, has_content and search', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
     $source = Source::factory()->create(['topic' => 'ai_data_science']);
@@ -373,18 +379,18 @@ it('returns email text only when the token allows it, in get_item, has_content a
 
     // Off (the default): title only.
     expect($call($titlesOnly, 'get_item', ['id' => $mail->public_id])['content'])->toBeNull()
-        ->and($call($titlesOnly, 'latest_items', ['topic' => 'ai_data_science'])['items'][0]['has_content'])->toBeFalse()
+        ->and($call($titlesOnly, 'latest_items', ['collection' => 'ai_data_science'])['items'][0]['has_content'])->toBeFalse()
         ->and($call($titlesOnly, 'search', ['query' => 'unsubscribe'])['items'])->toBe([])
         ->and($call($titlesOnly, 'search', ['query' => 'Weekly letter'])['items'])->toHaveCount(1);
 
     // On: the email's text.
     expect($call($withText, 'get_item', ['id' => $mail->public_id])['content'])->toBe('Private unsubscribe link and newsletter text')
-        ->and($call($withText, 'latest_items', ['topic' => 'ai_data_science'])['items'][0]['has_content'])->toBeTrue()
+        ->and($call($withText, 'latest_items', ['collection' => 'ai_data_science'])['items'][0]['has_content'])->toBeTrue()
         ->and($call($withText, 'search', ['query' => 'unsubscribe'])['items'])->toHaveCount(1);
 });
 
 it('hides an email\'s summary too while email text is off', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
     $source = Source::factory()->create(['topic' => 'ai_data_science']);
@@ -408,4 +414,299 @@ it('hides an email\'s summary too while email text is off', function () {
         ->and($call($off, 'search', ['query' => 'Public summary'])['items'])->toHaveCount(1)
         ->and($call($on, 'get_item', ['id' => $mail->public_id])['content'])->toBe('Confidential summary words')
         ->and($call($on, 'search', ['query' => 'Confidential'])['items'])->toHaveCount(1);
+});
+
+it('returns only each fixed collection\'s items and excludes other users\' favorites, watchlist, and saved items', function () {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    allowCeUser($user, $other);
+
+    $favSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Fav Source']);
+    $watchSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Watch Source']);
+    $savedSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Saved Source']);
+    $plainSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Plain Source']);
+    $otherFavSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Other Fav Source']);
+
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $favSource->id, 'status' => 'active']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $watchSource->id, 'status' => 'active', 'watchlist_type' => 'priority']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $savedSource->id, 'status' => 'active']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $plainSource->id, 'status' => 'active']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $otherFavSource->id, 'status' => 'active']);
+
+    // Other user's favorite on $otherFavSource, plus other user's own watchlist and saved items.
+    Favorite::addFavorite($user->id, $favSource->id);
+    Favorite::addFavorite($other->id, $otherFavSource->id);
+
+    $otherWatchSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    UserSourceSetting::factory()->create(['user_id' => $other->id, 'source_id' => $otherWatchSource->id, 'status' => 'active', 'watchlist_type' => 'priority']);
+
+    $favItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $favSource->id, 'subject' => 'CollectionProbe Fav', 'sent_at' => now()->subMinutes(10)]);
+    $watchItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $watchSource->id, 'subject' => 'CollectionProbe Watch', 'sent_at' => now()->subMinutes(20)]);
+    $savedItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $savedSource->id, 'subject' => 'CollectionProbe Saved', 'saved_at' => now()->subMinutes(5), 'sent_at' => now()->subMinutes(30)]);
+    $plainItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $plainSource->id, 'subject' => 'CollectionProbe Plain', 'sent_at' => now()->subMinutes(40)]);
+    $otherFavItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $otherFavSource->id, 'subject' => 'CollectionProbe UserActiveOtherFav', 'sent_at' => now()->subMinutes(50)]);
+    $otherUserSavedItem = ExtractedEmail::factory()->create(['user_id' => $other->id, 'source_id' => $savedSource->id, 'subject' => 'CollectionProbe OtherUserSaved', 'saved_at' => now()->subMinutes(5), 'sent_at' => now()->subMinutes(15)]);
+    $otherUserWatchItem = ExtractedEmail::factory()->create(['user_id' => $other->id, 'source_id' => $otherWatchSource->id, 'subject' => 'CollectionProbe OtherUserWatch', 'sent_at' => now()->subMinutes(15)]);
+
+    $call = fn (string $token, string $tool, array $args = []) => json_decode(
+        mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args === [] ? (object) [] : $args])->assertOk()->assertJsonPath('result.isError', false)),
+        true
+    );
+
+    // 1. Favorites token
+    [$favToken] = createTokenFor($user, ['favorites']);
+    $favCollections = collect($call($favToken, 'list_collections')['collections'])->keyBy('key');
+    expect($favCollections->keys()->all())->toBe(['favorites'])
+        ->and($favCollections['favorites']['kind'])->toBe('fixed')
+        ->and($favCollections['favorites']['item_count_30d'])->toBe(1);
+
+    expect(collect($call($favToken, 'latest_items', ['collection' => 'favorites'])['items'])->pluck('id')->all())
+        ->toBe([$favItem->public_id]);
+    expect(collect($call($favToken, 'search', ['query' => 'CollectionProbe'])['items'])->pluck('id')->all())
+        ->toBe([$favItem->public_id]);
+    $call($favToken, 'get_item', ['id' => $favItem->public_id]);
+    mcpRpc($favToken, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $watchItem->public_id]])->assertOk()->assertJsonPath('result.isError', true);
+    mcpRpc($favToken, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $otherFavItem->public_id]])->assertOk()->assertJsonPath('result.isError', true);
+
+    // 2. Watchlist token
+    [$watchToken] = createTokenFor($user, ['watchlist']);
+    $watchCollections = collect($call($watchToken, 'list_collections')['collections'])->keyBy('key');
+    expect($watchCollections->keys()->all())->toBe(['watchlist'])
+        ->and($watchCollections['watchlist']['kind'])->toBe('fixed')
+        ->and($watchCollections['watchlist']['item_count_30d'])->toBe(1);
+
+    expect(collect($call($watchToken, 'latest_items', ['collection' => 'watchlist'])['items'])->pluck('id')->all())
+        ->toBe([$watchItem->public_id]);
+    expect(collect($call($watchToken, 'search', ['query' => 'CollectionProbe'])['items'])->pluck('id')->all())
+        ->toBe([$watchItem->public_id]);
+    mcpRpc($watchToken, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $otherUserWatchItem->public_id]])->assertOk()->assertJsonPath('result.isError', true);
+
+    // 3. Saved token
+    [$savedToken] = createTokenFor($user, ['saved']);
+    $savedCollections = collect($call($savedToken, 'list_collections')['collections'])->keyBy('key');
+    expect($savedCollections->keys()->all())->toBe(['saved'])
+        ->and($savedCollections['saved']['kind'])->toBe('fixed')
+        ->and($savedCollections['saved']['item_count_30d'])->toBe(1);
+
+    expect(collect($call($savedToken, 'latest_items', ['collection' => 'saved'])['items'])->pluck('id')->all())
+        ->toBe([$savedItem->public_id]);
+    expect(collect($call($savedToken, 'search', ['query' => 'CollectionProbe'])['items'])->pluck('id')->all())
+        ->toBe([$savedItem->public_id]);
+    mcpRpc($savedToken, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $otherUserSavedItem->public_id]])->assertOk()->assertJsonPath('result.isError', true);
+
+    // 4. All token
+    [$allToken] = createTokenFor($user, ['all']);
+    $allCollections = collect($call($allToken, 'list_collections')['collections'])->keyBy('key');
+    expect($allCollections->keys()->all())->toBe(['all'])
+        ->and($allCollections['all']['kind'])->toBe('fixed')
+        ->and($allCollections['all']['item_count_30d'])->toBe(5);
+
+    $allIds = collect($call($allToken, 'latest_items', ['collection' => 'all'])['items'])->pluck('id')->all();
+    expect($allIds)->toBe([$favItem->public_id, $watchItem->public_id, $savedItem->public_id, $plainItem->public_id, $otherFavItem->public_id]);
+    expect(collect($call($allToken, 'search', ['query' => 'CollectionProbe'])['items'])->pluck('id')->all())
+        ->toBe([$favItem->public_id, $watchItem->public_id, $savedItem->public_id, $plainItem->public_id, $otherFavItem->public_id]);
+});
+
+it('returns a saved item from a disabled source in saved, but not in all, favorites, or watchlist', function () {
+    $user = User::factory()->create();
+    allowCeUser($user);
+
+    $disabledSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    UserSourceSetting::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $disabledSource->id,
+        'status' => 'disabled',
+        'watchlist_type' => 'priority',
+    ]);
+    Favorite::addFavorite($user->id, $disabledSource->id);
+
+    $savedDisabled = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $disabledSource->id,
+        'subject' => 'DisabledSource Saved Item',
+        'saved_at' => now()->subMinute(),
+        'sent_at' => now()->subHour(),
+    ]);
+    $unsavedDisabled = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $disabledSource->id,
+        'subject' => 'DisabledSource Unsaved Item',
+        'saved_at' => null,
+        'sent_at' => now()->subHour(),
+    ]);
+
+    [$combinedToken] = createTokenFor($user, ['saved', 'all', 'favorites', 'watchlist']);
+    $call = fn (string $token, string $tool, array $args) => json_decode(
+        mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args])->assertOk()->assertJsonPath('result.isError', false)),
+        true
+    );
+
+    expect(collect($call($combinedToken, 'latest_items', ['collection' => 'saved'])['items'])->pluck('id')->all())
+        ->toBe([$savedDisabled->public_id]);
+    expect($call($combinedToken, 'latest_items', ['collection' => 'all'])['items'])->toBe([]);
+    expect($call($combinedToken, 'latest_items', ['collection' => 'favorites'])['items'])->toBe([]);
+    expect($call($combinedToken, 'latest_items', ['collection' => 'watchlist'])['items'])->toBe([]);
+    expect(collect($call($combinedToken, 'search', ['query' => 'DisabledSource'])['items'])->pluck('id')->all())
+        ->toBe([$savedDisabled->public_id]);
+    expect($call($combinedToken, 'get_item', ['id' => $savedDisabled->public_id])['title'])->toBe('DisabledSource Saved Item');
+    mcpRpc($combinedToken, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $unsavedDisabled->public_id]])
+        ->assertOk()->assertJsonPath('result.isError', true);
+
+    // Without 'saved' in scope, the disabled source's saved item is not accessible.
+    [$withoutSavedToken] = createTokenFor($user, ['all', 'favorites', 'watchlist']);
+    mcpRpc($withoutSavedToken, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $savedDisabled->public_id]])
+        ->assertOk()->assertJsonPath('result.isError', true);
+    expect($call($withoutSavedToken, 'search', ['query' => 'DisabledSource'])['items'])->toBe([]);
+});
+
+it('hides email text in saved and all while include_email_text is off, and reveals it when on', function () {
+    $user = User::factory()->create();
+    allowCeUser($user);
+
+    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
+
+    $savedMail = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'source_type' => 'email',
+        'subject' => 'Saved Newsletter',
+        'summary' => 'Secret saved summary',
+        'body' => '<p>Secret saved body</p>',
+        'saved_at' => now()->subMinute(),
+        'sent_at' => now()->subHour(),
+    ]);
+    $regularMail = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'source_type' => 'email',
+        'subject' => 'All Newsletter',
+        'summary' => 'Secret regular summary',
+        'body' => '<p>Secret regular body</p>',
+        'saved_at' => null,
+        'sent_at' => now()->subHours(2),
+    ]);
+
+    [$off] = createTokenFor($user, ['saved', 'all']);
+    [$on] = createTokenFor($user, ['saved', 'all'], ['include_email_text' => true]);
+    $call = fn (string $token, string $tool, array $args) => json_decode(
+        mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args])->assertOk()->assertJsonPath('result.isError', false)),
+        true
+    );
+
+    expect($call($off, 'latest_items', ['collection' => 'saved'])['items'][0]['has_content'])->toBeFalse()
+        ->and(collect($call($off, 'latest_items', ['collection' => 'all'])['items'])->pluck('has_content', 'id')->all())
+        ->toBe([$savedMail->public_id => false, $regularMail->public_id => false])
+        ->and($call($off, 'get_item', ['id' => $savedMail->public_id])['content'])->toBeNull()
+        ->and($call($off, 'get_item', ['id' => $regularMail->public_id])['content'])->toBeNull()
+        ->and($call($off, 'search', ['query' => 'Secret'])['items'])->toBe([])
+        ->and($call($off, 'search', ['query' => 'Newsletter'])['items'])->toHaveCount(2);
+
+    expect($call($on, 'latest_items', ['collection' => 'saved'])['items'][0]['has_content'])->toBeTrue()
+        ->and($call($on, 'get_item', ['id' => $savedMail->public_id])['content'])->toBe('Secret saved summary')
+        ->and($call($on, 'get_item', ['id' => $regularMail->public_id])['content'])->toBe('Secret regular summary')
+        ->and($call($on, 'search', ['query' => 'Secret'])['items'])->toHaveCount(2);
+});
+
+it('ignores topic keys while auto-tagging is off, keeps fixed lists working, and restores topics when turned back on', function () {
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => false]]);
+    allowCeUser($user);
+
+    $favSource = Source::factory()->create(['topic' => 'software_development']);
+    $topicSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $favSource->id, 'status' => 'active']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $topicSource->id, 'status' => 'active']);
+    Favorite::addFavorite($user->id, $favSource->id);
+
+    $favItem = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $favSource->id,
+        'subject' => 'ToggleProbe Fixed Fav',
+        'sent_at' => now()->subHour(),
+    ]);
+    $topicItem = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $topicSource->id,
+        'subject' => 'ToggleProbe Topic AI',
+        'sent_at' => now()->subHour(),
+    ]);
+
+    [$token] = createTokenFor($user, ['favorites', 'ai_data_science']);
+    $call = fn (string $tool, array $args = []) => json_decode(
+        mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args === [] ? (object) [] : $args])->assertOk()->assertJsonPath('result.isError', false)),
+        true
+    );
+
+    // Step 1: auto-tagging OFF -> list_collections omits topics, fixed list works, topic calls fail.
+    expect(collect($call('list_collections')['collections'])->pluck('key')->all())->toBe(['favorites']);
+    expect(collect($call('latest_items', ['collection' => 'favorites'])['items'])->pluck('id')->all())->toBe([$favItem->public_id]);
+    expect(collect($call('search', ['query' => 'ToggleProbe'])['items'])->pluck('id')->all())->toBe([$favItem->public_id]);
+
+    $topicErr = mcpRpc($token, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'ai_data_science']])
+        ->assertOk()->assertJsonPath('result.isError', true);
+    expect(mcpToolText($topicErr))->toBe('Unknown collection.');
+    mcpRpc($token, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $topicItem->public_id]])
+        ->assertOk()->assertJsonPath('result.isError', true);
+
+    // Step 2: turn auto-tagging ON -> topic returns in list_collections, latest_items, get_item, search.
+    $user->forceFill(['preferences' => ['auto_tagging' => true]])->save();
+
+    expect(collect($call('list_collections')['collections'])->pluck('key')->all())->toBe(['favorites', 'ai_data_science']);
+    expect(collect($call('latest_items', ['collection' => 'ai_data_science'])['items'])->pluck('id')->all())->toBe([$topicItem->public_id]);
+    expect($call('get_item', ['id' => $topicItem->public_id])['title'])->toBe('ToggleProbe Topic AI');
+    expect(collect($call('search', ['query' => 'ToggleProbe'])['items'])->pluck('id')->sort()->values()->all())
+        ->toEqualCanonicalizing([$favItem->public_id, $topicItem->public_id]);
+
+    // Step 3: turn auto-tagging OFF again -> topic disappears again, favorites stays.
+    $user->forceFill(['preferences' => ['auto_tagging' => false]])->save();
+
+    expect(collect($call('list_collections')['collections'])->pluck('key')->all())->toBe(['favorites']);
+    mcpRpc($token, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'ai_data_science']])
+        ->assertOk()->assertJsonPath('result.isError', true);
+});
+
+it('keeps old topic-only tokens working after the collections column migration', function () {
+    expect(Schema::hasColumn('mcp_tokens', 'collections'))->toBeTrue()
+        ->and(Schema::hasColumn('mcp_tokens', 'topics'))->toBeFalse();
+
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
+    allowCeUser($user);
+
+    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
+    $item = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Migrated Topic Item',
+        'sent_at' => now()->subHour(),
+    ]);
+
+    [$token] = createTokenFor($user, ['ai_data_science']);
+
+    $collections = collect(json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'list_collections', 'arguments' => (object) []])->assertOk()), true)['collections']);
+    expect($collections->pluck('key')->all())->toBe(['ai_data_science'])
+        ->and($collections->first()['kind'])->toBe('topic');
+
+    $latest = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'ai_data_science']])->assertOk()), true)['items'];
+    expect(collect($latest)->pluck('id')->all())->toBe([$item->public_id]);
+});
+
+it('returns identical Unknown collection. error text for unknown and out-of-scope collections', function () {
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
+    allowCeUser($user);
+
+    [$token] = createTokenFor($user, ['favorites']);
+
+    $cases = [
+        ['name' => 'latest_items', 'arguments' => ['collection' => 'all']],
+        ['name' => 'latest_items', 'arguments' => ['collection' => 'ai_data_science']],
+        ['name' => 'latest_items', 'arguments' => ['collection' => 'totally_unknown_collection']],
+        ['name' => 'search', 'arguments' => ['query' => 'anything', 'collection' => 'saved']],
+        ['name' => 'search', 'arguments' => ['query' => 'anything', 'collection' => 'totally_unknown_collection']],
+    ];
+
+    foreach ($cases as $call) {
+        $res = mcpRpc($token, 'tools/call', $call)->assertOk()->assertJsonPath('result.isError', true);
+        expect(mcpToolText($res))->toBe('Unknown collection.');
+    }
 });

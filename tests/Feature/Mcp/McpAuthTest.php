@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
-function issueMcpToken(User $user, array $topics = ['ai_data_science'], array $overrides = []): array
+function issueMcpToken(User $user, array $collections = ['ai_data_science'], array $overrides = []): array
 {
     $plainText = 'np_mcp_'.Str::random(40);
 
@@ -16,7 +16,7 @@ function issueMcpToken(User $user, array $topics = ['ai_data_science'], array $o
         'name' => 'Test Token',
         'token_hash' => hash('sha256', $plainText),
         'last_four' => substr($plainText, -4),
-        'topics' => $topics,
+        'collections' => $collections,
         'expires_at' => now()->addDays(90),
     ], $overrides));
 

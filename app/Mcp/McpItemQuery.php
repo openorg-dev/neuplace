@@ -6,6 +6,7 @@ namespace App\Mcp;
 
 use App\Enums\SourceType;
 use App\Models\ExtractedEmail;
+use App\Models\McpToken;
 use App\Support\OriginalUrl;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -27,19 +28,88 @@ class McpItemQuery
             ->with(['source.userSettings' => fn ($q) => $q->where('user_source_settings.user_id', $scope->userId)])
             ->where('extracted_emails.user_id', $scope->userId);
 
-        if ($scope->topics === []) {
+        if ($scope->collections === []) {
             return $query->whereRaw('1 = 0');
         }
 
-        return $query->whereHas('source', function (Builder $sourceQuery) use ($scope): void {
-            $sourceQuery
-                ->whereIn('sources.topic', $scope->topics)
-                ->whereHas('userSettings', function (Builder $settingQuery) use ($scope): void {
-                    $settingQuery
-                        ->where('user_source_settings.user_id', $scope->userId)
-                        ->active();
+        $fixed = array_values(array_filter(
+            $scope->collections,
+            static fn (string $key): bool => $scope->isFixedCollection($key),
+        ));
+        $topics = array_values(array_filter(
+            $scope->collections,
+            static fn (string $key): bool => ! $scope->isFixedCollection($key),
+        ));
+
+        return $query->where(function (Builder $orQuery) use ($scope, $fixed, $topics): void {
+            foreach ($fixed as $collection) {
+                $orQuery->orWhere(fn (Builder $q) => self::applyCollectionConstraint($q, $scope, $collection));
+            }
+
+            if ($topics !== []) {
+                $orQuery->orWhereHas('source', function (Builder $sourceQuery) use ($scope, $topics): void {
+                    $sourceQuery
+                        ->whereIn('sources.topic', $topics)
+                        ->whereHas('userSettings', function (Builder $settingQuery) use ($scope): void {
+                            $settingQuery
+                                ->where('user_source_settings.user_id', $scope->userId)
+                                ->active();
+                        });
                 });
+            }
         });
+    }
+
+    /**
+     * Query a single exposed collection through the same mandatory scope gate.
+     *
+     * @return Builder<ExtractedEmail>
+     */
+    public static function forCollection(McpScope $scope, string $collection): Builder
+    {
+        if (! $scope->allowsCollection($collection)) {
+            return self::for($scope)->whereRaw('1 = 0');
+        }
+
+        return self::for($scope)->where(
+            fn (Builder $q) => self::applyCollectionConstraint($q, $scope, $collection),
+        );
+    }
+
+    private static function applyCollectionConstraint(Builder $query, McpScope $scope, string $collection): void
+    {
+        match ($collection) {
+            McpToken::COLLECTION_FAVORITES => $query->whereHas('source', function (Builder $sourceQuery) use ($scope): void {
+                $sourceQuery
+                    ->whereHas('favorites', fn (Builder $favQuery) => $favQuery->where('favorites.user_id', $scope->userId))
+                    ->whereHas('userSettings', function (Builder $settingQuery) use ($scope): void {
+                        $settingQuery
+                            ->where('user_source_settings.user_id', $scope->userId)
+                            ->active();
+                    });
+            }),
+            McpToken::COLLECTION_WATCHLIST => $query->whereHas('source.userSettings', function (Builder $settingQuery) use ($scope): void {
+                $settingQuery
+                    ->where('user_source_settings.user_id', $scope->userId)
+                    ->whereNotNull('watchlist_type')
+                    ->active();
+            }),
+            McpToken::COLLECTION_SAVED => $query->whereNotNull('extracted_emails.saved_at'),
+            McpToken::COLLECTION_ALL => $query->whereHas('source.userSettings', function (Builder $settingQuery) use ($scope): void {
+                $settingQuery
+                    ->where('user_source_settings.user_id', $scope->userId)
+                    ->active();
+            }),
+            default => $query->whereHas('source', function (Builder $sourceQuery) use ($scope, $collection): void {
+                $sourceQuery
+                    ->where('sources.topic', $collection)
+                    ->whereHas('userSettings', function (Builder $settingQuery) use ($scope): void {
+                        $settingQuery
+                            ->where('user_source_settings.user_id', $scope->userId)
+                            ->active();
+                    });
+            }),
+        };
     }
 
     public static function escapeLike(string $value): string

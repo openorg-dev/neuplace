@@ -21,34 +21,68 @@ class McpTokens extends Component
     /**
      * @var array<int, string>
      */
-    public array $selectedTopics = [];
+    public array $selectedCollections = McpToken::DEFAULT_COLLECTIONS;
 
     public string $expiry = '90';
 
     public bool $includeEmailText = false;
+
+    public ?int $editingTokenId = null;
 
     /**
      * Held outside Livewire's serialized state so the plain secret renders once.
      */
     private ?string $createdPlainSecret = null;
 
+    public function startCreate(): void
+    {
+        $this->authorize('ce-admin');
+
+        $this->resetForm();
+        $this->resetValidation();
+        $this->dispatch('modal-show', name: 'mcp-create-token');
+    }
+
+    public function editToken(int $tokenId): void
+    {
+        $this->authorize('ce-admin');
+
+        $token = $this->findOwnedActiveToken($tokenId);
+        $collections = is_array($token->collections) ? $token->collections : [];
+
+        if (! Auth::user()->usesAutoTagging()) {
+            $collections = array_values(array_intersect($collections, McpToken::FIXED_COLLECTIONS));
+        }
+
+        $this->editingTokenId = $token->id;
+        $this->name = $token->name;
+        $this->selectedCollections = $collections;
+        $this->includeEmailText = (bool) $token->include_email_text;
+        $this->resetValidation();
+
+        $this->dispatch('modal-show', name: 'mcp-create-token');
+    }
+
+    public function saveToken(TaggingVocabulary $vocabulary): void
+    {
+        if ($this->editingTokenId !== null) {
+            $this->updateToken($vocabulary);
+
+            return;
+        }
+
+        $this->createToken($vocabulary);
+    }
+
     public function createToken(TaggingVocabulary $vocabulary): void
     {
         $this->authorize('ce-admin');
         $this->checkRateLimit('mcp_token_create', 20, 60);
 
-        $validTopicKeys = $vocabulary->topicKeys();
-
         $validated = $this->validate([
-            'name' => ['required', 'string', 'max:80'],
-            'selectedTopics' => ['required', 'array', 'min:1'],
-            'selectedTopics.*' => ['required', 'string', Rule::in($validTopicKeys)],
+            ...$this->sharedValidationRules($vocabulary),
             'expiry' => ['required', 'string', Rule::in(['30', '90', '365', 'never'])],
-            'includeEmailText' => ['boolean'],
-        ], [
-            'selectedTopics.required' => __('Select at least one topic.'),
-            'selectedTopics.min' => __('Select at least one topic.'),
-        ]);
+        ], $this->sharedValidationMessages());
 
         $plainSecret = McpToken::generateSecret();
         $expiresAt = $validated['expiry'] === 'never'
@@ -60,14 +94,36 @@ class McpTokens extends Component
             'name' => trim($validated['name']),
             'token_hash' => McpToken::hashSecret($plainSecret),
             'last_four' => substr($plainSecret, -4),
-            'topics' => array_values(array_unique($validated['selectedTopics'])),
+            'collections' => array_values(array_unique($validated['selectedCollections'])),
             'include_email_text' => (bool) $validated['includeEmailText'],
             'expires_at' => $expiresAt,
         ]);
 
         $this->createdPlainSecret = $plainSecret;
-        $this->reset(['name', 'selectedTopics', 'includeEmailText']);
-        $this->expiry = '90';
+        $this->resetForm();
+
+        $this->dispatch('modal-close', name: 'mcp-create-token');
+    }
+
+    public function updateToken(TaggingVocabulary $vocabulary): void
+    {
+        $this->authorize('ce-admin');
+        $this->checkRateLimit('mcp_token_update', 30, 60);
+
+        $token = $this->findOwnedActiveToken((int) $this->editingTokenId);
+
+        $validated = $this->validate(
+            $this->sharedValidationRules($vocabulary),
+            $this->sharedValidationMessages(),
+        );
+
+        $token->update([
+            'name' => trim($validated['name']),
+            'collections' => array_values(array_unique($validated['selectedCollections'])),
+            'include_email_text' => (bool) $validated['includeEmailText'],
+        ]);
+
+        $this->resetForm();
 
         $this->dispatch('modal-close', name: 'mcp-create-token');
     }
@@ -77,10 +133,7 @@ class McpTokens extends Component
         $this->authorize('ce-admin');
         $this->checkRateLimit('mcp_token_revoke', 30, 60);
 
-        $token = McpToken::query()
-            ->where('user_id', Auth::id())
-            ->whereNull('revoked_at')
-            ->findOrFail($tokenId);
+        $token = $this->findOwnedActiveToken($tokenId);
 
         $token->revoke();
     }
@@ -100,10 +153,57 @@ class McpTokens extends Component
 
         return view('livewire.settings.mcp-tokens', [
             'tokens' => $tokens,
+            'fixedCollections' => McpToken::fixedCollectionLabels(),
+            'autoTaggingEnabled' => Auth::user()?->usesAutoTagging() ?? false,
             'availableTopics' => config('tagging.topics', []),
             'vocabulary' => $vocabulary,
             'createdSecret' => $this->createdPlainSecret,
             'mcpEndpoint' => url('/mcp'),
         ]);
+    }
+
+    private function findOwnedActiveToken(int $tokenId): McpToken
+    {
+        return McpToken::query()
+            ->where('user_id', Auth::id())
+            ->whereNull('revoked_at')
+            ->findOrFail($tokenId);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function sharedValidationRules(TaggingVocabulary $vocabulary): array
+    {
+        $validKeys = array_merge(
+            McpToken::FIXED_COLLECTIONS,
+            Auth::user()->usesAutoTagging() ? $vocabulary->topicKeys() : [],
+        );
+
+        return [
+            'name' => ['required', 'string', 'max:80'],
+            'selectedCollections' => ['required', 'array', 'min:1'],
+            'selectedCollections.*' => ['required', 'string', Rule::in($validKeys)],
+            'includeEmailText' => ['boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function sharedValidationMessages(): array
+    {
+        return [
+            'selectedCollections.required' => __('Select at least one collection.'),
+            'selectedCollections.min' => __('Select at least one collection.'),
+        ];
+    }
+
+    private function resetForm(): void
+    {
+        $this->editingTokenId = null;
+        $this->reset(['name', 'includeEmailText']);
+        $this->selectedCollections = McpToken::DEFAULT_COLLECTIONS;
+        $this->expiry = '90';
     }
 }
