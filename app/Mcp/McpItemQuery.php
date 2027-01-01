@@ -84,15 +84,16 @@ class McpItemQuery
      */
     public static function content(ExtractedEmail $item, McpScope $scope): ?string
     {
+        // An email's summary comes from its text, so the same option gates both.
+        if ($item->source_type === SourceType::Email && ! $scope->includeEmailText) {
+            return null;
+        }
+
         if (is_string($item->summary) && trim($item->summary) !== '') {
             return self::sanitizeText($item->summary, self::MAX_SUMMARY_LENGTH);
         }
 
         if (! is_string($item->body) || trim($item->body) === '') {
-            return null;
-        }
-
-        if ($item->source_type === SourceType::Email && ! $scope->includeEmailText) {
             return null;
         }
 

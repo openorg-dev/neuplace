@@ -63,9 +63,11 @@ class SearchItemsTool extends Tool
         $items = $query
             ->where(function (Builder $q) use ($like, $scope): void {
                 $q->whereRaw("extracted_emails.subject LIKE ? ESCAPE '!'", [$like])
-                    ->orWhereRaw("extracted_emails.summary LIKE ? ESCAPE '!'", [$like])
                     ->orWhere(function (Builder $body) use ($like, $scope): void {
-                        $body->whereRaw("extracted_emails.body LIKE ? ESCAPE '!'", [$like]);
+                        $body->where(function (Builder $text) use ($like): void {
+                            $text->whereRaw("extracted_emails.summary LIKE ? ESCAPE '!'", [$like])
+                                ->orWhereRaw("extracted_emails.body LIKE ? ESCAPE '!'", [$like]);
+                        });
 
                         if (! $scope->includeEmailText) {
                             $body->where('extracted_emails.source_type', '!=', SourceType::Email->value);

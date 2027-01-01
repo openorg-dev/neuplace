@@ -80,6 +80,7 @@ it('completes the full token lifecycle journey: create, call, revoke, call 401, 
         'user_id' => $user->id,
         'source_id' => $source->id,
         'subject' => 'Transformers in 2027',
+        'source_type' => 'rss',
         'summary' => 'A concise summary of transformer advances.',
         'sent_at' => now()->subHour(),
         'original_url' => 'https://example.com/transformers',
@@ -380,4 +381,31 @@ it('returns email text only when the token allows it, in get_item, has_content a
     expect($call($withText, 'get_item', ['id' => $mail->public_id])['content'])->toBe('Private unsubscribe link and newsletter text')
         ->and($call($withText, 'latest_items', ['topic' => 'ai_data_science'])['items'][0]['has_content'])->toBeTrue()
         ->and($call($withText, 'search', ['query' => 'unsubscribe'])['items'])->toHaveCount(1);
+});
+
+it('hides an email\'s summary too while email text is off', function () {
+    $user = User::factory()->create();
+    allowCeUser($user);
+
+    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
+    $mail = ExtractedEmail::factory()->create([
+        'user_id' => $user->id, 'source_id' => $source->id, 'source_type' => 'email',
+        'subject' => 'Letter', 'summary' => 'Confidential summary words', 'body' => null, 'sent_at' => now()->subHour(),
+    ]);
+    $video = ExtractedEmail::factory()->create([
+        'user_id' => $user->id, 'source_id' => $source->id, 'source_type' => 'rss',
+        'subject' => 'Video', 'summary' => 'Public summary words', 'body' => null, 'sent_at' => now()->subHours(2),
+    ]);
+
+    [$off] = createTokenFor($user, ['ai_data_science']);
+    [$on] = createTokenFor($user, ['ai_data_science'], ['include_email_text' => true]);
+    $call = fn (string $token, string $tool, array $args) => json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args])->assertOk()), true);
+
+    expect($call($off, 'get_item', ['id' => $mail->public_id])['content'])->toBeNull()
+        ->and($call($off, 'search', ['query' => 'Confidential'])['items'])->toBe([])
+        ->and($call($off, 'get_item', ['id' => $video->public_id])['content'])->toBe('Public summary words')
+        ->and($call($off, 'search', ['query' => 'Public summary'])['items'])->toHaveCount(1)
+        ->and($call($on, 'get_item', ['id' => $mail->public_id])['content'])->toBe('Confidential summary words')
+        ->and($call($on, 'search', ['query' => 'Confidential'])['items'])->toHaveCount(1);
 });
