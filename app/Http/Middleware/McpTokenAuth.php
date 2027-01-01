@@ -67,6 +67,7 @@ class McpTokenAuth
         app()->instance(McpScope::class, new McpScope(
             userId: $token->user_id,
             topics: is_array($token->topics) ? $token->topics : [],
+            includeEmailText: (bool) $token->include_email_text,
         ));
 
         return $next($request);

@@ -136,3 +136,19 @@ it('renders working copy buttons for the new token and the claude command', func
         ->and($html)->toContain('navigator.clipboard?.writeText(cmd)')
         ->and($html)->toMatch("/x-data=\"\{ copiedToken: false, copiedCmd: false, token: 'np_mcp_[A-Za-z0-9]{40}', cmd: 'claude mcp add /");
 });
+
+it('creates tokens with email text off by default and on when ticked, and shows which', function () {
+    $user = User::factory()->create();
+    allowCeUser($user);
+    $this->actingAs($user);
+
+    Livewire::test(McpTokens::class)
+        ->set('name', 'Titles only')->set('selectedTopics', ['ai_data_science'])->call('createToken')
+        ->assertDontSee('Email text')
+        ->set('name', 'With mail')->set('selectedTopics', ['ai_data_science'])->set('includeEmailText', true)->call('createToken')
+        ->assertSee('Email text')
+        ->assertSet('includeEmailText', false);
+
+    expect(McpToken::where('name', 'Titles only')->value('include_email_text'))->toBeFalse()
+        ->and(McpToken::where('name', 'With mail')->value('include_email_text'))->toBeTrue();
+});

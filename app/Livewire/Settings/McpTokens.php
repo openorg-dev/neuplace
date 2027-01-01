@@ -25,6 +25,8 @@ class McpTokens extends Component
 
     public string $expiry = '90';
 
+    public bool $includeEmailText = false;
+
     /**
      * Held outside Livewire's serialized state so the plain secret renders once.
      */
@@ -41,6 +43,7 @@ class McpTokens extends Component
             'selectedTopics' => ['required', 'array', 'min:1'],
             'selectedTopics.*' => ['required', 'string', Rule::in($validTopicKeys)],
             'expiry' => ['required', 'string', Rule::in(['30', '90', '365', 'never'])],
+            'includeEmailText' => ['boolean'],
         ], [
             'selectedTopics.required' => __('Select at least one topic.'),
             'selectedTopics.min' => __('Select at least one topic.'),
@@ -57,11 +60,12 @@ class McpTokens extends Component
             'token_hash' => McpToken::hashSecret($plainSecret),
             'last_four' => substr($plainSecret, -4),
             'topics' => array_values(array_unique($validated['selectedTopics'])),
+            'include_email_text' => (bool) $validated['includeEmailText'],
             'expires_at' => $expiresAt,
         ]);
 
         $this->createdPlainSecret = $plainSecret;
-        $this->reset(['name', 'selectedTopics']);
+        $this->reset(['name', 'selectedTopics', 'includeEmailText']);
         $this->expiry = '90';
 
         $this->dispatch('modal-close', name: 'mcp-create-token');

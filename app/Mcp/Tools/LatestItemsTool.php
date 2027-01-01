@@ -69,7 +69,7 @@ class LatestItemsTool extends Tool
             ->orderByDesc('extracted_emails.id')
             ->limit($limit)
             ->get()
-            ->map(McpItemQuery::formatSummaryItem(...))
+            ->map(fn ($item) => McpItemQuery::formatSummaryItem($item, $scope))
             ->values()
             ->all();
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mcp\Tools;
 
+use App\Enums\SourceType;
 use App\Mcp\McpItemQuery;
 use App\Mcp\McpScope;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -60,16 +61,22 @@ class SearchItemsTool extends Tool
         }
 
         $items = $query
-            ->where(function (Builder $q) use ($like): void {
+            ->where(function (Builder $q) use ($like, $scope): void {
                 $q->whereRaw("extracted_emails.subject LIKE ? ESCAPE '!'", [$like])
                     ->orWhereRaw("extracted_emails.summary LIKE ? ESCAPE '!'", [$like])
-                    ->orWhereRaw("extracted_emails.body LIKE ? ESCAPE '!'", [$like]);
+                    ->orWhere(function (Builder $body) use ($like, $scope): void {
+                        $body->whereRaw("extracted_emails.body LIKE ? ESCAPE '!'", [$like]);
+
+                        if (! $scope->includeEmailText) {
+                            $body->where('extracted_emails.source_type', '!=', SourceType::Email->value);
+                        }
+                    });
             })
             ->orderByDesc('extracted_emails.sent_at')
             ->orderByDesc('extracted_emails.id')
             ->limit($limit)
             ->get()
-            ->map(McpItemQuery::formatSummaryItem(...))
+            ->map(fn ($item) => McpItemQuery::formatSummaryItem($item, $scope))
             ->values()
             ->all();
 

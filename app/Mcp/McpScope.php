@@ -19,6 +19,7 @@ readonly class McpScope
     public function __construct(
         public int $userId,
         array $topics,
+        public bool $includeEmailText = false,
     ) {
         $vocabulary = app(TaggingVocabulary::class);
 

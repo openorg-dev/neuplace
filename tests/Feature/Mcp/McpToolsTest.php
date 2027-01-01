@@ -324,12 +324,13 @@ it('returns the item body as clean text when there is no summary, and searches i
         'user_id' => $user->id,
         'source_id' => $source->id,
         'subject' => 'Agents in production',
+        'source_type' => 'rss',
         'summary' => null,
         'body' => '<html><head><style>.x{color:red}</style><script>steal()</script></head><body><p>First line about <b>agent frameworks</b>.</p><p>Second line.'."\x07".'</p>'.str_repeat('<p>filler words</p>', 600).'</body></html>',
         'sent_at' => now()->subHour(),
     ]);
     $empty = ExtractedEmail::factory()->create([
-        'user_id' => $user->id, 'source_id' => $source->id, 'subject' => 'No text', 'summary' => null, 'body' => '<div> </div>', 'sent_at' => now()->subHours(2),
+        'user_id' => $user->id, 'source_id' => $source->id, 'subject' => 'No text', 'source_type' => 'rss', 'summary' => null, 'body' => '<div> </div>', 'sent_at' => now()->subHours(2),
     ]);
 
     [$token] = createTokenFor($user, ['ai_data_science']);
@@ -350,4 +351,33 @@ it('returns the item body as clean text when there is no summary, and searches i
 
     $found = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'search', 'arguments' => ['query' => 'agent frameworks']])->assertOk()), true)['items'];
     expect(collect($found)->pluck('title')->all())->toBe(['Agents in production']);
+});
+
+it('returns email text only when the token allows it, in get_item, has_content and search', function () {
+    $user = User::factory()->create();
+    allowCeUser($user);
+
+    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
+    $mail = ExtractedEmail::factory()->create([
+        'user_id' => $user->id, 'source_id' => $source->id, 'source_type' => 'email',
+        'subject' => 'Weekly letter', 'summary' => null,
+        'body' => '<p>Private unsubscribe link and newsletter text</p>', 'sent_at' => now()->subHour(),
+    ]);
+
+    [$titlesOnly] = createTokenFor($user, ['ai_data_science']);
+    [$withText] = createTokenFor($user, ['ai_data_science'], ['include_email_text' => true]);
+
+    $call = fn (string $token, string $tool, array $args) => json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args])->assertOk()), true);
+
+    // Off (the default): title only.
+    expect($call($titlesOnly, 'get_item', ['id' => $mail->public_id])['content'])->toBeNull()
+        ->and($call($titlesOnly, 'latest_items', ['topic' => 'ai_data_science'])['items'][0]['has_content'])->toBeFalse()
+        ->and($call($titlesOnly, 'search', ['query' => 'unsubscribe'])['items'])->toBe([])
+        ->and($call($titlesOnly, 'search', ['query' => 'Weekly letter'])['items'])->toHaveCount(1);
+
+    // On: the email's text.
+    expect($call($withText, 'get_item', ['id' => $mail->public_id])['content'])->toBe('Private unsubscribe link and newsletter text')
+        ->and($call($withText, 'latest_items', ['topic' => 'ai_data_science'])['items'][0]['has_content'])->toBeTrue()
+        ->and($call($withText, 'search', ['query' => 'unsubscribe'])['items'])->toHaveCount(1);
 });

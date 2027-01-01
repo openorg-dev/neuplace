@@ -23,6 +23,7 @@ class McpToken extends Model
         'token_hash',
         'last_four',
         'topics',
+        'include_email_text',
         'last_used_at',
         'expires_at',
         'revoked_at',
@@ -36,6 +37,7 @@ class McpToken extends Model
     {
         return [
             'topics' => 'array',
+            'include_email_text' => 'boolean',
             'last_used_at' => 'datetime',
             'expires_at' => 'datetime',
             'revoked_at' => 'datetime',

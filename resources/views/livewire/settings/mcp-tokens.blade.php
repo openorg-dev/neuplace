@@ -74,6 +74,9 @@
                   <flux:badge size="sm" color="zinc" inset="top bottom">{{ $label }}</flux:badge>
                 @endif
               @endforeach
+              @if ($token->include_email_text)
+                <flux:badge size="sm" color="amber" inset="top bottom">{{ __('Email text') }}</flux:badge>
+              @endif
             </div>
             <flux:text variant="subtle">
               {{ __('Created :date', ['date' => $token->created_at?->diffForHumans()]) }}
@@ -142,6 +145,12 @@
           @endforeach
         </div>
         <flux:error name="selectedTopics" />
+      </flux:field>
+
+      <flux:field variant="inline">
+        <flux:checkbox wire:model="includeEmailText" />
+        <flux:label>{{ __('Include email text') }}</flux:label>
+        <flux:description>{{ __('Off: agents get only the title of email items. Video and post descriptions are always included.') }}</flux:description>
       </flux:field>
 
       <div class="flex justify-end gap-2">

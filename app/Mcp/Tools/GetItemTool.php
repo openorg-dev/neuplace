@@ -46,7 +46,7 @@ class GetItemTool extends Tool
             'source' => McpItemQuery::sanitizeText(McpItemQuery::sourceName($item), 120, true),
             'sent_at' => $item->sent_at?->toIso8601String(),
             'url' => McpItemQuery::sanitizeUrl($item->original_url),
-            'content' => McpItemQuery::content($item),
+            'content' => McpItemQuery::content($item, $scope),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     }
 

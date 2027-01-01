@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mcp;
 
+use App\Enums\SourceType;
 use App\Models\ExtractedEmail;
 use App\Support\OriginalUrl;
 use Illuminate\Database\Eloquent\Builder;
@@ -49,7 +50,7 @@ class McpItemQuery
     /**
      * @return array{id: string|null, title: string|null, source: string|null, sent_at: string|null, url: string|null, has_content: bool}
      */
-    public static function formatSummaryItem(ExtractedEmail $item): array
+    public static function formatSummaryItem(ExtractedEmail $item, McpScope $scope): array
     {
         return [
             'id' => $item->public_id,
@@ -57,7 +58,7 @@ class McpItemQuery
             'source' => self::sanitizeText(self::sourceName($item), 120, true),
             'sent_at' => $item->sent_at?->toIso8601String(),
             'url' => self::sanitizeUrl($item->original_url),
-            'has_content' => self::content($item) !== null,
+            'has_content' => self::content($item, $scope) !== null,
         ];
     }
 
@@ -78,15 +79,20 @@ class McpItemQuery
 
     /**
      * What Neuplace holds about an item: its summary if one exists, else the text of its body
-     * (a video or post description, or the email's text), cleaned and capped.
+     * (a video or post description, or the email's text), cleaned and capped. An email's text
+     * is returned only when the token allows it.
      */
-    public static function content(ExtractedEmail $item): ?string
+    public static function content(ExtractedEmail $item, McpScope $scope): ?string
     {
         if (is_string($item->summary) && trim($item->summary) !== '') {
             return self::sanitizeText($item->summary, self::MAX_SUMMARY_LENGTH);
         }
 
         if (! is_string($item->body) || trim($item->body) === '') {
+            return null;
+        }
+
+        if ($item->source_type === SourceType::Email && ! $scope->includeEmailText) {
             return null;
         }
 
