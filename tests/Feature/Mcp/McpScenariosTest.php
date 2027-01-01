@@ -70,20 +70,22 @@ it('pauses topic collections when auto-tagging is off, shows the amber badge, an
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $aiSource = Source::factory()->create(['topic' => 'ai_data_science']);
-    $otherSource = Source::factory()->create(['topic' => 'software_development']);
+    $aiSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
+    $otherSource = Source::factory()->create(['topic' => 'software_development', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $aiSource->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $otherSource->id, 'status' => 'active']);
 
     $aiItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $aiSource->id,
+        'source_type' => 'rss',
         'subject' => 'PausedProbe AI Article',
         'sent_at' => now()->subHour(),
     ]);
     ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $otherSource->id,
+        'source_type' => 'rss',
         'subject' => 'PausedProbe Software Article',
         'sent_at' => now()->subHour(),
     ]);
@@ -161,11 +163,12 @@ it('allows renaming a topic-only token with auto-tagging off while keeping topic
     allowCeUser($user);
     $this->actingAs($user);
 
-    $aiSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    $aiSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $aiSource->id, 'status' => 'active']);
     $aiItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $aiSource->id,
+        'source_type' => 'rss',
         'subject' => 'TopicOnlyRenameItem',
         'sent_at' => now()->subHour(),
     ]);
@@ -252,30 +255,34 @@ it('converts since timestamps with +03:00, -05:00, Z, and bare dates accurately 
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
 
     $beforeBare = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'Before Bare Date',
         'sent_at' => '2026-12-31 23:59:59',
     ]);
     $afterBare = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'After Bare Date',
         'sent_at' => '2027-01-01 00:00:01',
     ]);
     $beforeBoundary = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'Before 08:00Z',
         'sent_at' => '2027-01-01 07:59:59',
     ]);
     $afterBoundary = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'After 08:00Z',
         'sent_at' => '2027-01-01 08:00:01',
     ]);
@@ -320,8 +327,8 @@ it('searches visible body text only, handles case, accents, entities, deep text,
     $otherUser = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user, $otherUser);
 
-    $inScopeSource = Source::factory()->create(['topic' => 'ai_data_science']);
-    $outOfScopeSource = Source::factory()->create(['topic' => 'software_development']);
+    $inScopeSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
+    $outOfScopeSource = Source::factory()->create(['topic' => 'software_development', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $inScopeSource->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $outOfScopeSource->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $otherUser->id, 'source_id' => $inScopeSource->id, 'status' => 'active']);
@@ -438,8 +445,8 @@ it('searches visible body text only, handles case, accents, entities, deep text,
         'sent_at' => now()->subHours(6),
     ]);
 
-    [$tokenOff] = scenarioIssueToken($user, ['ai_data_science'], ['include_email_text' => false]);
-    [$tokenOn] = scenarioIssueToken($user, ['ai_data_science'], ['include_email_text' => true]);
+    [$tokenOff] = scenarioIssueToken($user, ['ai_data_science'], ['gmail_consented_at' => null]);
+    [$tokenOn] = scenarioIssueToken($user, ['ai_data_science'], ['gmail_consented_at' => now()]);
 
     // Markup/style/script/tag-only needles do not match.
     foreach (['StyleOnlyNeedle', 'ScriptOnlyNeedle', 'AttrUrlNeedle', 'AttrOnlyNeedle', 'customtagonlyneedle'] as $needle) {
@@ -453,10 +460,12 @@ it('searches visible body text only, handles case, accents, entities, deep text,
         expect($ids)->toBe([$visibleMatch->public_id]);
     }
 
-    // Email body only with include_email_text.
-    expect(scenarioCallTool($tokenOff, 'search', ['query' => 'EmailOnlyBodyNeedle'])['items'])->toBe([]);
-    expect(collect(scenarioCallTool($tokenOn, 'search', ['query' => 'EmailOnlyBodyNeedle'])['items'])->pluck('id')->all())
-        ->toBe([$emailItem->public_id]);
+    // Email item only appears when Gmail is on, and its body is never searched.
+    expect(scenarioCallTool($tokenOff, 'search', ['query' => 'Newsletter Issue'])['items'])->toBe([])
+        ->and(scenarioCallTool($tokenOff, 'search', ['query' => 'EmailOnlyBodyNeedle'])['items'])->toBe([])
+        ->and(collect(scenarioCallTool($tokenOn, 'search', ['query' => 'Newsletter Issue'])['items'])->pluck('id')->all())
+        ->toBe([$emailItem->public_id])
+        ->and(scenarioCallTool($tokenOn, 'search', ['query' => 'EmailOnlyBodyNeedle'])['items'])->toBe([]);
 
     // Over 20 newer markup-only candidates do not hide the older real match.
     expect(collect(scenarioCallTool($tokenOff, 'search', ['query' => 'OverflowProbe'])['items'])->pluck('id')->all())
@@ -475,12 +484,13 @@ it('reports item_count_30d and item_count_total accurately for old and recent sa
     $user = User::factory()->create();
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
 
     ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'Old Saved Item',
         'saved_at' => now()->subMinute(),
         'sent_at' => now()->subDays(100),
@@ -495,6 +505,7 @@ it('reports item_count_30d and item_count_total accurately for old and recent sa
     ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'Recent Saved Item',
         'saved_at' => now()->subMinute(),
         'sent_at' => now()->subDays(5),
@@ -509,7 +520,7 @@ it('still returns content when a body has a 1.2 MB style block after visible tex
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
 
     $stylePayload = str_repeat('a{color:red}', 105000); // ~1.26 MB
@@ -569,7 +580,7 @@ it('shows the same favorites and watchlist items as the app while a source is st
     $user = User::factory()->create();
     allowCeUser($user);
 
-    $source = Source::factory()->create();
+    $source = Source::factory()->create(['source_type' => 'rss']);
     $setting = UserSourceSetting::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
@@ -577,7 +588,7 @@ it('shows the same favorites and watchlist items as the app while a source is st
         'is_favorite' => false,
         'watchlist_type' => null,
     ]);
-    $item = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'sent_at' => now()->subHour()]);
+    $item = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'source_type' => 'rss', 'sent_at' => now()->subHour()]);
 
     [$plain] = scenarioIssueToken($user, ['favorites', 'watchlist']);
     $settings = app(UserSourceSettingService::class);

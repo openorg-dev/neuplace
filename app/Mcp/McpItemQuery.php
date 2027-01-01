@@ -33,6 +33,10 @@ class McpItemQuery
             ->with(['source.userSettings' => fn ($q) => $q->where('user_source_settings.user_id', $scope->userId)])
             ->where('extracted_emails.user_id', $scope->userId);
 
+        if (! $scope->includeGmail) {
+            self::excludeGmailItems($query);
+        }
+
         if ($scope->collections === []) {
             return $query->whereRaw('1 = 0');
         }
@@ -117,6 +121,31 @@ class McpItemQuery
         };
     }
 
+    /**
+     * Exclude Gmail items (item or its source has source_type = 'email').
+     * Items with an rss type whose source is missing stay.
+     *
+     * @param  Builder<ExtractedEmail>  $query
+     * @return Builder<ExtractedEmail>
+     */
+    public static function excludeGmailItems(Builder $query): Builder
+    {
+        return $query
+            ->where(function (Builder $q): void {
+                $q->whereNull('extracted_emails.source_type')
+                    ->orWhere('extracted_emails.source_type', '!=', SourceType::Email->value);
+            })
+            ->whereDoesntHave('source', function (Builder $sourceQuery): void {
+                $sourceQuery->where('sources.source_type', SourceType::Email->value);
+            });
+    }
+
+    public static function isGmailItem(ExtractedEmail $item): bool
+    {
+        return $item->source_type === SourceType::Email
+            || $item->source?->source_type === SourceType::Email;
+    }
+
     public static function escapeLike(string $value): string
     {
         return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
@@ -132,13 +161,14 @@ class McpItemQuery
             'title' => self::sanitizeText($item->subject, self::MAX_TITLE_LENGTH, true),
             'source' => self::sanitizeText(self::sourceName($item), 120, true),
             'sent_at' => $item->sent_at?->toIso8601String(),
-            'url' => self::sanitizeUrl($item->original_url),
+            'url' => self::itemUrl($item),
             'has_content' => self::content($item, $scope) !== null,
         ];
     }
 
     /**
      * The source's name as the scope's user sees it: their custom name, else the source name.
+     * For Gmail items, any email address is reduced to its domain only.
      * Source::display_name reads auth(), which MCP requests do not have.
      */
     public static function sourceName(ExtractedEmail $item): ?string
@@ -149,18 +179,35 @@ class McpItemQuery
             return null;
         }
 
-        return $source->userSettings->first()?->custom_name ?: $source->source_name;
+        $name = $source->userSettings->first()?->custom_name ?: $source->source_name;
+
+        if (! is_string($name)) {
+            return null;
+        }
+
+        if (self::isGmailItem($item) && preg_match('/[A-Za-z0-9.!#$%&\'*+\/=?^_`{|}~-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/', $name, $matches) === 1) {
+            return strtolower($matches[1]);
+        }
+
+        return $name;
+    }
+
+    public static function itemUrl(ExtractedEmail $item): ?string
+    {
+        if (self::isGmailItem($item)) {
+            return null;
+        }
+
+        return self::sanitizeUrl($item->original_url);
     }
 
     /**
      * What Neuplace holds about an item: its summary if one exists, else the text of its body
-     * (a video or post description, or the email's text), cleaned and capped. An email's text
-     * is returned only when the token allows it.
+     * (a video or post description), cleaned and capped. Gmail items never return content.
      */
     public static function content(ExtractedEmail $item, McpScope $scope): ?string
     {
-        // An email's summary comes from its text, so the same option gates both.
-        if ($item->source_type === SourceType::Email && ! $scope->includeEmailText) {
+        if (self::isGmailItem($item)) {
             return null;
         }
 

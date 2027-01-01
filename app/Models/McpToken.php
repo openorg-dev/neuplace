@@ -51,7 +51,7 @@ class McpToken extends Model
         'token_hash',
         'last_four',
         'collections',
-        'include_email_text',
+        'gmail_consented_at',
         'last_used_at',
         'expires_at',
         'revoked_at',
@@ -65,7 +65,7 @@ class McpToken extends Model
     {
         return [
             'collections' => 'array',
-            'include_email_text' => 'boolean',
+            'gmail_consented_at' => 'datetime',
             'last_used_at' => 'datetime',
             'expires_at' => 'datetime',
             'revoked_at' => 'datetime',
@@ -109,6 +109,11 @@ class McpToken extends Model
     public static function hashSecret(string $plainTextToken): string
     {
         return hash('sha256', $plainTextToken);
+    }
+
+    public function includesGmail(): bool
+    {
+        return $this->gmail_consented_at !== null;
     }
 
     public function isActive(): bool

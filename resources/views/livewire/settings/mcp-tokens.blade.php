@@ -2,6 +2,15 @@
   <x-ui.settings.group>
     <x-ui.settings.group-title>{{ __('MCP access') }}</x-ui.settings.group-title>
 
+    @if ($showHttpsWarning)
+      <x-ui.settings.card type="warning">
+        <x-ui.settings.row
+          type="warning"
+          :description="__('This address is not encrypted. Use HTTPS when you connect from another device.')"
+        />
+      </x-ui.settings.card>
+    @endif
+
     @if ($createdSecret)
       <x-ui.settings.card type="success">
         <x-ui.settings.row
@@ -93,8 +102,8 @@
               @if ($hasRemovedTopics)
                 <flux:badge size="sm" color="zinc" inset="top bottom">{{ __('Removed topic') }}</flux:badge>
               @endif
-              @if ($token->include_email_text)
-                <flux:badge size="sm" color="amber" inset="top bottom">{{ __('Email text') }}</flux:badge>
+              @if ($token->includesGmail())
+                <flux:badge size="sm" color="amber" inset="top bottom">{{ __('Gmail') }}</flux:badge>
               @endif
             </div>
             <flux:text variant="subtle">
@@ -143,7 +152,7 @@
         </flux:heading>
         <flux:subheading>
           {{ $editingTokenId
-              ? __('Update the name, collections, and email text access for this token.')
+              ? __('Update the name, collections, and Gmail access for this token.')
               : __('Choose a name, expiration, and the collections this token can read.') }}
         </flux:subheading>
       </div>
@@ -207,10 +216,21 @@
       </flux:field>
 
       <flux:field variant="inline">
-        <flux:checkbox wire:model="includeEmailText" />
-        <flux:label>{{ __('Include email text') }}</flux:label>
-        <flux:description>{{ __('Off: agents get only the title of email items. Video and post descriptions are always included.') }}</flux:description>
+        <flux:checkbox wire:model.live="includeGmail" />
+        <flux:label>{{ __('Include Gmail updates') }}</flux:label>
+        <flux:description>{{ __('Shares the subject and sender name of Gmail items, never the email text. Off: only feeds and YouTube.') }}</flux:description>
       </flux:field>
+
+      @if ($includeGmail)
+        <flux:field variant="inline">
+          <flux:checkbox wire:model="gmailConsent" />
+          <flux:label>{{ __('I agree to share these with my assistant') }}</flux:label>
+          <flux:description>{{ __('Your assistant sends them to its AI provider. Turn this on only if that provider does not train its models on your data.') }}</flux:description>
+          <flux:error name="gmailConsent" />
+        </flux:field>
+      @endif
+
+      <flux:text variant="subtle">{{ __('What your assistant reads is sent to its AI provider.') }}</flux:text>
 
       <div class="flex justify-end gap-2">
         <flux:modal.close>

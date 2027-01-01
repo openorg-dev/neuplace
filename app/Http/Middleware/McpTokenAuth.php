@@ -74,7 +74,7 @@ class McpTokenAuth
         app()->instance(McpScope::class, new McpScope(
             userId: $token->user_id,
             collections: is_array($token->collections) ? $token->collections : [],
-            includeEmailText: (bool) $token->include_email_text,
+            includeGmail: $token->includesGmail(),
             autoTaggingEnabled: $token->user->usesAutoTagging(),
         ));
 

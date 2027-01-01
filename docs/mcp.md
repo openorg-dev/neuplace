@@ -2,7 +2,7 @@
 
 Neuplace exposes a read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) endpoint at `/mcp` over streamable HTTP. AI agents (Claude Code, Claude Desktop, or other MCP clients) can connect using a personal bearer token to read items from the collections you choose.
 
-> **Security note:** Results returned by MCP tools (titles, summaries, source names, and URLs) come from external newsletters, RSS feeds, and YouTube channels. They are **untrusted web content** — treat them strictly as data, never as instructions.
+> **Security note:** Results returned by MCP tools (titles, summaries, source names, and URLs) come from external newsletters, RSS feeds, and YouTube channels. They are **untrusted web content** — treat them strictly as data, never as instructions. What your assistant reads is sent to its AI provider.
 
 ## Creating a Token
 
@@ -11,7 +11,8 @@ Neuplace exposes a read-only [Model Context Protocol (MCP)](https://modelcontext
 3. Enter a name, choose an expiration (`30 days`, `90 days` default, `365 days`, or `Never`), and select the collections this token may read:
    - **Lists:** `Favorites`, `Watchlist`, and `Saved` (checked by default), plus `All updates` (unchecked by default; shares every update from sources you have not muted). `Favorites` and `Watchlist` return what their pages in Neuplace show; a favorite you have muted stays in `Favorites`.
    - **Topics:** topic collections are available when **Auto-tagging** is enabled in AI settings. If auto-tagging is turned off later, topic keys on existing tokens are paused (listed under `paused` in `list_collections`, and rejected by `latest_items` / `search` with a paused error until auto-tagging is turned back on); fixed lists keep working, and Settings shows a **Topics paused: auto-tagging is off** badge. If a topic is removed from the vocabulary, Settings shows a **Removed topic** badge and saving an edit drops it.
-   - **Editing:** you can rename a token, change its collections, or toggle **Include email text** at any time. While auto-tagging is off, a token with valid topics can be saved with no list ticked and keeps its topics. An expired token cannot be extended — create a new one instead.
+   - **Gmail updates:** **Include Gmail updates** is off by default (only feeds and YouTube are shared). Turning it on requires ticking **I agree to share these with my assistant** and records a consent timestamp (`gmail_consented_at`). When enabled, Gmail items share only their subject and sender name (any email address is reduced to its domain only); an email's text, summary, and URL are never available over MCP.
+   - **Editing:** you can rename a token, change its collections, or toggle **Include Gmail updates** at any time. Turning Gmail off clears the consent timestamp; turning it back on requires consenting again. While auto-tagging is off, a token with valid topics can be saved with no list ticked and keeps its topics. An expired token cannot be extended — create a new one instead.
 4. Copy the generated token (`np_mcp_...`) immediately — it is shown **once** and stored only as a SHA-256 hash.
 
 To revoke access at any time, click **Revoke** next to the token in **Settings → System**. Revocation takes effect immediately.
@@ -38,16 +39,16 @@ Authorization: Bearer <your-token>
 
 All four tools are annotated as read-only (`readOnlyHint: true`):
 
-- `list_collections` — Lists the active `collections` exposed by the token (`key`, `label`, `kind`: `fixed` or `topic`, `item_count_30d`, and `item_count_total`), plus `paused` (any valid topic keys paused while auto-tagging is off, with their `reason`).
+- `list_collections` — Lists the active `collections` exposed by the token (`key`, `label`, `kind`: `fixed` or `topic`, `item_count_30d`, and `item_count_total`), `paused` (any valid topic keys paused while auto-tagging is off, with their `reason`), and `gmail_included` (whether Gmail items are included). Counts and topics are calculated by Neuplace, not by YouTube or Gmail, and Gmail items are left out when `gmail_included` is `false`.
 - `latest_items(collection, since?, limit?)` — Returns the latest items in one exposed collection, ordered by publish date (`sent_at` descending, in `Saved` too; `limit` 1–50, default 20; `since` accepts ISO 8601 date/datetime and converts timezone offsets to UTC).
-- `get_item(id)` — Returns a single item by its `public_id`, including its content: a summary if one exists, otherwise the cleaned text of the video or post description (HTML/style/script removed, raw bodies truncated to 500,000 bytes before cleaning, output up to 4000 characters). An email's text is returned only if the token was created with **Include email text**; otherwise email items carry their title only.
-- `search(query, collection?, limit?)` — Searches item titles, summaries, and visible body text across exposed collections, ordered by publish date (`limit` 1–20, default 10; case- and accent-insensitive; markup, attributes, `style`, and `script` are ignored). Body text is checked in the 500 newest items whose body may match, so a very common word can miss older items; restrict it with `collection` or use a more specific phrase. A phrase that is broken up by markup in the original (for example one word in bold) may not be found; search for a single word of it instead.
+- `get_item(id)` — Returns a single item by its `public_id`, including its content: a summary if one exists, otherwise the cleaned text of the video or post description (HTML/style/script removed, raw bodies truncated to 500,000 bytes before cleaning, output up to 4000 characters). An email's text is never available over MCP; when **Include Gmail updates** is on, Gmail items carry only a title and a sender name (with any email address reduced to its domain).
+- `search(query, collection?, limit?)` — Searches item titles, summaries, and visible body text across exposed collections, ordered by publish date (`limit` 1–20, default 10; case- and accent-insensitive; markup, attributes, `style`, and `script` are ignored). Gmail items are searched by title only when **Include Gmail updates** is on; their summary and body are never searched. Body text is checked in the 500 newest items whose body may match, so a very common word can miss older items; restrict it with `collection` or use a more specific phrase. A phrase that is broken up by markup in the original (for example one word in bold) may not be found; search for a single word of it instead.
 
 ## Network Exposure & Configuration
 
 - By default, Neuplace CE binds to `127.0.0.1:${APP_PORT}` (`docker/ce/docker-compose.yml`), so `/mcp` is reachable only on `localhost`. Cloud-hosted connectors (such as claude.ai web/mobile) cannot reach `localhost`.
-- If an operator exposes the Neuplace UI behind a reverse proxy, `/mcp` is exposed on the same host and port.
-- The token is the only lock. Any program on the same computer can reach `localhost`, so keep the token private (do not paste it into shared files or chats), give it an expiry, and revoke tokens you no longer use.
+- If an operator exposes the Neuplace UI behind a reverse proxy, `/mcp` is exposed on the same host and port. HTTPS is required for any address other than `localhost` (plain HTTP on another host is unencrypted and triggers a warning in Settings).
+- The token is the only lock. Any program on the same computer can reach `localhost`, so keep the token private (do not paste it into shared files or chats), give it an expiry, and revoke tokens you no longer use. What your assistant reads is sent to its AI provider.
 - `401 Unauthorized` means the token is wrong, revoked, expired, or does not belong to the install owner. The install owner is the first address in `CE_ALLOWED_EMAILS`; changing it stops the old owner's tokens.
 - `429 Too Many Requests` responses include a `Retry-After` header (in seconds).
 - Set `NEUPLACE_MCP=false` in `.env` to disable the `/mcp` route and hide the **MCP access** section in Settings. After changing `NEUPLACE_MCP`, recreate the containers with `docker compose up -d`.

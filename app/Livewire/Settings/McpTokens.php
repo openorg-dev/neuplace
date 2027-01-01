@@ -26,7 +26,9 @@ class McpTokens extends Component
 
     public string $expiry = '90';
 
-    public bool $includeEmailText = false;
+    public bool $includeGmail = false;
+
+    public bool $gmailConsent = false;
 
     #[Locked]
     public ?int $editingTokenId = null;
@@ -68,13 +70,24 @@ class McpTokens extends Component
             },
         ));
 
+        $includesGmail = $token->includesGmail();
+
         $this->editingTokenId = $token->id;
         $this->name = $token->name;
         $this->selectedCollections = $collections;
-        $this->includeEmailText = (bool) $token->include_email_text;
+        $this->includeGmail = $includesGmail;
+        $this->gmailConsent = $includesGmail;
         $this->resetValidation();
 
         $this->dispatch('modal-show', name: 'mcp-create-token');
+    }
+
+    public function updatedIncludeGmail(bool $value): void
+    {
+        if (! $value) {
+            $this->gmailConsent = false;
+            $this->resetErrorBag('gmailConsent');
+        }
     }
 
     public function saveToken(TaggingVocabulary $vocabulary): void
@@ -109,7 +122,7 @@ class McpTokens extends Component
             'token_hash' => McpToken::hashSecret($plainSecret),
             'last_four' => substr($plainSecret, -4),
             'collections' => array_values(array_unique($validated['selectedCollections'])),
-            'include_email_text' => (bool) $validated['includeEmailText'],
+            'gmail_consented_at' => $validated['includeGmail'] ? now() : null,
             'expires_at' => $expiresAt,
         ]);
 
@@ -147,10 +160,14 @@ class McpTokens extends Component
             $collections = [...array_intersect($collections, McpToken::FIXED_COLLECTIONS), ...$keptTopics];
         }
 
+        $gmailConsentedAt = $validated['includeGmail']
+            ? ($token->gmail_consented_at ?? now())
+            : null;
+
         $token->update([
             'name' => trim($validated['name']),
             'collections' => array_values(array_unique($collections)),
-            'include_email_text' => (bool) $validated['includeEmailText'],
+            'gmail_consented_at' => $gmailConsentedAt,
         ]);
 
         $this->resetForm();
@@ -181,6 +198,13 @@ class McpTokens extends Component
             ->latest()
             ->get();
 
+        $mcpEndpoint = url('/mcp');
+        $parsedEndpoint = parse_url($mcpEndpoint);
+        $scheme = strtolower((string) ($parsedEndpoint['scheme'] ?? ''));
+        $host = strtolower((string) ($parsedEndpoint['host'] ?? ''));
+        $showHttpsWarning = $scheme === 'http'
+            && ! in_array($host, ['localhost', '127.0.0.1', '[::1]'], true);
+
         return view('livewire.settings.mcp-tokens', [
             'tokens' => $tokens,
             'fixedCollections' => McpToken::fixedCollectionLabels(),
@@ -188,7 +212,8 @@ class McpTokens extends Component
             'availableTopics' => config('tagging.topics', []),
             'vocabulary' => $vocabulary,
             'createdSecret' => $this->createdPlainSecret,
-            'mcpEndpoint' => url('/mcp'),
+            'mcpEndpoint' => $mcpEndpoint,
+            'showHttpsWarning' => $showHttpsWarning,
         ]);
     }
 
@@ -214,7 +239,8 @@ class McpTokens extends Component
             'name' => ['required', 'string', 'max:80'],
             'selectedCollections' => $allowEmptyCollections ? ['nullable', 'array'] : ['required', 'array', 'min:1'],
             'selectedCollections.*' => ['required', 'string', Rule::in($validKeys)],
-            'includeEmailText' => ['boolean'],
+            'includeGmail' => ['boolean'],
+            'gmailConsent' => $this->includeGmail ? ['accepted'] : ['boolean'],
         ];
     }
 
@@ -226,13 +252,14 @@ class McpTokens extends Component
         return [
             'selectedCollections.required' => __('Select at least one collection.'),
             'selectedCollections.min' => __('Select at least one collection.'),
+            'gmailConsent.accepted' => __('Confirm that you agree to share Gmail updates.'),
         ];
     }
 
     private function resetForm(): void
     {
         $this->editingTokenId = null;
-        $this->reset(['name', 'includeEmailText']);
+        $this->reset(['name', 'includeGmail', 'gmailConsent']);
         $this->selectedCollections = McpToken::DEFAULT_COLLECTIONS;
         $this->expiry = '90';
     }

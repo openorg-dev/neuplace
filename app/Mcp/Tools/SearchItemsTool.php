@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Mcp\Tools;
 
-use App\Enums\SourceType;
 use App\Mcp\McpItemQuery;
 use App\Mcp\McpScope;
 use App\Models\ExtractedEmail;
@@ -74,14 +73,11 @@ class SearchItemsTool extends Tool
             : McpItemQuery::for($scope);
 
         $titleSummaryMatches = $baseQuery()
-            ->where(function (Builder $q) use ($like, $scope): void {
+            ->where(function (Builder $q) use ($like): void {
                 $q->whereRaw("extracted_emails.subject LIKE ? ESCAPE '!'", [$like])
-                    ->orWhere(function (Builder $summary) use ($like, $scope): void {
+                    ->orWhere(function (Builder $summary) use ($like): void {
                         $summary->whereRaw("extracted_emails.summary LIKE ? ESCAPE '!'", [$like]);
-
-                        if (! $scope->includeEmailText) {
-                            $summary->where('extracted_emails.source_type', '!=', SourceType::Email->value);
-                        }
+                        McpItemQuery::excludeGmailItems($summary);
                     });
             })
             ->orderByDesc('extracted_emails.sent_at')
@@ -101,9 +97,10 @@ class SearchItemsTool extends Tool
                     $body->orWhereRaw("extracted_emails.body LIKE ? ESCAPE '!'", [$escapedLike]);
                 }
             })
-            ->when(! $scope->includeEmailText, fn (Builder $q) => $q->where('extracted_emails.source_type', '!=', SourceType::Email->value))
             ->orderByDesc('extracted_emails.sent_at')
             ->orderByDesc('extracted_emails.id');
+
+        McpItemQuery::excludeGmailItems($bodyQuery);
 
         /** @var Collection<int, ExtractedEmail> $bodyMatches */
         $bodyMatches = collect();

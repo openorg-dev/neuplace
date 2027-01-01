@@ -76,7 +76,7 @@ it('completes the full token lifecycle journey: create, call, revoke, call 401, 
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'AI Weekly']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'AI Weekly', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
     $item = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
@@ -132,20 +132,22 @@ it('scopes list_collections, latest_items, get_item, and search strictly to allo
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $sourceA = Source::factory()->create(['topic' => 'ai_data_science']);
-    $sourceB = Source::factory()->create(['topic' => 'software_development']);
+    $sourceA = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
+    $sourceB = Source::factory()->create(['topic' => 'software_development', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $sourceA->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $sourceB->id, 'status' => 'active']);
 
     $itemA = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $sourceA->id,
+        'source_type' => 'rss',
         'subject' => 'Quantum AI',
         'sent_at' => now()->subDay(),
     ]);
     $itemB = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $sourceB->id,
+        'source_type' => 'rss',
         'subject' => 'Quantum Compilers',
         'sent_at' => now()->subDay(),
     ]);
@@ -193,9 +195,9 @@ it('rejects purpose keys and uncategorized as collection arguments and drops inv
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $purposeSource = Source::factory()->create(['topic' => null, 'purpose' => 'publication']);
+    $purposeSource = Source::factory()->create(['topic' => null, 'purpose' => 'publication', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $purposeSource->id, 'status' => 'active']);
-    ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $purposeSource->id, 'subject' => 'Purpose Item']);
+    ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $purposeSource->id, 'source_type' => 'rss', 'subject' => 'Purpose Item']);
 
     [$plain] = createTokenFor($user, ['ai_data_science', 'publication', 'uncategorized', 'retired_topic_key']);
 
@@ -221,19 +223,21 @@ it('isolates items between two users sharing the same source', function () {
     $user2 = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user1, $user2);
 
-    $sharedSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    $sharedSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user1->id, 'source_id' => $sharedSource->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $user2->id, 'source_id' => $sharedSource->id, 'status' => 'active']);
 
     $item1 = ExtractedEmail::factory()->create([
         'user_id' => $user1->id,
         'source_id' => $sharedSource->id,
+        'source_type' => 'rss',
         'subject' => 'SharedTopic Item One',
         'sent_at' => now()->subHour(),
     ]);
     $item2 = ExtractedEmail::factory()->create([
         'user_id' => $user2->id,
         'source_id' => $sharedSource->id,
+        'source_type' => 'rss',
         'subject' => 'SharedTopic Item Two',
         'sent_at' => now()->subHour(),
     ]);
@@ -261,23 +265,23 @@ it('hides items for inactive, disabled, deleted, soft-deleted, or missing source
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $activeSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    $activeSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $activeSource->id, 'status' => 'active']);
-    $visibleItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $activeSource->id, 'subject' => 'Visible Item', 'sent_at' => now()->subHour()]);
-    $deletedItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $activeSource->id, 'subject' => 'Deleted Item', 'deleted_at' => now()]);
+    $visibleItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $activeSource->id, 'source_type' => 'rss', 'subject' => 'Visible Item', 'sent_at' => now()->subHour()]);
+    $deletedItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $activeSource->id, 'source_type' => 'rss', 'subject' => 'Deleted Item', 'deleted_at' => now()]);
 
     foreach (['inactive', 'disabled'] as $status) {
-        $src = Source::factory()->create(['topic' => 'ai_data_science']);
+        $src = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
         UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $src->id, 'status' => $status]);
-        ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $src->id, 'subject' => "Status {$status} Item"]);
+        ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $src->id, 'source_type' => 'rss', 'subject' => "Status {$status} Item"]);
     }
 
-    $softDeletedSettingSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    $softDeletedSettingSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $softDeletedSettingSource->id, 'status' => 'active', 'deleted_at' => now()]);
-    ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $softDeletedSettingSource->id, 'subject' => 'SoftDeletedSetting Item']);
+    ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $softDeletedSettingSource->id, 'source_type' => 'rss', 'subject' => 'SoftDeletedSetting Item']);
 
-    $noSettingSource = Source::factory()->create(['topic' => 'ai_data_science']);
-    ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $noSettingSource->id, 'subject' => 'NoSetting Item']);
+    $noSettingSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
+    ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $noSettingSource->id, 'source_type' => 'rss', 'subject' => 'NoSetting Item']);
 
     [$plain] = createTokenFor($user, ['ai_data_science']);
 
@@ -296,14 +300,14 @@ it('names each item\'s source as its user sees it, never with another user\'s cu
     $other = User::factory()->create();
     allowCeUser($user, $other);
 
-    $plain = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Channel Original']);
-    $renamed = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Long Original Name']);
+    $plain = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Channel Original', 'source_type' => 'rss']);
+    $renamed = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Long Original Name', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $plain->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $other->id, 'source_id' => $plain->id, 'status' => 'active', 'custom_name' => 'Other Users Label']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $renamed->id, 'status' => 'active', 'custom_name' => 'My Label']);
 
-    $a = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $plain->id, 'subject' => 'Plain item', 'sent_at' => now()->subHours(2)]);
-    ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $renamed->id, 'subject' => 'Renamed item', 'sent_at' => now()->subHour()]);
+    $a = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $plain->id, 'source_type' => 'rss', 'subject' => 'Plain item', 'sent_at' => now()->subHours(2)]);
+    ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $renamed->id, 'source_type' => 'rss', 'subject' => 'Renamed item', 'sent_at' => now()->subHour()]);
 
     [$token] = createTokenFor($user, ['ai_data_science']);
 
@@ -325,7 +329,7 @@ it('returns the item body as clean text when there is no summary, and searches i
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Video Channel']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Video Channel', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
     $item = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
@@ -360,11 +364,11 @@ it('returns the item body as clean text when there is no summary, and searches i
     expect(collect($found)->pluck('title')->all())->toBe(['Agents in production']);
 });
 
-it('returns email text only when the token allows it, in get_item, has_content and search', function () {
+it('hides Gmail items when the option is off and shares only title and sender when on', function () {
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
     $mail = ExtractedEmail::factory()->create([
         'user_id' => $user->id, 'source_id' => $source->id, 'source_type' => 'email',
@@ -372,28 +376,30 @@ it('returns email text only when the token allows it, in get_item, has_content a
         'body' => '<p>Private unsubscribe link and newsletter text</p>', 'sent_at' => now()->subHour(),
     ]);
 
-    [$titlesOnly] = createTokenFor($user, ['ai_data_science']);
-    [$withText] = createTokenFor($user, ['ai_data_science'], ['include_email_text' => true]);
+    [$off] = createTokenFor($user, ['ai_data_science']);
+    [$on] = createTokenFor($user, ['ai_data_science'], ['gmail_consented_at' => now()]);
 
     $call = fn (string $token, string $tool, array $args) => json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args])->assertOk()), true);
 
-    // Off (the default): title only.
-    expect($call($titlesOnly, 'get_item', ['id' => $mail->public_id])['content'])->toBeNull()
-        ->and($call($titlesOnly, 'latest_items', ['collection' => 'ai_data_science'])['items'][0]['has_content'])->toBeFalse()
-        ->and($call($titlesOnly, 'search', ['query' => 'unsubscribe'])['items'])->toBe([])
-        ->and($call($titlesOnly, 'search', ['query' => 'Weekly letter'])['items'])->toHaveCount(1);
+    // Off (the default): Gmail item is completely hidden.
+    mcpRpc($off, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $mail->public_id]])
+        ->assertOk()->assertJsonPath('result.isError', true);
+    expect($call($off, 'latest_items', ['collection' => 'ai_data_science'])['items'])->toBe([])
+        ->and($call($off, 'search', ['query' => 'unsubscribe'])['items'])->toBe([])
+        ->and($call($off, 'search', ['query' => 'Weekly letter'])['items'])->toBe([]);
 
-    // On: the email's text.
-    expect($call($withText, 'get_item', ['id' => $mail->public_id])['content'])->toBe('Private unsubscribe link and newsletter text')
-        ->and($call($withText, 'latest_items', ['collection' => 'ai_data_science'])['items'][0]['has_content'])->toBeTrue()
-        ->and($call($withText, 'search', ['query' => 'unsubscribe'])['items'])->toHaveCount(1);
+    // On: title appears, content is always null, body is never searched.
+    expect($call($on, 'get_item', ['id' => $mail->public_id])['content'])->toBeNull()
+        ->and($call($on, 'latest_items', ['collection' => 'ai_data_science'])['items'][0]['has_content'])->toBeFalse()
+        ->and($call($on, 'search', ['query' => 'unsubscribe'])['items'])->toBe([])
+        ->and($call($on, 'search', ['query' => 'Weekly letter'])['items'])->toHaveCount(1);
 });
 
-it('hides an email\'s summary too while email text is off', function () {
+it('never returns or searches an email\'s summary even when Gmail is on', function () {
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
     $mail = ExtractedEmail::factory()->create([
         'user_id' => $user->id, 'source_id' => $source->id, 'source_type' => 'email',
@@ -405,15 +411,16 @@ it('hides an email\'s summary too while email text is off', function () {
     ]);
 
     [$off] = createTokenFor($user, ['ai_data_science']);
-    [$on] = createTokenFor($user, ['ai_data_science'], ['include_email_text' => true]);
+    [$on] = createTokenFor($user, ['ai_data_science'], ['gmail_consented_at' => now()]);
     $call = fn (string $token, string $tool, array $args) => json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args])->assertOk()), true);
 
-    expect($call($off, 'get_item', ['id' => $mail->public_id])['content'])->toBeNull()
-        ->and($call($off, 'search', ['query' => 'Confidential'])['items'])->toBe([])
+    mcpRpc($off, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $mail->public_id]])
+        ->assertOk()->assertJsonPath('result.isError', true);
+    expect($call($off, 'search', ['query' => 'Confidential'])['items'])->toBe([])
         ->and($call($off, 'get_item', ['id' => $video->public_id])['content'])->toBe('Public summary words')
         ->and($call($off, 'search', ['query' => 'Public summary'])['items'])->toHaveCount(1)
-        ->and($call($on, 'get_item', ['id' => $mail->public_id])['content'])->toBe('Confidential summary words')
-        ->and($call($on, 'search', ['query' => 'Confidential'])['items'])->toHaveCount(1);
+        ->and($call($on, 'get_item', ['id' => $mail->public_id])['content'])->toBeNull()
+        ->and($call($on, 'search', ['query' => 'Confidential'])['items'])->toBe([]);
 });
 
 it('returns only each fixed collection\'s items and excludes other users\' favorites, watchlist, and saved items', function () {
@@ -421,11 +428,11 @@ it('returns only each fixed collection\'s items and excludes other users\' favor
     $other = User::factory()->create();
     allowCeUser($user, $other);
 
-    $favSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Fav Source']);
-    $watchSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Watch Source']);
-    $savedSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Saved Source']);
-    $plainSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Plain Source']);
-    $otherFavSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Other Fav Source']);
+    $favSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Fav Source', 'source_type' => 'rss']);
+    $watchSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Watch Source', 'source_type' => 'rss']);
+    $savedSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Saved Source', 'source_type' => 'rss']);
+    $plainSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Plain Source', 'source_type' => 'rss']);
+    $otherFavSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Other Fav Source', 'source_type' => 'rss']);
 
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $favSource->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $watchSource->id, 'status' => 'active', 'watchlist_type' => 'priority']);
@@ -437,16 +444,16 @@ it('returns only each fixed collection\'s items and excludes other users\' favor
     app(UserSourceSettingService::class)->toggleFavorite($user->id, $favSource->id);
     app(UserSourceSettingService::class)->toggleFavorite($other->id, $otherFavSource->id);
 
-    $otherWatchSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    $otherWatchSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $other->id, 'source_id' => $otherWatchSource->id, 'status' => 'active', 'watchlist_type' => 'priority']);
 
-    $favItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $favSource->id, 'subject' => 'CollectionProbe Fav', 'sent_at' => now()->subMinutes(10)]);
-    $watchItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $watchSource->id, 'subject' => 'CollectionProbe Watch', 'sent_at' => now()->subMinutes(20)]);
-    $savedItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $savedSource->id, 'subject' => 'CollectionProbe Saved', 'saved_at' => now()->subMinutes(5), 'sent_at' => now()->subMinutes(30)]);
-    $plainItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $plainSource->id, 'subject' => 'CollectionProbe Plain', 'sent_at' => now()->subMinutes(40)]);
-    $otherFavItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $otherFavSource->id, 'subject' => 'CollectionProbe UserActiveOtherFav', 'sent_at' => now()->subMinutes(50)]);
-    $otherUserSavedItem = ExtractedEmail::factory()->create(['user_id' => $other->id, 'source_id' => $savedSource->id, 'subject' => 'CollectionProbe OtherUserSaved', 'saved_at' => now()->subMinutes(5), 'sent_at' => now()->subMinutes(15)]);
-    $otherUserWatchItem = ExtractedEmail::factory()->create(['user_id' => $other->id, 'source_id' => $otherWatchSource->id, 'subject' => 'CollectionProbe OtherUserWatch', 'sent_at' => now()->subMinutes(15)]);
+    $favItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $favSource->id, 'source_type' => 'rss', 'subject' => 'CollectionProbe Fav', 'sent_at' => now()->subMinutes(10)]);
+    $watchItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $watchSource->id, 'source_type' => 'rss', 'subject' => 'CollectionProbe Watch', 'sent_at' => now()->subMinutes(20)]);
+    $savedItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $savedSource->id, 'source_type' => 'rss', 'subject' => 'CollectionProbe Saved', 'saved_at' => now()->subMinutes(5), 'sent_at' => now()->subMinutes(30)]);
+    $plainItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $plainSource->id, 'source_type' => 'rss', 'subject' => 'CollectionProbe Plain', 'sent_at' => now()->subMinutes(40)]);
+    $otherFavItem = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $otherFavSource->id, 'source_type' => 'rss', 'subject' => 'CollectionProbe UserActiveOtherFav', 'sent_at' => now()->subMinutes(50)]);
+    $otherUserSavedItem = ExtractedEmail::factory()->create(['user_id' => $other->id, 'source_id' => $savedSource->id, 'source_type' => 'rss', 'subject' => 'CollectionProbe OtherUserSaved', 'saved_at' => now()->subMinutes(5), 'sent_at' => now()->subMinutes(15)]);
+    $otherUserWatchItem = ExtractedEmail::factory()->create(['user_id' => $other->id, 'source_id' => $otherWatchSource->id, 'source_type' => 'rss', 'subject' => 'CollectionProbe OtherUserWatch', 'sent_at' => now()->subMinutes(15)]);
 
     $call = fn (string $token, string $tool, array $args = []) => json_decode(
         mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args === [] ? (object) [] : $args])->assertOk()->assertJsonPath('result.isError', false)),
@@ -511,7 +518,7 @@ it('returns a disabled source\'s saved item in saved, but not in all or watchlis
     $user = User::factory()->create();
     allowCeUser($user);
 
-    $disabledSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    $disabledSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create([
         'user_id' => $user->id,
         'source_id' => $disabledSource->id,
@@ -522,6 +529,7 @@ it('returns a disabled source\'s saved item in saved, but not in all or watchlis
     $savedDisabled = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $disabledSource->id,
+        'source_type' => 'rss',
         'subject' => 'DisabledSource Saved Item',
         'saved_at' => now()->subMinute(),
         'sent_at' => now()->subHour(),
@@ -529,6 +537,7 @@ it('returns a disabled source\'s saved item in saved, but not in all or watchlis
     $unsavedDisabled = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $disabledSource->id,
+        'source_type' => 'rss',
         'subject' => 'DisabledSource Unsaved Item',
         'saved_at' => null,
         'sent_at' => now()->subHour(),
@@ -557,11 +566,11 @@ it('returns a disabled source\'s saved item in saved, but not in all or watchlis
     expect($call($withoutSavedToken, 'search', ['query' => 'DisabledSource'])['items'])->toBe([]);
 });
 
-it('hides email text in saved and all while include_email_text is off, and reveals it when on', function () {
+it('hides Gmail items in saved and all while Gmail is off, and shares only titles when on', function () {
     $user = User::factory()->create();
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
 
     $savedMail = ExtractedEmail::factory()->create([
@@ -586,32 +595,34 @@ it('hides email text in saved and all while include_email_text is off, and revea
     ]);
 
     [$off] = createTokenFor($user, ['saved', 'all']);
-    [$on] = createTokenFor($user, ['saved', 'all'], ['include_email_text' => true]);
+    [$on] = createTokenFor($user, ['saved', 'all'], ['gmail_consented_at' => now()]);
     $call = fn (string $token, string $tool, array $args) => json_decode(
         mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args])->assertOk()->assertJsonPath('result.isError', false)),
         true
     );
 
-    expect($call($off, 'latest_items', ['collection' => 'saved'])['items'][0]['has_content'])->toBeFalse()
-        ->and(collect($call($off, 'latest_items', ['collection' => 'all'])['items'])->pluck('has_content', 'id')->all())
-        ->toBe([$savedMail->public_id => false, $regularMail->public_id => false])
-        ->and($call($off, 'get_item', ['id' => $savedMail->public_id])['content'])->toBeNull()
-        ->and($call($off, 'get_item', ['id' => $regularMail->public_id])['content'])->toBeNull()
+    expect($call($off, 'latest_items', ['collection' => 'saved'])['items'])->toBe([])
+        ->and($call($off, 'latest_items', ['collection' => 'all'])['items'])->toBe([])
         ->and($call($off, 'search', ['query' => 'Secret'])['items'])->toBe([])
-        ->and($call($off, 'search', ['query' => 'Newsletter'])['items'])->toHaveCount(2);
+        ->and($call($off, 'search', ['query' => 'Newsletter'])['items'])->toBe([]);
+    mcpRpc($off, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $savedMail->public_id]])
+        ->assertOk()->assertJsonPath('result.isError', true);
+    mcpRpc($off, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $regularMail->public_id]])
+        ->assertOk()->assertJsonPath('result.isError', true);
 
-    expect($call($on, 'latest_items', ['collection' => 'saved'])['items'][0]['has_content'])->toBeTrue()
-        ->and($call($on, 'get_item', ['id' => $savedMail->public_id])['content'])->toBe('Secret saved summary')
-        ->and($call($on, 'get_item', ['id' => $regularMail->public_id])['content'])->toBe('Secret regular summary')
-        ->and($call($on, 'search', ['query' => 'Secret'])['items'])->toHaveCount(2);
+    expect($call($on, 'latest_items', ['collection' => 'saved'])['items'][0]['has_content'])->toBeFalse()
+        ->and($call($on, 'get_item', ['id' => $savedMail->public_id])['content'])->toBeNull()
+        ->and($call($on, 'get_item', ['id' => $regularMail->public_id])['content'])->toBeNull()
+        ->and($call($on, 'search', ['query' => 'Secret'])['items'])->toBe([])
+        ->and($call($on, 'search', ['query' => 'Newsletter'])['items'])->toHaveCount(2);
 });
 
 it('ignores topic keys while auto-tagging is off, keeps fixed lists working, and restores topics when turned back on', function () {
     $user = User::factory()->create(['preferences' => ['auto_tagging' => false]]);
     allowCeUser($user);
 
-    $favSource = Source::factory()->create(['topic' => 'software_development']);
-    $topicSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    $favSource = Source::factory()->create(['topic' => 'software_development', 'source_type' => 'rss']);
+    $topicSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $favSource->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $topicSource->id, 'status' => 'active']);
     app(UserSourceSettingService::class)->toggleFavorite($user->id, $favSource->id);
@@ -619,12 +630,14 @@ it('ignores topic keys while auto-tagging is off, keeps fixed lists working, and
     $favItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $favSource->id,
+        'source_type' => 'rss',
         'subject' => 'ToggleProbe Fixed Fav',
         'sent_at' => now()->subHour(),
     ]);
     $topicItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $topicSource->id,
+        'source_type' => 'rss',
         'subject' => 'ToggleProbe Topic AI',
         'sent_at' => now()->subHour(),
     ]);
@@ -670,11 +683,12 @@ it('keeps old topic-only tokens working after the collections column migration',
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
     $item = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'Migrated Topic Item',
         'sent_at' => now()->subHour(),
     ]);

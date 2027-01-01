@@ -143,20 +143,22 @@ it('renders working copy buttons for the new token and the claude command', func
         ->and($html)->toMatch("/x-data=\"\{ copiedToken: false, copiedCmd: false, token: 'np_mcp_[A-Za-z0-9]{40}', cmd: 'claude mcp add /");
 });
 
-it('creates tokens with email text off by default and on when ticked, and shows which', function () {
+it('creates tokens with Gmail off by default and on when ticked with consent, and shows which', function () {
     $user = User::factory()->create();
     allowCeUser($user);
     $this->actingAs($user);
 
-    Livewire::test(McpTokens::class)
-        ->set('name', 'Titles only')->set('selectedCollections', ['favorites'])->call('createToken')
-        ->assertDontSee('Email text')
-        ->set('name', 'With mail')->set('selectedCollections', ['favorites'])->set('includeEmailText', true)->call('createToken')
-        ->assertSee('Email text')
-        ->assertSet('includeEmailText', false);
+    $component = Livewire::test(McpTokens::class)
+        ->set('name', 'Titles only')->set('selectedCollections', ['favorites'])->call('createToken');
+    expect($component->html())->not->toMatch('/<[^>]*>\s*Gmail\s*<\//');
 
-    expect(McpToken::where('name', 'Titles only')->value('include_email_text'))->toBeFalse()
-        ->and(McpToken::where('name', 'With mail')->value('include_email_text'))->toBeTrue();
+    $component->set('name', 'With mail')->set('selectedCollections', ['favorites'])->set('includeGmail', true)->set('gmailConsent', true)->call('createToken')
+        ->assertSet('includeGmail', false)
+        ->assertSet('gmailConsent', false);
+    expect($component->html())->toMatch('/<[^>]*>\s*Gmail\s*<\//');
+
+    expect(McpToken::where('name', 'Titles only')->value('gmail_consented_at'))->toBeNull()
+        ->and(McpToken::where('name', 'With mail')->value('gmail_consented_at'))->not->toBeNull();
 });
 
 it('lets only the install owner open, create and revoke MCP tokens', function () {
@@ -234,14 +236,14 @@ it('shows topic checkboxes only when auto-tagging is on and rejects topic keys w
     expect($token->collections)->toBe(['favorites', 'ai_data_science']);
 });
 
-it('completes the edit token journey: create, narrow, widen, toggle email text, keeping secret and expiry unchanged', function () {
+it('completes the edit token journey: create, narrow, widen, toggle Gmail, keeping secret and expiry unchanged', function () {
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
     $this->actingAs($user);
 
-    $favSource = Source::factory()->create(['topic' => 'ai_data_science']);
-    $watchSource = Source::factory()->create(['topic' => 'ai_data_science']);
-    $savedSource = Source::factory()->create(['topic' => 'ai_data_science']);
+    $favSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
+    $watchSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
+    $savedSource = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $favSource->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $watchSource->id, 'status' => 'active', 'watchlist_type' => 'priority']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $savedSource->id, 'status' => 'active']);
@@ -250,12 +252,14 @@ it('completes the edit token journey: create, narrow, widen, toggle email text, 
     ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $favSource->id,
+        'source_type' => 'rss',
         'subject' => 'EditJourney Fav',
         'sent_at' => now()->subHour(),
     ]);
     ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $watchSource->id,
+        'source_type' => 'rss',
         'subject' => 'EditJourney Watch',
         'sent_at' => now()->subHour(),
     ]);
@@ -272,7 +276,7 @@ it('completes the edit token journey: create, narrow, widen, toggle email text, 
     $component = Livewire::test(McpTokens::class)
         ->set('name', 'Editable Token')
         ->set('selectedCollections', ['favorites', 'watchlist'])
-        ->set('includeEmailText', false)
+        ->set('includeGmail', false)
         ->set('expiry', '90')
         ->call('createToken')
         ->assertHasNoErrors();
@@ -304,7 +308,7 @@ it('completes the edit token journey: create, narrow, widen, toggle email text, 
     $component->call('editToken', $token->id)
         ->assertSet('name', 'Editable Token')
         ->assertSet('selectedCollections', ['favorites', 'watchlist'])
-        ->assertSet('includeEmailText', false)
+        ->assertSet('includeGmail', false)
         ->set('name', 'Narrowed Token')
         ->set('selectedCollections', ['favorites'])
         ->call('updateToken')
@@ -327,29 +331,33 @@ it('completes the edit token journey: create, narrow, widen, toggle email text, 
 
     expect($collectionKeys())->toBe(['favorites', 'saved']);
     $savedList = json_decode(collect($callTool('latest_items', ['collection' => 'saved'])->json('result.content'))->pluck('text')->implode("\n"), true)['items'];
-    expect($savedList[0]['id'])->toBe($savedMail->public_id)
-        ->and($savedList[0]['has_content'])->toBeFalse();
+    expect($savedList)->toBe([]);
+    $callTool('get_item', ['id' => $savedMail->public_id])->assertJsonPath('result.isError', true);
 
-    $itemBeforeToggle = json_decode(collect($callTool('get_item', ['id' => $savedMail->public_id])->json('result.content'))->pluck('text')->implode("\n"), true);
-    expect($itemBeforeToggle['content'])->toBeNull();
-
-    // Toggle email text on -> next MCP call sees email summary.
+    // Toggle Gmail on -> next MCP call sees Gmail item title, never its text.
     $component->call('editToken', $token->id)
-        ->set('includeEmailText', true)
+        ->set('includeGmail', true)
+        ->set('gmailConsent', true)
         ->call('updateToken')
         ->assertHasNoErrors();
+
+    $savedListAfterOn = json_decode(collect($callTool('latest_items', ['collection' => 'saved'])->json('result.content'))->pluck('text')->implode("\n"), true)['items'];
+    expect($savedListAfterOn)->toHaveCount(1)
+        ->and($savedListAfterOn[0]['id'])->toBe($savedMail->public_id)
+        ->and($savedListAfterOn[0]['has_content'])->toBeFalse();
 
     $itemAfterOn = json_decode(collect($callTool('get_item', ['id' => $savedMail->public_id])->json('result.content'))->pluck('text')->implode("\n"), true);
-    expect($itemAfterOn['content'])->toBe('Saved mail secret summary');
+    expect($itemAfterOn['content'])->toBeNull();
 
-    // Toggle email text back off -> next MCP call hides it again.
+    // Toggle Gmail back off -> next MCP call hides it again.
     $component->call('editToken', $token->id)
-        ->set('includeEmailText', false)
+        ->set('includeGmail', false)
         ->call('updateToken')
         ->assertHasNoErrors();
 
-    $itemAfterOff = json_decode(collect($callTool('get_item', ['id' => $savedMail->public_id])->json('result.content'))->pluck('text')->implode("\n"), true);
-    expect($itemAfterOff['content'])->toBeNull();
+    $savedListAfterOff = json_decode(collect($callTool('latest_items', ['collection' => 'saved'])->json('result.content'))->pluck('text')->implode("\n"), true)['items'];
+    expect($savedListAfterOff)->toBe([]);
+    $callTool('get_item', ['id' => $savedMail->public_id])->assertJsonPath('result.isError', true);
 });
 
 it('returns not found when editing another user\'s, a revoked, or a missing token and changes nothing', function () {
@@ -363,7 +371,6 @@ it('returns not found when editing another user\'s, a revoked, or a missing toke
         'token_hash' => hash('sha256', 'np_mcp_'.str_repeat('a', 40)),
         'last_four' => 'aaaa',
         'collections' => ['favorites'],
-        'include_email_text' => false,
         'expires_at' => now()->addDays(90),
     ]);
 
@@ -373,7 +380,6 @@ it('returns not found when editing another user\'s, a revoked, or a missing toke
         'token_hash' => hash('sha256', 'np_mcp_'.str_repeat('b', 40)),
         'last_four' => 'bbbb',
         'collections' => ['saved'],
-        'include_email_text' => false,
         'expires_at' => now()->addDays(90),
         'revoked_at' => now()->subMinute(),
     ]);

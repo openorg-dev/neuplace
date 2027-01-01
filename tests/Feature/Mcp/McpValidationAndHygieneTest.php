@@ -69,30 +69,34 @@ it('escapes LIKE wildcards in search queries', function () {
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
 
     $percentItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => '100% Real Benchmark',
         'sent_at' => now()->subHour(),
     ]);
     $normalItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'Totally Normal Article',
         'sent_at' => now()->subHour(),
     ]);
     $underscoreItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'model_v2 release',
         'sent_at' => now()->subHour(),
     ]);
     $nonUnderscoreItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'modelXv2 release',
         'sent_at' => now()->subHour(),
     ]);
@@ -114,12 +118,13 @@ it('sanitizes HTML and control characters, caps lengths, filters unsafe URLs, an
     $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
     allowCeUser($user);
 
-    $source = Source::factory()->create(['topic' => 'ai_data_science']);
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_type' => 'rss']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
 
     $unsafeItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => "<b>Breaking</b>\x00 ".str_repeat('T', 400),
         'summary' => "<script>alert(1)</script>Summary\x07 ".str_repeat('S', 4500),
         'body' => '<p>SECRET_RAW_HTML_BODY</p>',
@@ -132,6 +137,7 @@ it('sanitizes HTML and control characters, caps lengths, filters unsafe URLs, an
     $safeItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
         'source_id' => $source->id,
+        'source_type' => 'rss',
         'subject' => 'Safe URL Item',
         'summary' => 'Clean summary.',
         'original_url' => 'https://example.com/safe-article',
