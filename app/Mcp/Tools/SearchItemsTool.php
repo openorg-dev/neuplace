@@ -62,7 +62,8 @@ class SearchItemsTool extends Tool
         $items = $query
             ->where(function (Builder $q) use ($like): void {
                 $q->whereRaw("extracted_emails.subject LIKE ? ESCAPE '!'", [$like])
-                    ->orWhereRaw("extracted_emails.summary LIKE ? ESCAPE '!'", [$like]);
+                    ->orWhereRaw("extracted_emails.summary LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("extracted_emails.body LIKE ? ESCAPE '!'", [$like]);
             })
             ->orderByDesc('extracted_emails.sent_at')
             ->orderByDesc('extracted_emails.id')

@@ -37,7 +37,7 @@ All four tools are annotated as read-only (`readOnlyHint: true`):
 
 - `list_topics` — Lists the topics exposed by the token, their labels, and item counts from the last 30 days.
 - `latest_items(topic, since?, limit?)` — Returns the latest items in one exposed topic (`limit` 1–50, default 20; `since` accepts ISO 8601 date/datetime).
-- `get_item(id)` — Returns a single item by its `public_id`, including its summary if available.
+- `get_item(id)` — Returns a single item by its `public_id`, including its content: a summary if one exists, otherwise the text of the video or post description or the email body (HTML removed, up to 4000 characters).
 - `search(query, topic?, limit?)` — Searches item titles and summaries across exposed topics (`limit` 1–20, default 10).
 
 ## Network Exposure & Configuration

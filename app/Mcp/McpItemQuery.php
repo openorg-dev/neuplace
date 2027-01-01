@@ -47,7 +47,7 @@ class McpItemQuery
     }
 
     /**
-     * @return array{id: string|null, title: string|null, source: string|null, sent_at: string|null, url: string|null, has_summary: bool}
+     * @return array{id: string|null, title: string|null, source: string|null, sent_at: string|null, url: string|null, has_content: bool}
      */
     public static function formatSummaryItem(ExtractedEmail $item): array
     {
@@ -57,7 +57,7 @@ class McpItemQuery
             'source' => self::sanitizeText(self::sourceName($item), 120, true),
             'sent_at' => $item->sent_at?->toIso8601String(),
             'url' => self::sanitizeUrl($item->original_url),
-            'has_summary' => is_string($item->summary) && trim($item->summary) !== '',
+            'has_content' => self::content($item) !== null,
         ];
     }
 
@@ -74,6 +74,35 @@ class McpItemQuery
         }
 
         return $source->userSettings->first()?->custom_name ?: $source->source_name;
+    }
+
+    /**
+     * What Neuplace holds about an item: its summary if one exists, else the text of its body
+     * (a video or post description, or the email's text), cleaned and capped.
+     */
+    public static function content(ExtractedEmail $item): ?string
+    {
+        if (is_string($item->summary) && trim($item->summary) !== '') {
+            return self::sanitizeText($item->summary, self::MAX_SUMMARY_LENGTH);
+        }
+
+        if (! is_string($item->body) || trim($item->body) === '') {
+            return null;
+        }
+
+        // Drop blocks whose text is code or markup, not content.
+        $html = (string) preg_replace('#<(script|style|head|noscript|template)\b[^>]*>.*?</\1\s*>#is', ' ', $item->body);
+        $html = (string) preg_replace('#<(br|/p|/div|/li|/h[1-6]|/tr)\b[^>]*>#i', "\n", $html);
+        $text = self::sanitizeText($html, self::MAX_SUMMARY_LENGTH * 4);
+
+        if ($text === null) {
+            return null;
+        }
+
+        $text = (string) preg_replace("/[ \t]+/u", ' ', $text);
+        $text = (string) preg_replace("/\s*\n\s*/u", "\n", $text);
+
+        return self::sanitizeText($text, self::MAX_SUMMARY_LENGTH);
     }
 
     public static function sanitizeText(?string $value, int $maxLength, bool $singleLine = false): ?string

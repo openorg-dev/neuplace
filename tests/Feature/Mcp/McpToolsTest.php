@@ -313,3 +313,41 @@ it('names each item\'s source as its user sees it, never with another user\'s cu
     expect($one['source'])->toBe('Channel Original');
     expect(json_encode($one))->not->toContain('Other Users Label');
 });
+
+it('returns the item body as clean text when there is no summary, and searches it', function () {
+    $user = User::factory()->create();
+    allowCeUser($user);
+
+    $source = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Video Channel']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'status' => 'active']);
+    $item = ExtractedEmail::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'subject' => 'Agents in production',
+        'summary' => null,
+        'body' => '<html><head><style>.x{color:red}</style><script>steal()</script></head><body><p>First line about <b>agent frameworks</b>.</p><p>Second line.'."\x07".'</p>'.str_repeat('<p>filler words</p>', 600).'</body></html>',
+        'sent_at' => now()->subHour(),
+    ]);
+    $empty = ExtractedEmail::factory()->create([
+        'user_id' => $user->id, 'source_id' => $source->id, 'subject' => 'No text', 'summary' => null, 'body' => '<div> </div>', 'sent_at' => now()->subHours(2),
+    ]);
+
+    [$token] = createTokenFor($user, ['ai_data_science']);
+
+    $one = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $item->public_id]])->assertOk()), true);
+    expect($one['content'])->toStartWith("First line about agent frameworks.\nSecond line.")
+        ->not->toContain('<')
+        ->not->toContain('color:red')
+        ->not->toContain('steal()')
+        ->not->toContain("\x07")
+        ->and(mb_strlen($one['content']))->toBeLessThanOrEqual(4001);
+
+    $none = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $empty->public_id]])->assertOk()), true);
+    expect($none['content'])->toBeNull();
+
+    $latest = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'latest_items', 'arguments' => ['topic' => 'ai_data_science']])->assertOk()), true)['items'];
+    expect(collect($latest)->pluck('has_content', 'title')->all())->toBe(['Agents in production' => true, 'No text' => false]);
+
+    $found = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'search', 'arguments' => ['query' => 'agent frameworks']])->assertOk()), true)['items'];
+    expect(collect($found)->pluck('title')->all())->toBe(['Agents in production']);
+});
