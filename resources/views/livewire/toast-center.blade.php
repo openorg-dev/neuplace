@@ -1,6 +1,9 @@
 <div class="fixed bottom-6 left-1/2 -translate-x-1/2 md:bottom-auto md:top-4 md:right-4 md:left-auto md:translate-x-0 z-[10000] flex flex-col items-center md:items-end space-y-2 pointer-events-none"
   x-data @toast-created.window="$store.toastCenter.addToast($event.detail.notification)">
 
+  {{-- Notices from notification-center.blade.php are teleported here. --}}
+  <div id="notice-stack" wire:ignore class="contents"></div>
+
   <!-- Server-rendered active toasts (from Echo / Initial Load) -->
   @foreach ($toasts as $toast)
     <x-notifications.toast :toast="$toast" />

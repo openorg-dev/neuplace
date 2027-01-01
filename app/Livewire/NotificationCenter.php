@@ -76,7 +76,6 @@ class NotificationCenter extends Component
             if ($icon === 'bolt') {
                 $icon = 'lightning';
             }
-            $displayMode = $n['display_mode'] ?? 'alert';
 
             $actionUrl = $n['action_url'] ?? '';
             $isLivewire = Str::startsWith($actionUrl, 'livewire:');
@@ -95,27 +94,14 @@ class NotificationCenter extends Component
             $n['ui_version'] = $version;
             $n['ui_livewire_action'] = $livewireAction;
 
-            // CSS Mapping Logic (Branch by display_mode)
-            if ($displayMode === 'notice') {
-                // Toast-like style for notices
-                $n['ui_style_classes'] = match ($style) {
-                    'success' => 'bg-green-400/25 text-green-100',
-                    'info' => 'bg-blue-400/25 text-blue-100',
-                    'warning' => 'bg-amber-400/25 text-amber-100',
-                    'danger' => 'bg-red-700/10 text-red-100',
-                    'intelligence' => 'bg-blue-400/50 text-zinc-800',
-                    default => 'bg-violet-400/25 text-violet-100',
-                };
-            } else {
-                // Banner-like style for alerts
-                $n['ui_style_classes'] = match ($style) {
-                    'success' => 'bg-teal-800/60',
-                    'info' => 'bg-blue-800/60',
-                    'warning' => 'bg-orange-800/60',
-                    'danger' => 'bg-red-800/60 ',
-                    default => 'bg-violet-800/60',
-                };
-            }
+            // Alerts only: notices and toasts share the look of x-notifications.card.
+            $n['ui_style_classes'] = match ($style) {
+                'success' => 'bg-teal-800/60',
+                'info' => 'bg-blue-800/60',
+                'warning' => 'bg-orange-800/60',
+                'danger' => 'bg-red-800/60 ',
+                default => 'bg-violet-800/60',
+            };
 
             $n['ui_icon_text_classes'] = match ($style) {
                 'success' => 'text-green-400',
