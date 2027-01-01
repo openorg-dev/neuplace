@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Settings\McpTokenForm;
 use App\Livewire\Settings\McpTokens;
 use App\Mcp\McpItemQuery;
 use App\Models\ExtractedEmail;
@@ -177,8 +178,7 @@ it('allows renaming a topic-only token with auto-tagging off while keeping topic
     [, $listsOnlyToken] = scenarioIssueToken($user, ['favorites'], ['name' => 'Lists Only Token']);
 
     // Topic-only token with auto-tagging off: rename saves with nothing ticked, topics kept.
-    Livewire::test(McpTokens::class)
-        ->call('editToken', $topicToken->id)
+    Livewire::test(McpTokenForm::class, ['tokenId' => $topicToken->id])
         ->assertSet('selectedCollections', [])
         ->set('name', 'Renamed Topic Token')
         ->set('selectedCollections', [])
@@ -189,8 +189,7 @@ it('allows renaming a topic-only token with auto-tagging off while keeping topic
         ->and($topicToken->fresh()->collections)->toBe(['ai_data_science']);
 
     // Lists-only token with everything unticked is still refused.
-    Livewire::test(McpTokens::class)
-        ->call('editToken', $listsOnlyToken->id)
+    Livewire::test(McpTokenForm::class, ['tokenId' => $listsOnlyToken->id])
         ->set('name', 'Empty Lists Token')
         ->set('selectedCollections', [])
         ->call('saveToken')
@@ -201,10 +200,10 @@ it('allows renaming a topic-only token with auto-tagging off while keeping topic
         ->and($listsOnlyToken->fresh()->collections)->toBe(['favorites']);
 
     // Creating a new token with nothing ticked is still refused.
-    Livewire::test(McpTokens::class)
+    Livewire::test(McpTokenForm::class)
         ->set('name', 'Brand New Empty')
         ->set('selectedCollections', [])
-        ->call('createToken')
+        ->call('saveToken')
         ->assertHasErrors(['selectedCollections'])
         ->assertSee('Select at least one collection.');
 
@@ -235,12 +234,11 @@ it('shows one Removed topic badge for obsolete keys, excludes them from paused, 
         ->toBe('Unknown collection.');
 
     // Badge shown once regardless of how many removed keys exist.
-    $component = Livewire::test(McpTokens::class);
-    $html = $component->html();
-    expect(substr_count($html, 'Removed topic'))->toBe(1);
+    $listComponent = Livewire::test(McpTokens::class);
+    expect(substr_count($listComponent->html(), 'Removed topic'))->toBe(1);
 
     // Edit prefills only valid keys; rename + save drops removed keys and removes badge.
-    $component->call('editToken', $token->id)
+    Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->assertSet('selectedCollections', ['favorites'])
         ->set('name', 'Cleaned Legacy Token')
         ->call('saveToken')
@@ -248,7 +246,7 @@ it('shows one Removed topic badge for obsolete keys, excludes them from paused, 
 
     expect($token->fresh()->name)->toBe('Cleaned Legacy Token')
         ->and($token->fresh()->collections)->toBe(['favorites'])
-        ->and($component->html())->not->toContain('Removed topic');
+        ->and($listComponent->call('$refresh')->html())->not->toContain('Removed topic');
 });
 
 it('converts since timestamps with +03:00, -05:00, Z, and bare dates accurately to UTC', function () {

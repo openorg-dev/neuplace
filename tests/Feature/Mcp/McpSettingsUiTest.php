@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Settings\McpTokenForm;
 use App\Livewire\Settings\McpTokens;
 use App\Models\ExtractedEmail;
 use App\Models\McpToken;
@@ -20,11 +21,11 @@ it('completes the settings UI journey: create token, show secret once, hide on s
         ->assertOk()
         ->assertSee('MCP');
 
-    $component = Livewire::test(McpTokens::class)
+    $component = Livewire::test(McpTokenForm::class)
         ->set('name', 'Weekly AI Script')
         ->set('selectedCollections', ['favorites', 'ai_data_science'])
         ->set('expiry', '90')
-        ->call('createToken')
+        ->call('saveToken')
         ->assertHasNoErrors();
 
     $html = $component->html();
@@ -34,12 +35,14 @@ it('completes the settings UI journey: create token, show secret once, hide on s
     $secret = $matches[0];
     $lastFour = substr($secret, -4);
 
-    // Second render must NOT contain the secret again, only the last 4 chars.
+    // Second render must NOT contain the secret again, while the list shows the last 4 chars.
     $component->call('$refresh');
     $secondHtml = $component->html();
-    expect($secondHtml)->not->toContain($secret)
-        ->and($secondHtml)->toContain($lastFour)
-        ->and($secondHtml)->toContain('Weekly AI Script');
+    expect($secondHtml)->not->toContain($secret);
+
+    $listHtml = Livewire::test(McpTokens::class)->html();
+    expect($listHtml)->toContain($lastFour)
+        ->and($listHtml)->toContain('Weekly AI Script');
 
     // Token works over HTTP.
     $this->withToken($secret)->postJson('/mcp', [
@@ -51,7 +54,7 @@ it('completes the settings UI journey: create token, show secret once, hide on s
 
     // Revoke immediately invalidates the token.
     $token = McpToken::where('user_id', $user->id)->firstOrFail();
-    $component->call('revokeToken', $token->id)->assertHasNoErrors();
+    Livewire::test(McpTokens::class)->call('revokeToken', $token->id)->assertHasNoErrors();
 
     $this->withToken($secret)->postJson('/mcp', [
         'jsonrpc' => '2.0',
@@ -61,13 +64,14 @@ it('completes the settings UI journey: create token, show secret once, hide on s
     ])->assertStatus(401);
 
     // Create again works and produces a new working secret.
-    $component->set('name', 'Second Script')
+    $secondForm = Livewire::test(McpTokenForm::class)
+        ->set('name', 'Second Script')
         ->set('selectedCollections', ['saved'])
         ->set('expiry', '30')
-        ->call('createToken')
+        ->call('saveToken')
         ->assertHasNoErrors();
 
-    expect(preg_match('/np_mcp_[A-Za-z0-9]{40}/', $component->html(), $secondMatches))->toBe(1);
+    expect(preg_match('/np_mcp_[A-Za-z0-9]{40}/', $secondForm->html(), $secondMatches))->toBe(1);
     $secondSecret = $secondMatches[0];
     expect($secondSecret)->not->toBe($secret);
 
@@ -130,11 +134,11 @@ it('renders working copy buttons for the new token and the claude command', func
     allowCeUser($user);
     $this->actingAs($user);
 
-    $html = Livewire::test(McpTokens::class)
+    $html = Livewire::test(McpTokenForm::class)
         ->set('name', 'Copy check')
         ->set('selectedCollections', ['favorites'])
         ->set('expiry', '90')
-        ->call('createToken')
+        ->call('saveToken')
         ->html();
 
     expect($html)->not->toContain('@js(')
@@ -148,14 +152,21 @@ it('creates tokens with Gmail off by default and on when ticked with consent, an
     allowCeUser($user);
     $this->actingAs($user);
 
-    $component = Livewire::test(McpTokens::class)
-        ->set('name', 'Titles only')->set('selectedCollections', ['favorites'])->call('createToken');
-    expect($component->html())->not->toMatch('/<[^>]*>\s*Gmail\s*<\//');
+    Livewire::test(McpTokenForm::class)
+        ->set('name', 'Titles only')
+        ->set('selectedCollections', ['favorites'])
+        ->call('saveToken')
+        ->assertHasNoErrors();
+    expect(Livewire::test(McpTokens::class)->html())->not->toMatch('/<[^>]*>\s*Gmail\s*<\//');
 
-    $component->set('name', 'With mail')->set('selectedCollections', ['favorites'])->set('includeGmail', true)->set('gmailConsent', true)->call('createToken')
-        ->assertSet('includeGmail', false)
-        ->assertSet('gmailConsent', false);
-    expect($component->html())->toMatch('/<[^>]*>\s*Gmail\s*<\//');
+    Livewire::test(McpTokenForm::class)
+        ->set('name', 'With mail')
+        ->set('selectedCollections', ['favorites'])
+        ->set('includeGmail', true)
+        ->set('gmailConsent', true)
+        ->call('saveToken')
+        ->assertHasNoErrors();
+    expect(Livewire::test(McpTokens::class)->html())->toMatch('/<[^>]*>\s*Gmail\s*<\//');
 
     expect(McpToken::where('name', 'Titles only')->value('gmail_consented_at'))->toBeNull()
         ->and(McpToken::where('name', 'With mail')->value('gmail_consented_at'))->not->toBeNull();
@@ -167,13 +178,14 @@ it('lets only the install owner open, create and revoke MCP tokens', function ()
     allowCeUser($owner, $other);
 
     $this->actingAs($owner);
-    Livewire::test(McpTokens::class)
-        ->set('name', 'Owner token')->set('selectedCollections', ['favorites'])->call('createToken')
+    Livewire::test(McpTokenForm::class)
+        ->set('name', 'Owner token')->set('selectedCollections', ['favorites'])->call('saveToken')
         ->assertHasNoErrors();
     $ownerToken = McpToken::where('user_id', $owner->id)->firstOrFail();
 
     $this->actingAs($other);
     Livewire::test(McpTokens::class)->assertForbidden();
+    Livewire::test(McpTokenForm::class)->assertForbidden();
     expect(McpToken::where('user_id', $other->id)->count())->toBe(0)
         ->and($ownerToken->fresh()->revoked_at)->toBeNull();
 });
@@ -183,24 +195,23 @@ it('checks favorites, watchlist, and saved by default with all unchecked, and re
     allowCeUser($user);
     $this->actingAs($user);
 
-    $component = Livewire::test(McpTokens::class)
+    Livewire::test(McpTokenForm::class)
         ->assertSet('selectedCollections', ['favorites', 'watchlist', 'saved'])
-        ->assertSee('All updates');
-
-    // Creating with the defaults excludes 'all' and resets back to defaults afterwards.
-    $component->set('name', 'Default Lists Token')
-        ->call('createToken')
-        ->assertHasNoErrors()
-        ->assertSet('selectedCollections', ['favorites', 'watchlist', 'saved']);
+        ->assertSee('All updates')
+        ->set('name', 'Default Lists Token')
+        ->call('saveToken')
+        ->assertHasNoErrors();
 
     $token = McpToken::where('name', 'Default Lists Token')->firstOrFail();
     expect($token->collections)->toBe(['favorites', 'watchlist', 'saved'])
         ->and($token->collections)->not->toContain('all');
 
-    // Clearing all collections fails validation.
-    $component->set('name', 'Empty Token')
+    // Clearing all collections fails validation; fresh form starts with defaults.
+    Livewire::test(McpTokenForm::class)
+        ->assertSet('selectedCollections', ['favorites', 'watchlist', 'saved'])
+        ->set('name', 'Empty Token')
         ->set('selectedCollections', [])
-        ->call('createToken')
+        ->call('saveToken')
         ->assertHasErrors(['selectedCollections']);
 });
 
@@ -209,12 +220,12 @@ it('shows topic checkboxes only when auto-tagging is on and rejects topic keys w
     allowCeUser($user);
     $this->actingAs($user);
 
-    Livewire::test(McpTokens::class)
+    Livewire::test(McpTokenForm::class)
         ->assertSee('Turn on auto-tagging in AI settings to share topics.')
         ->assertDontSee('AI & Data Science')
         ->set('name', 'Sneaky Topic')
         ->set('selectedCollections', ['ai_data_science'])
-        ->call('createToken')
+        ->call('saveToken')
         ->assertHasErrors(['selectedCollections.*']);
 
     expect(McpToken::where('name', 'Sneaky Topic')->exists())->toBeFalse();
@@ -222,13 +233,15 @@ it('shows topic checkboxes only when auto-tagging is on and rejects topic keys w
     // Turn auto-tagging on -> topic checkboxes appear and can be selected.
     $user->forceFill(['preferences' => ['auto_tagging' => true]])->save();
 
-    Livewire::test(McpTokens::class)
+    Livewire::test(McpTokenForm::class)
         ->assertDontSee('Turn on auto-tagging in AI settings to share topics.')
         ->assertSee('AI & Data Science')
         ->set('name', 'Topic Enabled Token')
         ->set('selectedCollections', ['favorites', 'ai_data_science'])
-        ->call('createToken')
-        ->assertHasNoErrors()
+        ->call('saveToken')
+        ->assertHasNoErrors();
+
+    Livewire::test(McpTokens::class)
         ->assertSee('Favorites')
         ->assertSee('AI & Data Science');
 
@@ -273,12 +286,12 @@ it('completes the edit token journey: create, narrow, widen, toggle Gmail, keepi
         'sent_at' => now()->subHour(),
     ]);
 
-    $component = Livewire::test(McpTokens::class)
+    $component = Livewire::test(McpTokenForm::class)
         ->set('name', 'Editable Token')
         ->set('selectedCollections', ['favorites', 'watchlist'])
         ->set('includeGmail', false)
         ->set('expiry', '90')
-        ->call('createToken')
+        ->call('saveToken')
         ->assertHasNoErrors();
 
     expect(preg_match('/np_mcp_[A-Za-z0-9]{40}/', $component->html(), $matches))->toBe(1);
@@ -305,16 +318,16 @@ it('completes the edit token journey: create, narrow, widen, toggle Gmail, keepi
     expect($collectionKeys())->toBe(['favorites', 'watchlist']);
 
     // Edit to narrow: remove watchlist, keep favorites.
-    $component->call('editToken', $token->id)
+    $narrowForm = Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->assertSet('name', 'Editable Token')
         ->assertSet('selectedCollections', ['favorites', 'watchlist'])
         ->assertSet('includeGmail', false)
         ->set('name', 'Narrowed Token')
         ->set('selectedCollections', ['favorites'])
-        ->call('updateToken')
+        ->call('saveToken')
         ->assertHasNoErrors();
 
-    expect(preg_match('/np_mcp_[A-Za-z0-9]{40}/', $component->html()))->toBe(0)
+    expect(preg_match('/np_mcp_[A-Za-z0-9]{40}/', $narrowForm->html()))->toBe(0)
         ->and($token->fresh()->token_hash)->toBe($originalHash)
         ->and($token->fresh()->expires_at?->toIso8601String())->toBe($originalExpiry);
 
@@ -322,11 +335,11 @@ it('completes the edit token journey: create, narrow, widen, toggle Gmail, keepi
     $callTool('latest_items', ['collection' => 'watchlist'])->assertJsonPath('result.isError', true);
 
     // Edit to widen: add saved.
-    $component->call('editToken', $token->id)
+    Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->assertSet('name', 'Narrowed Token')
         ->assertSet('selectedCollections', ['favorites'])
         ->set('selectedCollections', ['favorites', 'saved'])
-        ->call('updateToken')
+        ->call('saveToken')
         ->assertHasNoErrors();
 
     expect($collectionKeys())->toBe(['favorites', 'saved']);
@@ -335,10 +348,10 @@ it('completes the edit token journey: create, narrow, widen, toggle Gmail, keepi
     $callTool('get_item', ['id' => $savedMail->public_id])->assertJsonPath('result.isError', true);
 
     // Toggle Gmail on -> next MCP call sees Gmail item title, never its text.
-    $component->call('editToken', $token->id)
+    Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->set('includeGmail', true)
         ->set('gmailConsent', true)
-        ->call('updateToken')
+        ->call('saveToken')
         ->assertHasNoErrors();
 
     $savedListAfterOn = json_decode(collect($callTool('latest_items', ['collection' => 'saved'])->json('result.content'))->pluck('text')->implode("\n"), true)['items'];
@@ -350,9 +363,9 @@ it('completes the edit token journey: create, narrow, widen, toggle Gmail, keepi
     expect($itemAfterOn['content'])->toBeNull();
 
     // Toggle Gmail back off -> next MCP call hides it again.
-    $component->call('editToken', $token->id)
+    Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->set('includeGmail', false)
-        ->call('updateToken')
+        ->call('saveToken')
         ->assertHasNoErrors();
 
     $savedListAfterOff = json_decode(collect($callTool('latest_items', ['collection' => 'saved'])->json('result.content'))->pluck('text')->implode("\n"), true)['items'];
@@ -386,13 +399,13 @@ it('returns not found when editing another user\'s, a revoked, or a missing toke
 
     $this->actingAs($owner);
 
-    expect(fn () => Livewire::test(McpTokens::class)->call('editToken', $otherToken->id))
+    expect(fn () => Livewire::test(McpTokenForm::class, ['tokenId' => $otherToken->id]))
         ->toThrow(ModelNotFoundException::class);
 
-    expect(fn () => Livewire::test(McpTokens::class)->call('editToken', $revokedToken->id))
+    expect(fn () => Livewire::test(McpTokenForm::class, ['tokenId' => $revokedToken->id]))
         ->toThrow(ModelNotFoundException::class);
 
-    expect(fn () => Livewire::test(McpTokens::class)->call('editToken', 999999))
+    expect(fn () => Livewire::test(McpTokenForm::class, ['tokenId' => 999999]))
         ->toThrow(ModelNotFoundException::class);
 
     expect($otherToken->fresh()->name)->toBe('Other Token')
@@ -412,7 +425,7 @@ it('does not let the browser point an edit at another token', function () {
     ]);
 
     $this->actingAs($owner);
-    expect(fn () => Livewire::test(McpTokens::class)->set('editingTokenId', $otherToken->id))
+    expect(fn () => Livewire::test(McpTokenForm::class)->set('editingTokenId', $otherToken->id))
         ->toThrow(CannotUpdateLockedPropertyException::class);
     expect($otherToken->fresh()->collections)->toBe(['saved']);
 });
@@ -428,8 +441,7 @@ it('keeps a token\'s topics when it is edited while auto-tagging is off, and the
     ]);
 
     $user->forceFill(['preferences' => ['auto_tagging' => false]])->save();
-    Livewire::test(McpTokens::class)
-        ->call('editToken', $token->id)
+    Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->assertSet('selectedCollections', ['favorites'])
         ->set('name', 'Radar renamed')
         ->set('selectedCollections', ['favorites', 'saved'])
@@ -440,7 +452,6 @@ it('keeps a token\'s topics when it is edited while auto-tagging is off, and the
         ->and($token->fresh()->collections)->toEqualCanonicalizing(['favorites', 'saved', 'ai_data_science']);
 
     $user->forceFill(['preferences' => ['auto_tagging' => true]])->save();
-    Livewire::test(McpTokens::class)
-        ->call('editToken', $token->id)
+    Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->assertSet('selectedCollections', fn ($c) => collect($c)->sort()->values()->all() === ['ai_data_science', 'favorites', 'saved']);
 });
