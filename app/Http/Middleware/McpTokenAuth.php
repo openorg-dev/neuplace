@@ -8,6 +8,7 @@ use App\Mcp\McpScope;
 use App\Models\McpToken;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -48,6 +49,8 @@ class McpTokenAuth
             || ! hash_equals($token->token_hash, $presentedHash)
             || ! $token->isActive()
             || ! EnsureAllowedCeEmail::isAllowedUser($token->user)
+            // MCP is the install owner's, like the System settings page that manages it.
+            || ! Gate::forUser($token->user)->allows('ce-admin')
         ) {
             return $this->unauthorized($failKey);
         }

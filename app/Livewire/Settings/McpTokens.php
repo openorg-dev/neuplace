@@ -34,6 +34,7 @@ class McpTokens extends Component
 
     public function createToken(TaggingVocabulary $vocabulary): void
     {
+        $this->authorize('ce-admin');
         $this->checkRateLimit('mcp_token_create', 20, 60);
 
         $validTopicKeys = $vocabulary->topicKeys();
@@ -73,6 +74,7 @@ class McpTokens extends Component
 
     public function revokeToken(int $tokenId): void
     {
+        $this->authorize('ce-admin');
         $this->checkRateLimit('mcp_token_revoke', 30, 60);
 
         $token = McpToken::query()
@@ -81,6 +83,11 @@ class McpTokens extends Component
             ->findOrFail($tokenId);
 
         $token->revoke();
+    }
+
+    public function mount(): void
+    {
+        $this->authorize('ce-admin');
     }
 
     public function render(TaggingVocabulary $vocabulary): View

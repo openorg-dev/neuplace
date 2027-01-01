@@ -152,3 +152,20 @@ it('creates tokens with email text off by default and on when ticked, and shows 
     expect(McpToken::where('name', 'Titles only')->value('include_email_text'))->toBeFalse()
         ->and(McpToken::where('name', 'With mail')->value('include_email_text'))->toBeTrue();
 });
+
+it('lets only the install owner open, create and revoke MCP tokens', function () {
+    $owner = User::factory()->create();
+    $other = User::factory()->create();
+    allowCeUser($owner, $other);
+
+    $this->actingAs($owner);
+    Livewire::test(McpTokens::class)
+        ->set('name', 'Owner token')->set('selectedTopics', ['ai_data_science'])->call('createToken')
+        ->assertHasNoErrors();
+    $ownerToken = McpToken::where('user_id', $owner->id)->firstOrFail();
+
+    $this->actingAs($other);
+    Livewire::test(McpTokens::class)->assertForbidden();
+    expect(McpToken::where('user_id', $other->id)->count())->toBe(0)
+        ->and($ownerToken->fresh()->revoked_at)->toBeNull();
+});

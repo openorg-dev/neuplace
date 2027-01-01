@@ -196,3 +196,20 @@ it('returns 404 when NEUPLACE_MCP is disabled', function () {
 
     $this->withToken($plain)->postJson('/mcp', mcpInitPayload())->assertNotFound();
 });
+
+it('refuses tokens of users who are not the install owner, even old ones', function () {
+    $owner = User::factory()->create();
+    $other = User::factory()->create();
+    allowCeUser($owner, $other);
+
+    [$ownerToken] = issueMcpToken($owner);
+    [$otherToken] = issueMcpToken($other);
+
+    $this->withToken($ownerToken)->postJson('/mcp', mcpInitPayload())->assertOk();
+    $this->withToken($otherToken)->postJson('/mcp', mcpInitPayload())->assertStatus(401);
+
+    // The owner changes: the old owner's token stops, the new owner's starts.
+    config(['neuplace.ce.owner_email' => $other->email]);
+    $this->withToken($ownerToken)->postJson('/mcp', mcpInitPayload())->assertStatus(401);
+    $this->withToken($otherToken)->postJson('/mcp', mcpInitPayload())->assertOk();
+});
