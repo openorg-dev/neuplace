@@ -1,4 +1,6 @@
-<div class="{{ count($alerts) === 0 ? 'hidden' : 'px-4 md:px-32 w-full mx-auto' }}">
+{{-- While the sync notice is up, check again now and then: it must go away even if the completed event never arrives. --}}
+<div class="{{ count($alerts) === 0 ? 'hidden' : 'px-4 md:px-32 w-full mx-auto' }}"
+  @if (collect($notices)->contains('id', 'sync_on_start_active')) wire:poll.30s="loadNotifications" @endif>
   <!-- 1. Inline Alerts (Formerly Banners) -->
   @if(count($alerts) > 0)
     <div class="space-y-2">

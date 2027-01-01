@@ -120,6 +120,9 @@ class ProcessSyncGmail implements ShouldBeUnique, ShouldQueue
                     UpdatesIngested::dispatch($user->id, $result['affected_sources'] ?? []);
                 }
 
+                // Clear first: the page reloads its notices on this event and must not find the sync still active.
+                app(SyncOnStartService::class)->clearActive($this->userId);
+
                 event(new SyncGmailCompleted(
                     userId: $user->id,
                     stats: [

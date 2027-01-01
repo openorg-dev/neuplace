@@ -417,3 +417,36 @@ it('still skips RSS sources inactive for more than 7 days on a regular scheduled
 
     Queue::assertNotPushed(SyncRssFeedsJob::class, fn (SyncRssFeedsJob $job): bool => $job->source?->id === $inactiveSource->id);
 });
+
+it('has already cleared the syncing state when the completed event goes out', function () {
+    $user = createGmailUser(lastSyncedAt: now()->subDays(3));
+    Cache::put("sync_on_start:active:{$user->id}", true, now()->addMinutes(5));
+
+    $activeWhenSent = [];
+    Event::listen(SyncGmailCompleted::class, function () use (&$activeWhenSent, $user): void {
+        $activeWhenSent[] = Cache::has("sync_on_start:active:{$user->id}");
+    });
+
+    (new ProcessSyncGmail($user->id))->handle(mockEmailExtractionResult(['processed' => 0, 'affected_sources' => []]));
+
+    expect($activeWhenSent)->toBe([false]);
+});
+
+it('keeps checking while the syncing notice is up and drops it when no completed event arrives', function () {
+    Queue::fake();
+
+    $user = createGmailUser(lastSyncedAt: now()->subDays(3));
+
+    $component = Livewire::actingAs($user)
+        ->test(NotificationCenter::class)
+        ->assertSee('Syncing your updates...')
+        ->assertSeeHtml('wire:poll.30s="loadNotifications"');
+
+    $component->call('loadNotifications')->assertSee('Syncing your updates...');
+
+    $this->travel(6)->minutes();
+
+    $component->call('loadNotifications')
+        ->assertDontSee('Syncing your updates...')
+        ->assertDontSeeHtml('wire:poll');
+});
