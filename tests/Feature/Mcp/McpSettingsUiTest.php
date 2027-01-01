@@ -8,7 +8,6 @@ use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use App\Services\UserSourceSettingService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
@@ -373,7 +372,7 @@ it('completes the edit token journey: create, narrow, widen, toggle Gmail, keepi
     $callTool('get_item', ['id' => $savedMail->public_id])->assertJsonPath('result.isError', true);
 });
 
-it('returns not found when editing another user\'s, a revoked, or a missing token and changes nothing', function () {
+it('says the token is gone when editing another user\'s, a revoked, or a missing token and changes nothing', function () {
     $owner = User::factory()->create();
     $other = User::factory()->create();
     allowCeUser($owner, $other);
@@ -399,14 +398,23 @@ it('returns not found when editing another user\'s, a revoked, or a missing toke
 
     $this->actingAs($owner);
 
-    expect(fn () => Livewire::test(McpTokenForm::class, ['tokenId' => $otherToken->id]))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::test(McpTokenForm::class, ['tokenId' => $otherToken->id])
+        ->assertSee('This token no longer exists')
+        ->assertSet('name', '')
+        ->assertDontSeeHtml('wire:submit="saveToken"')
+        ->call('saveToken');
 
-    expect(fn () => Livewire::test(McpTokenForm::class, ['tokenId' => $revokedToken->id]))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::test(McpTokenForm::class, ['tokenId' => $revokedToken->id])
+        ->assertSee('This token no longer exists')
+        ->assertSet('name', '')
+        ->assertDontSeeHtml('wire:submit="saveToken"')
+        ->call('saveToken');
 
-    expect(fn () => Livewire::test(McpTokenForm::class, ['tokenId' => 999999]))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::test(McpTokenForm::class, ['tokenId' => 999999])
+        ->assertSee('This token no longer exists')
+        ->assertSet('name', '')
+        ->assertDontSeeHtml('wire:submit="saveToken"')
+        ->call('saveToken');
 
     expect($otherToken->fresh()->name)->toBe('Other Token')
         ->and($otherToken->fresh()->collections)->toBe(['favorites'])

@@ -40,6 +40,10 @@ class McpTokenForm extends Component
     #[Locked]
     public bool $created = false;
 
+    /** The token was revoked or does not exist for this user; the form says so instead of failing. */
+    #[Locked]
+    public bool $missing = false;
+
     /**
      * Held outside Livewire's serialized state so the plain secret renders once.
      */
@@ -55,6 +59,13 @@ class McpTokenForm extends Component
 
         $vocabulary ??= app(TaggingVocabulary::class);
         $token = $this->findOwnedActiveToken($tokenId);
+
+        if (! $token) {
+            $this->markMissing();
+
+            return;
+        }
+
         $rawCollections = is_array($token->collections) ? $token->collections : [];
         $autoTagging = Auth::user()->usesAutoTagging();
 
@@ -95,7 +106,7 @@ class McpTokenForm extends Component
 
     public function saveToken(TaggingVocabulary $vocabulary): void
     {
-        if ($this->created) {
+        if ($this->created || $this->missing) {
             return;
         }
 
@@ -157,6 +168,13 @@ class McpTokenForm extends Component
         $this->checkRateLimit('mcp_token_update', 30, 60);
 
         $token = $this->findOwnedActiveToken((int) $this->editingTokenId);
+
+        if (! $token) {
+            $this->markMissing();
+
+            return;
+        }
+
         $autoTagging = Auth::user()->usesAutoTagging();
 
         $keptTopics = array_values(array_filter(
@@ -199,12 +217,18 @@ class McpTokenForm extends Component
         $this->dispatch('close-panel');
     }
 
-    private function findOwnedActiveToken(int $tokenId): McpToken
+    private function markMissing(): void
+    {
+        $this->missing = true;
+        $this->dispatch('mcp-tokens-changed');
+    }
+
+    private function findOwnedActiveToken(int $tokenId): ?McpToken
     {
         return McpToken::query()
             ->where('user_id', Auth::id())
             ->whereNull('revoked_at')
-            ->findOrFail($tokenId);
+            ->find($tokenId);
     }
 
     /**

@@ -23,12 +23,17 @@ class McpTokenLayerController extends Controller
     {
         $this->authorizeLayerAccess($request);
 
-        $tokenModel = McpToken::query()
+        // Inside the app a failed fragment leaves the layer blank, so the form says the token is gone.
+        if ($this->wantsFragment($request)) {
+            return $this->renderLayer($request, $token);
+        }
+
+        McpToken::query()
             ->where('user_id', $request->user()->id)
             ->whereNull('revoked_at')
             ->findOrFail($token);
 
-        return $this->renderLayer($request, $tokenModel);
+        return $this->renderLayer($request, $token);
     }
 
     private function authorizeLayerAccess(Request $request): void
@@ -37,13 +42,18 @@ class McpTokenLayerController extends Controller
         abort_unless($request->user()?->can('ce-admin'), 403);
     }
 
-    private function renderLayer(Request $request, ?McpToken $token = null): ViewContract
+    private function wantsFragment(Request $request): bool
     {
-        $title = $token ? __('Edit MCP token') : __('Create MCP token');
+        return $request->has('fragment') || $request->ajax();
+    }
 
-        if ($request->has('fragment') || $request->ajax()) {
+    private function renderLayer(Request $request, ?int $tokenId = null): ViewContract
+    {
+        $title = $tokenId ? __('Edit MCP token') : __('Create MCP token');
+
+        if ($this->wantsFragment($request)) {
             return view('settings.mcp-token-panel', [
-                'tokenId' => $token?->id,
+                'tokenId' => $tokenId,
                 'title' => $title,
             ]);
         }
@@ -61,11 +71,11 @@ class McpTokenLayerController extends Controller
             'type' => 'list',
             'overlay' => true,
             'title' => $title,
-            'url' => $token
-                ? route('settings.mcp-tokens.edit', $token->id)
+            'url' => $tokenId
+                ? route('settings.mcp-tokens.edit', $tokenId)
                 : route('settings.mcp-tokens.create'),
-            'historyPath' => $token
-                ? "/settings/mcp-tokens/{$token->id}/edit"
+            'historyPath' => $tokenId
+                ? "/settings/mcp-tokens/{$tokenId}/edit"
                 : '/settings/mcp-tokens/create',
             'uniqueKey' => 'layer-mcp-token-'.bin2hex(random_bytes(4)),
         ];

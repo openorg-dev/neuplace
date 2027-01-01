@@ -139,6 +139,7 @@ it('enforces auth, ce-admin gate, mcp config flag, and token ownership/status on
     $this->actingAs($owner)->get(route('settings.mcp-tokens.edit', $revokedToken))->assertNotFound();
     $this->actingAs($owner)->get('/settings/mcp-tokens/999999/edit')->assertNotFound();
     $this->actingAs($owner)->get('/settings/mcp-tokens/not-a-number/edit')->assertNotFound();
+    $this->actingAs($owner)->get('/settings/mcp-tokens/99999999999999999999/edit')->assertNotFound();
 
     // MCP disabled returns 404 even for owner.
     config(['neuplace.mcp' => false]);
@@ -297,4 +298,62 @@ it('shows the missing collection error beside the submit button, where it is in 
 
     expect(substr_count($html, 'Select at least one collection.'))->toBe(1)
         ->and(strpos($html, 'Select at least one collection.'))->toBeGreaterThan(strpos($html, 'Include Gmail updates'));
+});
+
+it('opens the layer from the Create and Edit buttons with its own address', function () {
+    $owner = User::factory()->create();
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    $token = McpToken::forceCreate([
+        'user_id' => $owner->id,
+        'name' => 'Button Token',
+        'token_hash' => hash('sha256', 'np_mcp_'.str_repeat('g', 40)),
+        'last_four' => 'gggg',
+        'collections' => ['favorites'],
+        'expires_at' => now()->addDays(90),
+    ]);
+
+    $html = html_entity_decode(Livewire::test(McpTokens::class)->html());
+    preg_match_all('/x-on:click="\$store\.stackViewer\.push\(.*?\)"/s', $html, $pushes);
+    $clicks = str_replace('\\', '', $pushes[0]);
+
+    expect($clicks)->toHaveCount(2)
+        ->and($clicks[0])->toContain('/settings/mcp-tokens/create')->toContain('overlay')
+        ->and($clicks[1])->toContain("/settings/mcp-tokens/{$token->id}/edit")->toContain('overlay');
+});
+
+it('says the token is gone, instead of a blank layer or an error, when it was revoked elsewhere', function () {
+    $owner = User::factory()->create();
+    $other = User::factory()->create();
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    $make = fn (User $user, string $letter, string $name): McpToken => McpToken::forceCreate([
+        'user_id' => $user->id,
+        'name' => $name,
+        'token_hash' => hash('sha256', 'np_mcp_'.str_repeat($letter, 40)),
+        'last_four' => str_repeat($letter, 4),
+        'collections' => ['favorites'],
+        'expires_at' => now()->addDays(90),
+    ]);
+    $token = $make($owner, 'h', 'Revoked Elsewhere');
+    $foreign = $make($other, 'i', 'Foreign Token');
+
+    $openForm = Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])->set('name', 'Too Late');
+    $token->forceFill(['revoked_at' => now()])->save();
+
+    $openForm->call('saveToken')
+        ->assertSee('This token no longer exists')
+        ->assertDispatched('mcp-tokens-changed')
+        ->assertNotDispatched('close-panel');
+    expect($token->fresh()->name)->toBe('Revoked Elsewhere');
+
+    foreach ([$token->id, $foreign->id, 999999] as $id) {
+        $this->get(route('settings.mcp-tokens.edit', ['token' => $id, 'fragment' => 1]))
+            ->assertOk()
+            ->assertSee('This token no longer exists')
+            ->assertDontSee('Revoked Elsewhere')
+            ->assertDontSee('Foreign Token');
+    }
 });

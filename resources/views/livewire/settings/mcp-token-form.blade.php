@@ -1,5 +1,12 @@
 <div>
-  @if ($created)
+  @if ($missing)
+    <x-ui.settings.card>
+      <x-ui.settings.row
+        :title="__('This token no longer exists')"
+        :description="__('It may have been revoked. Create a new one in Settings.')"
+      />
+    </x-ui.settings.card>
+  @elseif ($created)
     <div class="flex flex-col gap-6">
       <x-ui.settings.card type="success">
         @if ($createdSecret)

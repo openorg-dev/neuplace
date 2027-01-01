@@ -394,7 +394,7 @@ Route::middleware(['auth', 'throttle:60,1'])->prefix('settings')->group(function
         ->name('settings.mcp-tokens.create');
 
     Route::get('/mcp-tokens/{token}/edit', [McpTokenLayerController::class, 'edit'])
-        ->whereNumber('token')
+        ->where('token', '[0-9]{1,18}')
         ->name('settings.mcp-tokens.edit');
 
     Route::get('/{page?}', [SettingsController::class, 'index'])
