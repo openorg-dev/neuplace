@@ -246,7 +246,7 @@ it('completes the full layer journey: create, list update, edit, close, reopen, 
         ->and(McpToken::where('user_id', $owner->id)->whereNull('revoked_at')->value('name'))->toBe('Journey Token Second');
 });
 
-it('requires a new consent tick when toggling Gmail on, off, and on again inside the edit form', function () {
+it('records a new consent when Gmail is turned off, saved, and turned on again', function () {
     $owner = User::factory()->create();
     allowCeUser($owner);
     $this->actingAs($owner);
@@ -261,15 +261,17 @@ it('requires a new consent tick when toggling Gmail on, off, and on again inside
         'expires_at' => now()->addDays(90),
     ]);
 
-    Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
-        ->assertSet('includeGmail', true)
-        ->assertSet('gmailConsent', true)
-        ->set('includeGmail', false)
-        ->assertSet('gmailConsent', false)
-        ->set('includeGmail', true)
-        ->assertSet('gmailConsent', false)
+    $first = $token->gmail_consented_at;
+    $save = fn (bool $on) => Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
+        ->set('includeGmail', $on)
         ->call('saveToken')
-        ->assertHasErrors(['gmailConsent']);
+        ->assertHasNoErrors();
+
+    $save(false);
+    expect($token->fresh()->gmail_consented_at)->toBeNull();
+
+    $save(true);
+    expect($token->fresh()->gmail_consented_at->greaterThan($first))->toBeTrue();
 });
 
 it('removes the modal from the list view and has no inner scroll class on topics', function () {

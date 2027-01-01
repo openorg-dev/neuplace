@@ -241,20 +241,11 @@ it('completes the Gmail consent and edit journey in Livewire settings without ch
     expect(Livewire::test(McpTokens::class)->html())->not->toMatch('/<[^>]*>\s*Gmail\s*<\//')
         ->and(McpToken::where('name', 'No Gmail')->value('gmail_consented_at'))->toBeNull();
 
-    // 2. Tick Gmail without consent -> validation error, no token created.
-    $countBefore = McpToken::count();
+    // 2. Tick Gmail -> created with timestamp and Gmail badge.
     $component = Livewire::test(McpTokenForm::class)
         ->set('name', 'With Gmail')
         ->set('selectedCollections', ['favorites'])
         ->set('includeGmail', true)
-        ->set('gmailConsent', false)
-        ->call('saveToken')
-        ->assertHasErrors(['gmailConsent']);
-
-    expect(McpToken::count())->toBe($countBefore);
-
-    // 3. Tick consent -> created with timestamp and Gmail badge.
-    $component->set('gmailConsent', true)
         ->call('saveToken')
         ->assertHasNoErrors();
 
@@ -271,10 +262,9 @@ it('completes the Gmail consent and edit journey in Livewire settings without ch
     expect($originalTimestamp)->not->toBeNull();
     expect(gmailCallTool($secret, 'list_collections')['gmail_included'])->toBeTrue();
 
-    // 4. Edit without changes -> keeps original timestamp, hash, and expiry.
+    // 3. Edit without changes -> keeps original timestamp, hash, and expiry.
     Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->assertSet('includeGmail', true)
-        ->assertSet('gmailConsent', true)
         ->call('saveToken')
         ->assertHasNoErrors();
 
@@ -282,10 +272,9 @@ it('completes the Gmail consent and edit journey in Livewire settings without ch
         ->and($token->fresh()->token_hash)->toBe($originalHash)
         ->and($token->fresh()->expires_at?->toIso8601String())->toBe($originalExpiry);
 
-    // 5. Turn off -> null, and next MCP call no longer shows Gmail.
+    // 4. Turn off -> null, and next MCP call no longer shows Gmail.
     Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->set('includeGmail', false)
-        ->assertSet('gmailConsent', false)
         ->call('saveToken')
         ->assertHasNoErrors();
 
@@ -294,17 +283,12 @@ it('completes the Gmail consent and edit journey in Livewire settings without ch
         ->and($token->fresh()->expires_at?->toIso8601String())->toBe($originalExpiry)
         ->and(gmailCallTool($secret, 'list_collections')['gmail_included'])->toBeFalse();
 
-    // 6. Turn on again -> consent asked again, then new timestamp and MCP call shows Gmail.
+    // 5. Turn on again -> new timestamp and MCP call shows Gmail.
     $this->travel(5)->seconds();
 
-    $reEnableForm = Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
+    Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->assertSet('includeGmail', false)
-        ->assertSet('gmailConsent', false)
         ->set('includeGmail', true)
-        ->call('saveToken')
-        ->assertHasErrors(['gmailConsent']);
-
-    $reEnableForm->set('gmailConsent', true)
         ->call('saveToken')
         ->assertHasNoErrors();
 
@@ -314,35 +298,25 @@ it('completes the Gmail consent and edit journey in Livewire settings without ch
         ->and($token->fresh()->expires_at?->toIso8601String())->toBe($originalExpiry)
         ->and(gmailCallTool($secret, 'list_collections')['gmail_included'])->toBeTrue();
 
-    // 7. Cancelled edit then "Create token" -> nothing carried over.
-    Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
-        ->assertSet('includeGmail', true)
-        ->assertSet('gmailConsent', true)
-        ->set('includeGmail', true)
-        ->set('gmailConsent', false)
-        ->call('saveToken')
-        ->assertHasErrors(['gmailConsent']);
-
+    // 6. Opening "Create token" after an edit -> nothing carried over.
     Livewire::test(McpTokenForm::class)
         ->assertSet('includeGmail', false)
-        ->assertSet('gmailConsent', false)
         ->assertHasNoErrors();
 });
 
-it('shows the consent checkbox text only while includeGmail is ticked (on, off, on)', function () {
+it('says what the single Gmail tick shares and where it goes, before it is ticked', function () {
     $user = User::factory()->create();
     allowCeUser($user);
     $this->actingAs($user);
 
-    Livewire::test(McpTokenForm::class)
-        ->assertDontSee('I agree to share these with my assistant')
-        ->set('includeGmail', true)
-        ->assertSee('I agree to share these with my assistant')
-        ->set('includeGmail', false)
-        ->assertDontSee('I agree to share these with my assistant')
-        ->assertSet('gmailConsent', false)
-        ->set('includeGmail', true)
-        ->assertSee('I agree to share these with my assistant');
+    $html = Livewire::test(McpTokenForm::class)
+        ->assertSet('includeGmail', false)
+        ->assertSee('Shares the subject and sender name of Gmail items, never the email text.')
+        ->assertSee('What your assistant reads is sent to its AI provider.')
+        ->html();
+    $ticked = Livewire::test(McpTokenForm::class)->set('includeGmail', true)->html();
+
+    expect(substr_count($ticked, 'data-flux-checkbox'))->toBe(substr_count($html, 'data-flux-checkbox'));
 });
 
 it('shows the plain-http warning only for non-localhost http addresses', function () {
@@ -433,19 +407,19 @@ it('reduces every email address in a Gmail title or sender name to its domain an
     ['Follow @example.com today', 'Follow @example.com today'],
 ]);
 
-it('asks for consent again when Gmail was turned off elsewhere while the edit form was open', function () {
+it('asks for a new tick when Gmail was turned off elsewhere while the edit form was open', function () {
     $user = User::factory()->create();
     allowCeUser($user);
     $this->actingAs($user);
     [, $token] = gmailIssueToken($user, ['favorites'], ['gmail_consented_at' => now()->subDay()]);
 
-    $staleTab = Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])->assertSet('gmailConsent', true);
+    $staleTab = Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])->assertSet('includeGmail', true);
     $token->update(['gmail_consented_at' => null]);
 
-    $staleTab->call('saveToken')->assertHasErrors(['gmailConsent'])->assertSet('gmailConsent', false);
+    $staleTab->call('saveToken')->assertHasErrors(['includeGmail'])->assertSet('includeGmail', false);
     expect($token->fresh()->gmail_consented_at)->toBeNull();
 
-    $staleTab->set('gmailConsent', true)->call('saveToken')->assertHasNoErrors();
+    $staleTab->set('includeGmail', true)->call('saveToken')->assertHasNoErrors();
     expect($token->fresh()->gmail_consented_at)->not->toBeNull();
 });
 

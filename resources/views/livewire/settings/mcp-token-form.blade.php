@@ -134,19 +134,11 @@
         <x-ui.settings.card>
           <div class="px-6 py-4 flex flex-col gap-4">
             <flux:field variant="inline">
-              <flux:checkbox wire:model.live="includeGmail" />
+              <flux:checkbox wire:model="includeGmail" />
               <flux:label>{{ __('Include Gmail updates') }}</flux:label>
               <flux:description>{{ __('Shares the subject and sender name of Gmail items, never the email text. Off: only feeds and YouTube.') }}</flux:description>
+              <flux:error name="includeGmail" />
             </flux:field>
-
-            @if ($includeGmail)
-              <flux:field variant="inline">
-                <flux:checkbox wire:model="gmailConsent" />
-                <flux:label>{{ __('I agree to share these with my assistant') }}</flux:label>
-                <flux:description>{{ __('Your assistant sends them to its AI provider. Turn this on only if that provider does not train its models on your data.') }}</flux:description>
-                <flux:error name="gmailConsent" />
-              </flux:field>
-            @endif
 
             <flux:text variant="subtle">{{ __('What your assistant reads is sent to its AI provider.') }}</flux:text>
           </div>

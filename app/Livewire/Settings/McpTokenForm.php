@@ -28,14 +28,12 @@ class McpTokenForm extends Component
 
     public bool $includeGmail = false;
 
-    public bool $gmailConsent = false;
-
     #[Locked]
     public ?int $editingTokenId = null;
 
-    /** The consent tick came from the token when the form opened, not from the user. */
+    /** The Gmail tick is the user's consent; this one came from the token when the form opened, not from the user. */
     #[Locked]
-    public bool $consentPrefilled = false;
+    public bool $gmailPrefilled = false;
 
     #[Locked]
     public bool $created = false;
@@ -90,18 +88,13 @@ class McpTokenForm extends Component
         $this->name = $token->name;
         $this->selectedCollections = $collections;
         $this->includeGmail = $includesGmail;
-        $this->gmailConsent = $includesGmail;
-        $this->consentPrefilled = $includesGmail;
+        $this->gmailPrefilled = $includesGmail;
     }
 
-    public function updatedIncludeGmail(bool $value): void
+    public function updatedIncludeGmail(): void
     {
-        $this->consentPrefilled = false;
-
-        if (! $value) {
-            $this->gmailConsent = false;
-            $this->resetErrorBag('gmailConsent');
-        }
+        $this->gmailPrefilled = false;
+        $this->resetErrorBag('includeGmail');
     }
 
     public function saveToken(TaggingVocabulary $vocabulary): void
@@ -183,9 +176,12 @@ class McpTokenForm extends Component
         ));
 
         // Gmail was turned off elsewhere while this form was open: the old tick no longer counts.
-        if ($this->consentPrefilled && ! $token->includesGmail()) {
-            $this->gmailConsent = false;
-            $this->consentPrefilled = false;
+        if ($this->gmailPrefilled && $this->includeGmail && ! $token->includesGmail()) {
+            $this->includeGmail = false;
+            $this->gmailPrefilled = false;
+            $this->addError('includeGmail', __('Gmail updates were turned off elsewhere. Tick again to include them.'));
+
+            return;
         }
 
         $allowEmptyCollections = ! $autoTagging && $keptTopics !== [];
@@ -246,7 +242,6 @@ class McpTokenForm extends Component
             'selectedCollections' => $allowEmptyCollections ? ['nullable', 'array'] : ['required', 'array', 'min:1'],
             'selectedCollections.*' => ['required', 'string', Rule::in($validKeys)],
             'includeGmail' => ['boolean'],
-            'gmailConsent' => $this->includeGmail ? ['accepted'] : ['boolean'],
         ];
     }
 
@@ -258,14 +253,13 @@ class McpTokenForm extends Component
         return [
             'selectedCollections.required' => __('Select at least one collection.'),
             'selectedCollections.min' => __('Select at least one collection.'),
-            'gmailConsent.accepted' => __('Confirm that you agree to share Gmail updates.'),
         ];
     }
 
     private function resetForm(): void
     {
         $this->editingTokenId = null;
-        $this->reset(['name', 'includeGmail', 'gmailConsent', 'consentPrefilled']);
+        $this->reset(['name', 'includeGmail', 'gmailPrefilled']);
         $this->selectedCollections = McpToken::DEFAULT_COLLECTIONS;
         $this->expiry = '90';
     }

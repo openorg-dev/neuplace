@@ -162,7 +162,6 @@ it('creates tokens with Gmail off by default and on when ticked with consent, an
         ->set('name', 'With mail')
         ->set('selectedCollections', ['favorites'])
         ->set('includeGmail', true)
-        ->set('gmailConsent', true)
         ->call('saveToken')
         ->assertHasNoErrors();
     expect(Livewire::test(McpTokens::class)->html())->toMatch('/<[^>]*>\s*Gmail\s*<\//');
@@ -349,7 +348,6 @@ it('completes the edit token journey: create, narrow, widen, toggle Gmail, keepi
     // Toggle Gmail on -> next MCP call sees Gmail item title, never its text.
     Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
         ->set('includeGmail', true)
-        ->set('gmailConsent', true)
         ->call('saveToken')
         ->assertHasNoErrors();
 
