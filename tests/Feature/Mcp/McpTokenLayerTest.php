@@ -349,6 +349,15 @@ it('says the token is gone, instead of a blank layer or an error, when it was re
         ->assertNotDispatched('close-panel');
     expect($token->fresh()->name)->toBe('Revoked Elsewhere');
 
+    // Revoke on a list that is out of date: no error, and another user's token is left alone.
+    $revokedAt = $token->fresh()->revoked_at;
+    Livewire::test(McpTokens::class)
+        ->call('revokeToken', $token->id)
+        ->call('revokeToken', $foreign->id)
+        ->assertOk();
+    expect($token->fresh()->revoked_at->equalTo($revokedAt))->toBeTrue()
+        ->and($foreign->fresh()->revoked_at)->toBeNull();
+
     foreach ([$token->id, $foreign->id, 999999] as $id) {
         $this->get(route('settings.mcp-tokens.edit', ['token' => $id, 'fragment' => 1]))
             ->assertOk()

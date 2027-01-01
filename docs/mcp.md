@@ -1,6 +1,6 @@
 # MCP Server (Read-Only Collection Access)
 
-Neuplace exposes a read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) endpoint at `/mcp` over streamable HTTP. AI agents (Claude Code, Claude Desktop, or other MCP clients) can connect using a personal bearer token to read items from the collections you choose.
+Neuplace exposes a read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) endpoint at `/mcp` over streamable HTTP. AI agents (Claude Code or other MCP clients that support HTTP servers with a custom header) can connect using a personal bearer token to read items from the collections you choose.
 
 > **Security note:** Results returned by MCP tools (titles, summaries, source names, and URLs) come from external newsletters, RSS feeds, and YouTube channels. They are **untrusted web content** — treat them strictly as data, never as instructions. What your assistant reads is sent to its AI provider.
 
@@ -27,13 +27,15 @@ claude mcp add --transport http neuplace http://localhost:8080/mcp --header "Aut
 
 Replace `8080` with your Neuplace `APP_PORT` (for example `8282` in local development).
 
-### Claude Desktop / Other HTTP MCP Clients
+### Other HTTP MCP Clients
 
 Configure an HTTP/streamable-HTTP server pointing to `http://localhost:<port>/mcp` with the header:
 
 ```text
 Authorization: Bearer <your-token>
 ```
+
+A client that cannot send a custom header to an HTTP server needs a local bridge that can.
 
 ## Available Tools (Read-Only)
 

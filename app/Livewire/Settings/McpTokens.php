@@ -24,9 +24,8 @@ class McpTokens extends Component
         $this->authorize('ce-admin');
         $this->checkRateLimit('mcp_token_revoke', 30, 60);
 
-        $token = $this->findOwnedActiveToken($tokenId);
-
-        $token->revoke();
+        // Already revoked elsewhere: nothing to do, and the list refreshes on this render.
+        $this->findOwnedActiveToken($tokenId)?->revoke();
     }
 
     public function mount(): void
@@ -57,11 +56,11 @@ class McpTokens extends Component
         ]);
     }
 
-    private function findOwnedActiveToken(int $tokenId): McpToken
+    private function findOwnedActiveToken(int $tokenId): ?McpToken
     {
         return McpToken::query()
             ->where('user_id', Auth::id())
             ->whereNull('revoked_at')
-            ->findOrFail($tokenId);
+            ->find($tokenId);
     }
 }

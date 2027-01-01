@@ -141,9 +141,9 @@
           x-transition:enter-end="opacity-100 translate-y-0 scale-100" x-transition:leave="transition ease-in duration-300"
           x-transition:leave-start="opacity-100 translate-y-0 scale-100" x-transition:leave-end="opacity-0 -translate-y-3 scale-95"
         >
-          <flux:text class="font-medium">{!! $notice['message'] !!}</flux:text>
+          <flux:text class="font-medium">{{ $notice['message'] }}</flux:text>
           @if ($description)
-            <flux:text class="mt-1">{!! $description !!}</flux:text>
+            <flux:text class="mt-1">{{ $description }}</flux:text>
           @endif
 
           @if ($hasButtons)

@@ -75,3 +75,25 @@ it('shows notices in the toast stack with the toast surface, and removes them on
 
     $component->call('dismiss', $notice->id)->assertDontSee('YouTube synced');
 });
+
+it('shows a notice with its action button and plain text only', function () {
+    $user = User::factory()->create();
+
+    app(NotificationService::class)->notify(
+        userId: $user->id,
+        type: 'integration.sync.error',
+        message: 'Failed to synchronize gmail',
+        meta: ['description' => '<img src=x onerror=alert(1)>'],
+        actionText: 'Open settings',
+        actionUrl: '/settings/integrations',
+        displayMode: 'notice',
+        isDismissible: true,
+    );
+
+    Livewire::actingAs($user)->test(NotificationCenter::class)
+        ->assertSee('Failed to synchronize gmail')
+        ->assertSee('Open settings')
+        ->assertSee('Got it')
+        ->assertSee('<img src=x onerror=alert(1)>')
+        ->assertDontSeeHtml('<img src=x');
+});
