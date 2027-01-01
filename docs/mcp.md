@@ -6,12 +6,12 @@ Neuplace exposes a read-only [Model Context Protocol (MCP)](https://modelcontext
 
 ## Creating a Token
 
-1. Open **Settings → Integrations** in Neuplace.
+1. Open **Settings → System** in Neuplace (the install owner's account; the section sits under AI).
 2. Under **MCP access**, click **Create token**.
 3. Enter a name, choose an expiration (`30 days`, `90 days` default, `365 days`, or `Never`), and select the topics this token may read.
 4. Copy the generated token (`np_mcp_...`) immediately — it is shown **once** and stored only as a SHA-256 hash.
 
-To revoke access at any time, click **Revoke** next to the token in **Settings → Integrations**. Revocation takes effect immediately.
+To revoke access at any time, click **Revoke** next to the token in **Settings → System**. Revocation takes effect immediately.
 
 ## Connecting a Client
 

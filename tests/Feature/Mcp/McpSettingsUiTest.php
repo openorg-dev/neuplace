@@ -10,7 +10,7 @@ it('completes the settings UI journey: create token, show secret once, hide on s
     allowCeUser($user);
     $this->actingAs($user);
 
-    $this->get(route('settings.viewer', ['page' => 'integrations']))
+    $this->get(route('settings.viewer', ['page' => 'system']))
         ->assertOk()
         ->assertSee('MCP');
 
@@ -73,30 +73,48 @@ it('completes the settings UI journey: create token, show secret once, hide on s
     ])->assertOk();
 });
 
-it('hides the MCP tokens section on integrations settings when NEUPLACE_MCP is false', function () {
+it('hides the MCP tokens section on system settings when NEUPLACE_MCP is false', function () {
     config(['neuplace.mcp' => false]);
 
     $user = User::factory()->create();
     allowCeUser($user);
     $this->actingAs($user);
 
-    $this->get(route('settings.viewer', ['page' => 'integrations']))
+    $this->get(route('settings.viewer', ['page' => 'system']))
         ->assertOk()
         ->assertDontSeeLivewire(McpTokens::class)
         ->assertDontSee('Read-only MCP tokens')
         ->assertDontSee('MCP access');
 });
 
-it('shows the MCP tokens section on integrations settings when NEUPLACE_MCP is true', function () {
+it('shows the MCP tokens section on system settings when NEUPLACE_MCP is true', function () {
     config(['neuplace.mcp' => true]);
 
     $user = User::factory()->create();
     allowCeUser($user);
     $this->actingAs($user);
 
-    $this->get(route('settings.viewer', ['page' => 'integrations']))
+    $this->get(route('settings.viewer', ['page' => 'system']))
         ->assertOk()
         ->assertSeeLivewire(McpTokens::class)
         ->assertSee('Read-only MCP tokens')
         ->assertSee('MCP access');
+});
+
+it('shows the MCP tokens section only to the install owner, under AI on the System page', function () {
+    $owner = User::factory()->create();
+    $other = User::factory()->create();
+    allowCeUser($owner, $other);
+
+    $html = $this->actingAs($owner)->get(route('settings.viewer', ['page' => 'system']))
+        ->assertOk()
+        ->assertSeeLivewire(McpTokens::class)
+        ->getContent();
+    expect(strpos($html, 'id="system"'))->toBeLessThan(strpos($html, '>MCP access<'))
+        ->and(strpos($html, 'id="integrations"'))->toBeLessThan(strpos($html, 'id="system"'));
+
+    $this->actingAs($other)->get(route('settings.viewer', ['page' => 'system']))
+        ->assertOk()
+        ->assertDontSeeLivewire(McpTokens::class)
+        ->assertDontSee('MCP access');
 });
