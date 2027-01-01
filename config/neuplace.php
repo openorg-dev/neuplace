@@ -11,6 +11,8 @@ return [
     // Shelved for now. The code and its tests stay; this brings the whole feature back.
     'media_screen' => (bool) env('MEDIA_SCREEN_ENABLED', false),
 
+    'mcp' => (bool) env('NEUPLACE_MCP', true),
+
     'ce' => [
         'allowed_emails' => $ceAllowedEmails,
         'owner_email' => $ceAllowedEmails[0] ?? null,

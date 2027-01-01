@@ -20,6 +20,11 @@ class OriginalUrl
             ->where('public_id', $publicId)
             ->value('original_url');
 
+        return self::sanitize(is_string($url) ? $url : null);
+    }
+
+    public static function sanitize(?string $url): ?string
+    {
         if (! is_string($url) || $url === '') {
             return null;
         }

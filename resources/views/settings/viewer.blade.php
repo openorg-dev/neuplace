@@ -123,8 +123,12 @@
 
       <!-- Section: Integrations -->
       <section id="integrations" x-show="active === 'integrations'" @if ($initialSection !== 'integrations') style="display: none" @endif>
-
-        <livewire:integrations.google-viewer :embedded="true" />
+        <div class="flex flex-col gap-10">
+          <livewire:integrations.google-viewer :embedded="true" />
+          @if (config('neuplace.mcp', true))
+            <livewire:settings.mcp-tokens />
+          @endif
+        </div>
       </section>
 
       <!-- Section: Retention period -->

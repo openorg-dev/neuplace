@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Mcp;
+
+use App\Models\ExtractedEmail;
+use App\Support\OriginalUrl;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
+
+class McpItemQuery
+{
+    public const MAX_TITLE_LENGTH = 300;
+
+    public const MAX_SUMMARY_LENGTH = 4000;
+
+    /**
+     * Single, mandatory query builder for all MCP tools.
+     *
+     * @return Builder<ExtractedEmail>
+     */
+    public static function for(McpScope $scope): Builder
+    {
+        $query = ExtractedEmail::query()
+            ->where('extracted_emails.user_id', $scope->userId);
+
+        if ($scope->topics === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereHas('source', function (Builder $sourceQuery) use ($scope): void {
+            $sourceQuery
+                ->whereIn('sources.topic', $scope->topics)
+                ->whereHas('userSettings', function (Builder $settingQuery) use ($scope): void {
+                    $settingQuery
+                        ->where('user_source_settings.user_id', $scope->userId)
+                        ->active();
+                });
+        });
+    }
+
+    public static function escapeLike(string $value): string
+    {
+        return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
+    }
+
+    /**
+     * @return array{id: string|null, title: string|null, source: string|null, sent_at: string|null, url: string|null, has_summary: bool}
+     */
+    public static function formatSummaryItem(ExtractedEmail $item): array
+    {
+        return [
+            'id' => $item->public_id,
+            'title' => self::sanitizeText($item->subject, self::MAX_TITLE_LENGTH, true),
+            'source' => self::sanitizeText($item->source?->name, 120, true),
+            'sent_at' => $item->sent_at?->toIso8601String(),
+            'url' => self::sanitizeUrl($item->original_url),
+            'has_summary' => is_string($item->summary) && trim($item->summary) !== '',
+        ];
+    }
+
+    public static function sanitizeText(?string $value, int $maxLength, bool $singleLine = false): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $text = strip_tags($value);
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        // Strip C0 control chars and DEL, keeping \t and \n for multi-line text.
+        $pattern = $singleLine ? '/[\x00-\x1F\x7F]+/u' : '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/u';
+        $text = (string) preg_replace($pattern, $singleLine ? ' ' : '', $text);
+        $text = trim($text);
+
+        if ($text === '') {
+            return null;
+        }
+
+        if (mb_strlen($text) > $maxLength) {
+            return Str::limit($text, $maxLength, '…');
+        }
+
+        return $text;
+    }
+
+    public static function sanitizeUrl(?string $url): ?string
+    {
+        return OriginalUrl::sanitize($url);
+    }
+}

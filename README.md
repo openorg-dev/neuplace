@@ -40,6 +40,7 @@ The `updater` sidecar verifies the new image signature with Cosign, backs up MyS
 - [Development Setup](docs/development.md)
 - [CE Build and Updates](docs/ce-build-and-updates.md)
 - [Auto-Tagging](docs/auto-tagging.md)
+- [MCP Server](docs/mcp.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security](SECURITY.md)
 
