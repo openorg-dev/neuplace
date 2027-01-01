@@ -17,6 +17,7 @@ use App\Models\UserNotification;
 use App\Models\UserSourceSetting;
 use App\Services\CircuitBreakerService;
 use App\Services\EmailExtractionService;
+use App\Services\NotificationService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -432,21 +433,33 @@ it('has already cleared the syncing state when the completed event goes out', fu
     expect($activeWhenSent)->toBe([false]);
 });
 
-it('keeps checking while the syncing notice is up and drops it when no completed event arrives', function () {
+it('hides the syncing notice by itself after a few seconds, whether or not the sync ever finishes', function () {
     Queue::fake();
 
     $user = createGmailUser(lastSyncedAt: now()->subDays(3));
 
-    $component = Livewire::actingAs($user)
+    $html = Livewire::actingAs($user)
         ->test(NotificationCenter::class)
         ->assertSee('Syncing your updates...')
-        ->assertSeeHtml('wire:poll.30s="loadNotifications"');
+        ->html();
 
-    $component->call('loadNotifications')->assertSee('Syncing your updates...');
+    expect(html_entity_decode($html))->toContain('x-init="setTimeout(() => show = false, 3000)"');
 
-    $this->travel(6)->minutes();
+    // Notices that wait for the reader do not hide themselves.
+    app(NotificationService::class)->notify(
+        userId: $user->id,
+        type: 'integration.youtube.import.completed',
+        message: 'YouTube synced',
+        displayMode: 'notice',
+        isDismissible: true,
+    );
+    Cache::forget("sync_on_start:active:{$user->id}");
 
-    $component->call('loadNotifications')
+    $html = Livewire::actingAs($user)
+        ->test(NotificationCenter::class)
+        ->assertSee('YouTube synced')
         ->assertDontSee('Syncing your updates...')
-        ->assertDontSeeHtml('wire:poll');
+        ->html();
+
+    expect($html)->not->toContain('setTimeout(() =&gt; show = false, 3000)');
 });

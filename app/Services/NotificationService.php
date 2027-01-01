@@ -220,6 +220,8 @@ class NotificationService
                 'message' => 'Syncing your updates...',
                 'meta' => [],
                 'is_dismissible' => false,
+                // Only says that a sync started, so it leaves after 3 seconds like a toast, however long the sync takes.
+                'auto_hide' => true,
                 'display_mode' => 'notice',
                 'ui_config' => [
                     'style' => 'info',

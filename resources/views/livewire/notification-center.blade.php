@@ -1,6 +1,4 @@
-{{-- While the sync notice is up, check again now and then: it must go away even if the completed event never arrives. --}}
-<div class="{{ count($alerts) === 0 ? 'hidden' : 'px-4 md:px-32 w-full mx-auto' }}"
-  @if (collect($notices)->contains('id', 'sync_on_start_active')) wire:poll.30s="loadNotifications" @endif>
+<div class="{{ count($alerts) === 0 ? 'hidden' : 'px-4 md:px-32 w-full mx-auto' }}">
   <!-- 1. Inline Alerts (Formerly Banners) -->
   @if(count($alerts) > 0)
     <div class="space-y-2">
@@ -138,6 +136,7 @@
           :icon="\Illuminate\Support\Str::after($notice['ui_icon'], 'phosphor-')"
           :rich="$hasButtons || $description"
           x-data="{ show: true }" x-show="show"
+          :x-init="empty($notice['auto_hide']) ? '' : 'setTimeout(() => show = false, 3000)'"
           x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 -translate-y-3 scale-95"
           x-transition:enter-end="opacity-100 translate-y-0 scale-100" x-transition:leave="transition ease-in duration-300"
           x-transition:leave-start="opacity-100 translate-y-0 scale-100" x-transition:leave-end="opacity-0 -translate-y-3 scale-95"
