@@ -158,8 +158,8 @@ class McpItemQuery
     {
         return [
             'id' => $item->public_id,
-            'title' => self::sanitizeText($item->subject, self::MAX_TITLE_LENGTH, true),
-            'source' => self::sanitizeText(self::sourceName($item), 120, true),
+            'title' => self::itemTitle($item),
+            'source' => self::itemSource($item),
             'sent_at' => $item->sent_at?->toIso8601String(),
             'url' => self::itemUrl($item),
             'has_content' => self::content($item, $scope) !== null,
@@ -168,7 +168,6 @@ class McpItemQuery
 
     /**
      * The source's name as the scope's user sees it: their custom name, else the source name.
-     * For Gmail items, any email address is reduced to its domain only.
      * Source::display_name reads auth(), which MCP requests do not have.
      */
     public static function sourceName(ExtractedEmail $item): ?string
@@ -179,17 +178,35 @@ class McpItemQuery
             return null;
         }
 
-        $name = $source->userSettings->first()?->custom_name ?: $source->source_name;
+        return $source->userSettings->first()?->custom_name ?: $source->source_name;
+    }
 
-        if (! is_string($name)) {
-            return null;
+    public static function itemTitle(ExtractedEmail $item): ?string
+    {
+        return self::itemText($item, $item->subject, self::MAX_TITLE_LENGTH);
+    }
+
+    public static function itemSource(ExtractedEmail $item): ?string
+    {
+        return self::itemText($item, self::sourceName($item), 120);
+    }
+
+    /**
+     * A one-line text field of an item. In Gmail items every email address is reduced to its domain.
+     */
+    private static function itemText(ExtractedEmail $item, ?string $value, int $maxLength): ?string
+    {
+        $text = self::sanitizeText($value, null, true);
+
+        if ($text !== null && self::isGmailItem($item)) {
+            $text = self::safePregReplace(
+                '/(?:"[^"@＠]*+"|[^\s@＠<>()\[\],;:"]++)[@＠]((?:[\p{L}\p{N}-]++\.)++[\p{L}\p{N}-]++)/u',
+                '$1',
+                $text,
+            );
         }
 
-        if (self::isGmailItem($item) && preg_match('/[A-Za-z0-9.!#$%&\'*+\/=?^_`{|}~-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/', $name, $matches) === 1) {
-            return strtolower($matches[1]);
-        }
-
-        return $name;
+        return self::finishText((string) $text, $maxLength, true);
     }
 
     public static function itemUrl(ExtractedEmail $item): ?string
@@ -233,18 +250,59 @@ class McpItemQuery
 
         $bounded = mb_strcut($body, 0, self::MAX_RAW_BODY_BYTES, 'UTF-8');
 
-        // Drop blocks whose text is code or markup, not content.
-        $html = self::safePregReplace('#<(script|style|head|noscript|template)\b[^>]*>.*?</\1\s*>#is', ' ', $bounded);
-        // The cut above can leave a script or style block open. An open <head> is valid HTML, so it stays.
-        $html = self::safePregReplace('#<(script|style)\b[^>]*>.*$#is', ' ', $html);
-        $html = self::safePregReplace('#<(br|/p|/div|/li|/h[1-6]|/tr)\b[^>]*>#i', "\n", $html);
+        $html = self::dropHiddenBlocks($bounded);
+        $html = self::safePregReplace('#<(?:br|/p|/div|/li|/h[1-6]|/tr)\b[^<>]*+>#i', "\n", $html);
         // strip_tags() reads any "<" before a non-space as a tag and would cut the text at "<3".
         $html = self::safePregReplace('#<(?![a-z/!?])#i', '&lt;', $html);
         $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $text = self::safePregReplace('/[ \t]+/u', ' ', $text);
-        $text = self::safePregReplace('/\s*\n\s*/u', "\n", $text);
+        $text = self::safePregReplace('/[^\S\n]++/u', ' ', $text);
+        $text = self::safePregReplace('/ ?\n\s*+/u', "\n", $text);
 
         return self::finishText($text, $maxLength);
+    }
+
+    /**
+     * Drop blocks whose text is code or markup, not content. One pass over the string: a regex that
+     * looks for each closing tag takes minutes on a body with thousands of unclosed tags.
+     */
+    private static function dropHiddenBlocks(string $html): string
+    {
+        $kept = '';
+        $offset = 0;
+        $neverClosed = [];
+
+        while (preg_match('#<(script|style|head|noscript|template)\b#i', $html, $match, PREG_OFFSET_CAPTURE, $offset) === 1) {
+            [$opening, $start] = $match[0];
+            $tag = strtolower($match[1][0]);
+            $next = $start + strlen($opening);
+            $closed = ! isset($neverClosed[$tag])
+                && preg_match('#</'.$tag.'(?=[\s/>])#i', $html, $closing, PREG_OFFSET_CAPTURE, $next) === 1;
+
+            if (! $closed) {
+                $neverClosed[$tag] = true;
+
+                // The size cut can leave a script or style block open. An open <head> is valid HTML, so its text stays.
+                if ($tag === 'script' || $tag === 'style') {
+                    return $kept.substr($html, $offset, $start - $offset);
+                }
+
+                $kept .= substr($html, $offset, $next - $offset);
+                $offset = $next;
+
+                continue;
+            }
+
+            $kept .= substr($html, $offset, $start - $offset).' ';
+            $close = strpos($html, '>', $closing[0][1]);
+
+            if ($close === false) {
+                return $kept;
+            }
+
+            $offset = $close + 1;
+        }
+
+        return $kept.substr($html, $offset);
     }
 
     /**

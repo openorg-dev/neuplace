@@ -1,6 +1,7 @@
 <?php
 
 use App\Livewire\Settings\McpTokens;
+use App\Mcp\McpItemQuery;
 use App\Models\ExtractedEmail;
 use App\Models\McpToken;
 use App\Models\Source;
@@ -403,4 +404,54 @@ it('migrates old include_email_text tokens to null gmail_consented_at while keep
     $migration->up();
     expect(Schema::hasColumn('mcp_tokens', 'include_email_text'))->toBeFalse()
         ->and(Schema::hasColumn('mcp_tokens', 'gmail_consented_at'))->toBeTrue();
+});
+
+it('reduces every email address in a Gmail title or sender name to its domain and leaves other text and rss items alone', function (string $raw, string $expected) {
+    $mail = new ExtractedEmail(['subject' => $raw]);
+    $mail->source_type = 'email';
+    $mail->setRelation('source', (new Source(['source_name' => $raw]))->setRelation('userSettings', collect()));
+
+    $feedItem = new ExtractedEmail(['subject' => $raw]);
+    $feedItem->source_type = 'rss';
+    $feedItem->setRelation('source', null);
+
+    expect(McpItemQuery::itemTitle($mail))->toBe($expected)
+        ->and(McpItemQuery::itemSource($mail))->toBe($expected)
+        ->and(McpItemQuery::itemTitle($feedItem))->toBe(McpItemQuery::sanitizeText($raw, 300, true));
+})->with([
+    ['news@example.com', 'example.com'],
+    ['Jane jane.doe+x@mail.example.com', 'Jane mail.example.com'],
+    ['Invoice for jane@example.com and joe@example.org', 'Invoice for example.com and example.org'],
+    ['Jane (jane@example.com)', 'Jane (example.com)'],
+    ['ayşe@örnek.com', 'örnek.com'],
+    ['jane＠example.com', 'example.com'],
+    ['jane&#64;example.com', 'example.com'],
+    ['"jane doe"@example.com', 'example.com'],
+    ['Jane @ Example', 'Jane @ Example'],
+    ['Follow @example.com today', 'Follow @example.com today'],
+]);
+
+it('asks for consent again when Gmail was turned off elsewhere while the edit form was open', function () {
+    $user = User::factory()->create();
+    allowCeUser($user);
+    $this->actingAs($user);
+    [, $token] = gmailIssueToken($user, ['favorites'], ['gmail_consented_at' => now()->subDay()]);
+
+    $staleTab = Livewire::test(McpTokens::class)->call('editToken', $token->id)->assertSet('gmailConsent', true);
+    $token->update(['gmail_consented_at' => null]);
+
+    $staleTab->call('saveToken')->assertHasErrors(['gmailConsent'])->assertSet('gmailConsent', false);
+    expect($token->fresh()->gmail_consented_at)->toBeNull();
+
+    $staleTab->set('gmailConsent', true)->call('saveToken')->assertHasNoErrors();
+    expect($token->fresh()->gmail_consented_at)->not->toBeNull();
+});
+
+it('keeps a saved rss item without a source visible while Gmail is off', function () {
+    $user = User::factory()->create();
+    allowCeUser($user);
+    $item = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => null, 'source_type' => 'rss', 'saved_at' => now(), 'sent_at' => now()->subHour()]);
+    [$plain] = gmailIssueToken($user, ['saved']);
+
+    expect(collect(gmailCallTool($plain, 'latest_items', ['collection' => 'saved'])['items'])->pluck('id')->all())->toBe([$item->public_id]);
 });

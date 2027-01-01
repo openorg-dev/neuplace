@@ -656,3 +656,20 @@ it('keeps text after a "<" that is not an HTML tag in bodies', function (string 
     ['Plain text, x <= 3, more text', 'Plain text, x <= 3, more text'],
     ['<p title="1 <3">Kept</p><!-- a <3 --> end', "Kept\nend"],
 ]);
+
+it('cleans a broken 500 KB body in a moment', function (string $piece) {
+    $body = '<p>Visible start.</p>'.str_repeat($piece, intdiv(McpItemQuery::MAX_RAW_BODY_BYTES, strlen($piece)));
+    $start = microtime(true);
+
+    expect(McpItemQuery::cleanBody($body, 4000))->toStartWith('Visible start.')
+        ->and(microtime(true) - $start)->toBeLessThan(2.0);
+})->with([['<head x> '], ['<style></style>'], ['<noscript>'], ['<head '], ['<script>'], ['<style '], ['<br '], ["\r"], ['&nbsp;'], ["\n "], ['<']]);
+
+it('drops hidden blocks and keeps the text around them', function (string $raw, string $expected) {
+    expect(McpItemQuery::cleanBody($raw))->toBe($expected);
+})->with([
+    ['One <STYLE type="a">x{}</STYLE > two <script>if (a<b) {}</script>three', 'One two three'],
+    ['<head><style>x{}</style><title>T</title></head><p>Body</p>', 'Body'],
+    ['<head><title>T</title><header><p>Top</p></header><p>Body</p>', "TTop\nBody"],
+    ['Start <script>never closed', 'Start'],
+]);

@@ -33,6 +33,10 @@ class McpTokens extends Component
     #[Locked]
     public ?int $editingTokenId = null;
 
+    /** The consent tick came from the token when the form opened, not from the user. */
+    #[Locked]
+    public bool $consentPrefilled = false;
+
     /**
      * Held outside Livewire's serialized state so the plain secret renders once.
      */
@@ -77,6 +81,7 @@ class McpTokens extends Component
         $this->selectedCollections = $collections;
         $this->includeGmail = $includesGmail;
         $this->gmailConsent = $includesGmail;
+        $this->consentPrefilled = $includesGmail;
         $this->resetValidation();
 
         $this->dispatch('modal-show', name: 'mcp-create-token');
@@ -84,6 +89,8 @@ class McpTokens extends Component
 
     public function updatedIncludeGmail(bool $value): void
     {
+        $this->consentPrefilled = false;
+
         if (! $value) {
             $this->gmailConsent = false;
             $this->resetErrorBag('gmailConsent');
@@ -144,6 +151,12 @@ class McpTokens extends Component
             is_array($token->collections) ? $token->collections : [],
             static fn (mixed $key): bool => is_string($key) && $vocabulary->isValidTopic($key),
         ));
+
+        // Gmail was turned off elsewhere while this form was open: the old tick no longer counts.
+        if ($this->consentPrefilled && ! $token->includesGmail()) {
+            $this->gmailConsent = false;
+            $this->consentPrefilled = false;
+        }
 
         $allowEmptyCollections = ! $autoTagging && $keptTopics !== [];
 
@@ -259,7 +272,7 @@ class McpTokens extends Component
     private function resetForm(): void
     {
         $this->editingTokenId = null;
-        $this->reset(['name', 'includeGmail', 'gmailConsent']);
+        $this->reset(['name', 'includeGmail', 'gmailConsent', 'consentPrefilled']);
         $this->selectedCollections = McpToken::DEFAULT_COLLECTIONS;
         $this->expiry = '90';
     }

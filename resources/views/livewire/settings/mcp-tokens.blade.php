@@ -184,7 +184,7 @@
               <flux:field variant="inline">
                 <flux:checkbox wire:model="selectedCollections" :value="$collectionKey" />
                 <flux:label>{{ __($collectionLabel) }}</flux:label>
-                <flux:description>{{ __('Shares every update from sources you have not muted.') }}</flux:description>
+                <flux:description>{{ __('Shares every update from sources you have not muted. Gmail items only if you include them below.') }}</flux:description>
               </flux:field>
             @else
               <flux:checkbox

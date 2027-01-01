@@ -42,8 +42,8 @@ class GetItemTool extends Tool
 
         return Response::text(json_encode([
             'id' => $item->public_id,
-            'title' => McpItemQuery::sanitizeText($item->subject, McpItemQuery::MAX_TITLE_LENGTH, true),
-            'source' => McpItemQuery::sanitizeText(McpItemQuery::sourceName($item), 120, true),
+            'title' => McpItemQuery::itemTitle($item),
+            'source' => McpItemQuery::itemSource($item),
             'sent_at' => $item->sent_at?->toIso8601String(),
             'url' => McpItemQuery::itemUrl($item),
             'content' => McpItemQuery::content($item, $scope),

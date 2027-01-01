@@ -40,6 +40,6 @@ Neuplace Community Edition runs on your own server.
 
 - Nothing is shared with an assistant until the install owner creates a token in **Settings → System → MCP access**. Access is read-only and limited to the collections chosen for that token. See [MCP Server](mcp.md).
 - **RSS and YouTube items:** title, source or channel name, link, date, and description.
-- **Gmail items:** left out unless **Include Gmail updates** is turned on for the token, after the owner agrees to it. Then only the subject and sender name are shared, never the email text.
+- **Gmail items:** left out unless **Include Gmail updates** is turned on for the token, after the owner agrees to it. Then their subject, sender name (or the name you gave the source), and date are shared, with any email address reduced to its domain; never the email text or a link.
 - What an assistant reads goes to the AI provider behind it, under that provider's terms. Neuplace cannot control what the provider does with it. Turn on Gmail access only if the provider does not train its models on your data.
 - Revoking a token stops access at once. It does not delete what the provider has already received.
