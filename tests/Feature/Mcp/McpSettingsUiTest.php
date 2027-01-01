@@ -118,3 +118,21 @@ it('shows the MCP tokens section only to the install owner, under AI on the Syst
         ->assertDontSeeLivewire(McpTokens::class)
         ->assertDontSee('MCP access');
 });
+
+it('renders working copy buttons for the new token and the claude command', function () {
+    $user = User::factory()->create();
+    allowCeUser($user);
+    $this->actingAs($user);
+
+    $html = Livewire::test(McpTokens::class)
+        ->set('name', 'Copy check')
+        ->set('selectedTopics', ['ai_data_science'])
+        ->set('expiry', '90')
+        ->call('createToken')
+        ->html();
+
+    expect($html)->not->toContain('@js(')
+        ->and($html)->toContain('navigator.clipboard?.writeText(token)')
+        ->and($html)->toContain('navigator.clipboard?.writeText(cmd)')
+        ->and($html)->toMatch("/x-data=\"\{ copiedToken: false, copiedCmd: false, token: 'np_mcp_[A-Za-z0-9]{40}', cmd: 'claude mcp add /");
+});

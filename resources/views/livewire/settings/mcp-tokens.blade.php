@@ -10,28 +10,28 @@
           :description="__('Copy this token now. You will not be able to see it again.')"
         >
           <x-slot:descriptionSlot>
-            <div class="mt-2 flex flex-col gap-2" x-data="{ copiedToken: false, copiedCmd: false }">
+            @php
+              $claudeCmd = 'claude mcp add --transport http neuplace ' . $mcpEndpoint . ' --header "Authorization: Bearer ' . $createdSecret . '"';
+            @endphp
+            <div class="mt-2 flex flex-col gap-2" x-data="{ copiedToken: false, copiedCmd: false, token: @js($createdSecret), cmd: @js($claudeCmd) }">
               <div class="flex items-center gap-2">
                 <flux:input readonly value="{{ $createdSecret }}" class="font-mono" />
                 <flux:button
                   size="sm"
                   variant="filled"
-                  x-on:click="navigator.clipboard.writeText(@js($createdSecret)); copiedToken = true; setTimeout(() => copiedToken = false, 2000)"
+                  x-on:click="navigator.clipboard?.writeText(token).then(() => { copiedToken = true; setTimeout(() => copiedToken = false, 2000) })"
                 >
                   <span x-show="!copiedToken">{{ __('Copy') }}</span>
                   <span x-show="copiedToken" x-cloak>{{ __('Copied') }}</span>
                 </flux:button>
               </div>
 
-              @php
-                $claudeCmd = 'claude mcp add --transport http neuplace ' . $mcpEndpoint . ' --header "Authorization: Bearer ' . $createdSecret . '"';
-              @endphp
               <div class="flex items-center gap-2">
                 <flux:input readonly value="{{ $claudeCmd }}" class="font-mono" />
                 <flux:button
                   size="sm"
                   variant="filled"
-                  x-on:click="navigator.clipboard.writeText(@js($claudeCmd)); copiedCmd = true; setTimeout(() => copiedCmd = false, 2000)"
+                  x-on:click="navigator.clipboard?.writeText(cmd).then(() => { copiedCmd = true; setTimeout(() => copiedCmd = false, 2000) })"
                 >
                   <span x-show="!copiedCmd">{{ __('Copy command') }}</span>
                   <span x-show="copiedCmd" x-cloak>{{ __('Copied') }}</span>
