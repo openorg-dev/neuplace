@@ -644,7 +644,7 @@ it('ignores topic keys while auto-tagging is off, keeps fixed lists working, and
 
     $topicErr = mcpRpc($token, 'tools/call', ['name' => 'latest_items', 'arguments' => ['collection' => 'ai_data_science']])
         ->assertOk()->assertJsonPath('result.isError', true);
-    expect(mcpToolText($topicErr))->toBe('Unknown collection.');
+    expect(mcpToolText($topicErr))->toBe('This collection is paused: auto-tagging is off in Neuplace settings.');
     mcpRpc($token, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $topicItem->public_id]])
         ->assertOk()->assertJsonPath('result.isError', true);
 

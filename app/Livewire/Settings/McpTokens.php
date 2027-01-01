@@ -45,16 +45,28 @@ class McpTokens extends Component
         $this->dispatch('modal-show', name: 'mcp-create-token');
     }
 
-    public function editToken(int $tokenId): void
+    public function editToken(int $tokenId, TaggingVocabulary $vocabulary): void
     {
         $this->authorize('ce-admin');
 
         $token = $this->findOwnedActiveToken($tokenId);
-        $collections = is_array($token->collections) ? $token->collections : [];
+        $rawCollections = is_array($token->collections) ? $token->collections : [];
+        $autoTagging = Auth::user()->usesAutoTagging();
 
-        if (! Auth::user()->usesAutoTagging()) {
-            $collections = array_values(array_intersect($collections, McpToken::FIXED_COLLECTIONS));
-        }
+        $collections = array_values(array_filter(
+            $rawCollections,
+            static function (mixed $key) use ($autoTagging, $vocabulary): bool {
+                if (! is_string($key)) {
+                    return false;
+                }
+
+                if (in_array($key, McpToken::FIXED_COLLECTIONS, true)) {
+                    return true;
+                }
+
+                return $autoTagging && $vocabulary->isValidTopic($key);
+            },
+        ));
 
         $this->editingTokenId = $token->id;
         $this->name = $token->name;
@@ -113,19 +125,26 @@ class McpTokens extends Component
         $this->checkRateLimit('mcp_token_update', 30, 60);
 
         $token = $this->findOwnedActiveToken((int) $this->editingTokenId);
+        $autoTagging = Auth::user()->usesAutoTagging();
+
+        $keptTopics = array_values(array_filter(
+            is_array($token->collections) ? $token->collections : [],
+            static fn (mixed $key): bool => is_string($key) && $vocabulary->isValidTopic($key),
+        ));
+
+        $allowEmptyCollections = ! $autoTagging && $keptTopics !== [];
 
         $validated = $this->validate(
-            $this->sharedValidationRules($vocabulary),
+            $this->sharedValidationRules($vocabulary, $allowEmptyCollections),
             $this->sharedValidationMessages(),
         );
 
-        $collections = $validated['selectedCollections'];
+        $collections = $validated['selectedCollections'] ?? [];
 
         // Topics are hidden from the form while auto-tagging is off; keep the token's
-        // topics so they come back when it is turned on again.
-        if (! Auth::user()->usesAutoTagging()) {
-            $kept = array_diff(is_array($token->collections) ? $token->collections : [], McpToken::FIXED_COLLECTIONS);
-            $collections = [...array_intersect($collections, McpToken::FIXED_COLLECTIONS), ...$kept];
+        // valid topics so they come back when it is turned on again, while dropping removed ones.
+        if (! $autoTagging) {
+            $collections = [...array_intersect($collections, McpToken::FIXED_COLLECTIONS), ...$keptTopics];
         }
 
         $token->update([
@@ -184,7 +203,7 @@ class McpTokens extends Component
     /**
      * @return array<string, mixed>
      */
-    private function sharedValidationRules(TaggingVocabulary $vocabulary): array
+    private function sharedValidationRules(TaggingVocabulary $vocabulary, bool $allowEmptyCollections = false): array
     {
         $validKeys = array_merge(
             McpToken::FIXED_COLLECTIONS,
@@ -193,7 +212,7 @@ class McpTokens extends Component
 
         return [
             'name' => ['required', 'string', 'max:80'],
-            'selectedCollections' => ['required', 'array', 'min:1'],
+            'selectedCollections' => $allowEmptyCollections ? ['nullable', 'array'] : ['required', 'array', 'min:1'],
             'selectedCollections.*' => ['required', 'string', Rule::in($validKeys)],
             'includeEmailText' => ['boolean'],
         ];

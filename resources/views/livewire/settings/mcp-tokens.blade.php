@@ -65,13 +65,34 @@
           </x-slot:titleSuffix>
 
           <x-slot:descriptionSlot>
+            @php
+              $tokenCollections = is_array($token->collections) ? $token->collections : [];
+              $hasPausedTopics = false;
+              $hasRemovedTopics = false;
+            @endphp
             <div class="flex flex-wrap items-center gap-2">
-              @foreach ($token->collections ?? [] as $collectionKey)
-                @php($label = \App\Models\McpToken::collectionLabel($collectionKey, $vocabulary))
+              @foreach ($tokenCollections as $collectionKey)
+                @php
+                  $isValidFixed = is_string($collectionKey) && in_array($collectionKey, \App\Models\McpToken::FIXED_COLLECTIONS, true);
+                  $isValidTopic = is_string($collectionKey) && $vocabulary->isValidTopic($collectionKey);
+                  $label = ($isValidFixed || $isValidTopic) ? \App\Models\McpToken::collectionLabel($collectionKey, $vocabulary) : null;
+                  if ($isValidTopic && ! $autoTaggingEnabled) {
+                      $hasPausedTopics = true;
+                  }
+                  if (! $isValidFixed && ! $isValidTopic) {
+                      $hasRemovedTopics = true;
+                  }
+                @endphp
                 @if ($label)
                   <flux:badge size="sm" color="zinc" inset="top bottom">{{ __($label) }}</flux:badge>
                 @endif
               @endforeach
+              @if ($hasPausedTopics)
+                <flux:badge size="sm" color="amber" inset="top bottom">{{ __('Topics paused: auto-tagging is off') }}</flux:badge>
+              @endif
+              @if ($hasRemovedTopics)
+                <flux:badge size="sm" color="zinc" inset="top bottom">{{ __('Removed topic') }}</flux:badge>
+              @endif
               @if ($token->include_email_text)
                 <flux:badge size="sm" color="amber" inset="top bottom">{{ __('Email text') }}</flux:badge>
               @endif

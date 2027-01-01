@@ -30,7 +30,9 @@ class McpTokenAuth
         $failKey = 'mcp:auth-fail:'.($request->ip() ?? 'unknown').':'.hash('sha256', $presentedToken ?? '');
 
         if (RateLimiter::tooManyAttempts($failKey, self::AUTH_FAIL_LIMIT)) {
-            return response()->json(['error' => 'Too many requests.'], 429);
+            return response()->json(['error' => 'Too many requests.'], 429, [
+                'Retry-After' => (string) RateLimiter::availableIn($failKey),
+            ]);
         }
 
         if ($presentedToken === null || $presentedToken === '') {
@@ -58,7 +60,9 @@ class McpTokenAuth
         $tokenKey = 'mcp:token:'.$token->id;
 
         if (RateLimiter::tooManyAttempts($tokenKey, self::TOKEN_LIMIT)) {
-            return response()->json(['error' => 'Too many requests.'], 429);
+            return response()->json(['error' => 'Too many requests.'], 429, [
+                'Retry-After' => (string) RateLimiter::availableIn($tokenKey),
+            ]);
         }
 
         RateLimiter::hit($tokenKey, self::WINDOW_SECONDS);

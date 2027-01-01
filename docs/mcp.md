@@ -10,7 +10,8 @@ Neuplace exposes a read-only [Model Context Protocol (MCP)](https://modelcontext
 2. Under **MCP access**, click **Create token**.
 3. Enter a name, choose an expiration (`30 days`, `90 days` default, `365 days`, or `Never`), and select the collections this token may read:
    - **Lists:** `Favorites`, `Watchlist`, and `Saved` (checked by default), plus `All updates` (unchecked by default; shares every update from sources you have not muted).
-   - **Topics:** topic collections are available when **Auto-tagging** is enabled in AI settings. If auto-tagging is turned off later, topic keys on existing tokens are ignored until auto-tagging is turned back on; fixed lists keep working.
+   - **Topics:** topic collections are available when **Auto-tagging** is enabled in AI settings. If auto-tagging is turned off later, topic keys on existing tokens are paused (listed under `paused` in `list_collections`, and rejected by `latest_items` / `search` with a paused error until auto-tagging is turned back on); fixed lists keep working, and Settings shows a **Topics paused: auto-tagging is off** badge. If a topic is removed from the vocabulary, Settings shows a **Removed topic** badge and saving an edit drops it.
+   - **Editing:** you can rename a token, change its collections, or toggle **Include email text** at any time. While auto-tagging is off, a token with valid topics can be saved with no list ticked and keeps its topics. An expired token cannot be extended — create a new one instead.
 4. Copy the generated token (`np_mcp_...`) immediately — it is shown **once** and stored only as a SHA-256 hash.
 
 To revoke access at any time, click **Revoke** next to the token in **Settings → System**. Revocation takes effect immediately.
@@ -37,14 +38,16 @@ Authorization: Bearer <your-token>
 
 All four tools are annotated as read-only (`readOnlyHint: true`):
 
-- `list_collections` — Lists the collections exposed by the token (`key`, `label`, `kind`: `fixed` or `topic`, and item counts from the last 30 days).
-- `latest_items(collection, since?, limit?)` — Returns the latest items in one exposed collection (`limit` 1–50, default 20; `since` accepts ISO 8601 date/datetime).
-- `get_item(id)` — Returns a single item by its `public_id`, including its content: a summary if one exists, otherwise the text of the video or post description (HTML removed, up to 4000 characters). An email's text is returned only if the token was created with **Include email text**; otherwise email items carry their title only.
-- `search(query, collection?, limit?)` — Searches item titles and summaries across exposed collections (`limit` 1–20, default 10).
+- `list_collections` — Lists the active `collections` exposed by the token (`key`, `label`, `kind`: `fixed` or `topic`, `item_count_30d`, and `item_count_total`), plus `paused` (any valid topic keys paused while auto-tagging is off, with their `reason`).
+- `latest_items(collection, since?, limit?)` — Returns the latest items in one exposed collection, ordered by publish date (`sent_at` descending, in `Saved` too; `limit` 1–50, default 20; `since` accepts ISO 8601 date/datetime and converts timezone offsets to UTC).
+- `get_item(id)` — Returns a single item by its `public_id`, including its content: a summary if one exists, otherwise the cleaned text of the video or post description (HTML/style/script removed, raw bodies truncated to 500,000 bytes before cleaning, output up to 4000 characters). An email's text is returned only if the token was created with **Include email text**; otherwise email items carry their title only.
+- `search(query, collection?, limit?)` — Searches item titles, summaries, and visible body text across exposed collections, ordered by publish date (`limit` 1–20, default 10; case- and accent-insensitive; markup, attributes, `style`, and `script` are ignored). Body text is checked in the 500 newest items whose body may match, so a very common word can miss older items; restrict it with `collection` or use a more specific phrase.
 
 ## Network Exposure & Configuration
 
 - By default, Neuplace CE binds to `127.0.0.1:${APP_PORT}` (`docker/ce/docker-compose.yml`), so `/mcp` is reachable only on `localhost`. Cloud-hosted connectors (such as claude.ai web/mobile) cannot reach `localhost`.
 - If an operator exposes the Neuplace UI behind a reverse proxy, `/mcp` is exposed on the same host and port.
 - The token is the only lock. Any program on the same computer can reach `localhost`, so keep the token private (do not paste it into shared files or chats), give it an expiry, and revoke tokens you no longer use.
-- Set `NEUPLACE_MCP=false` in `.env` to disable the `/mcp` route and hide the **MCP access** section in Settings.
+- `401 Unauthorized` means the token is wrong, revoked, expired, or does not belong to the install owner. The install owner is the first address in `CE_ALLOWED_EMAILS`; changing it stops the old owner's tokens.
+- `429 Too Many Requests` responses include a `Retry-After` header (in seconds).
+- Set `NEUPLACE_MCP=false` in `.env` to disable the `/mcp` route and hide the **MCP access** section in Settings. After changing `NEUPLACE_MCP`, recreate the containers with `docker compose up -d`.

@@ -17,6 +17,8 @@ class McpItemQuery
 
     public const MAX_SUMMARY_LENGTH = 4000;
 
+    public const MAX_RAW_BODY_BYTES = 500_000;
+
     /**
      * Single, mandatory query builder for all MCP tools.
      *
@@ -167,22 +169,38 @@ class McpItemQuery
             return null;
         }
 
+        return self::cleanBody($item->body, self::MAX_SUMMARY_LENGTH);
+    }
+
+    /**
+     * Clean HTML/raw body into visible plain text, bounded to MAX_RAW_BODY_BYTES before regexes.
+     */
+    public static function cleanBody(?string $body, ?int $maxLength = null): ?string
+    {
+        if (! is_string($body) || trim($body) === '') {
+            return null;
+        }
+
+        $bounded = mb_strcut($body, 0, self::MAX_RAW_BODY_BYTES, 'UTF-8');
+
         // Drop blocks whose text is code or markup, not content.
-        $html = (string) preg_replace('#<(script|style|head|noscript|template)\b[^>]*>.*?</\1\s*>#is', ' ', $item->body);
-        $html = (string) preg_replace('#<(br|/p|/div|/li|/h[1-6]|/tr)\b[^>]*>#i', "\n", $html);
-        $text = self::sanitizeText($html, self::MAX_SUMMARY_LENGTH * 4);
+        $html = self::safePregReplace('#<(script|style|head|noscript|template)\b[^>]*>.*?</\1\s*>#is', ' ', $bounded);
+        // The cut above can leave a script or style block open. An open <head> is valid HTML, so it stays.
+        $html = self::safePregReplace('#<(script|style)\b[^>]*>.*$#is', ' ', $html);
+        $html = self::safePregReplace('#<(br|/p|/div|/li|/h[1-6]|/tr)\b[^>]*>#i', "\n", $html);
+        $text = self::sanitizeText($html, null);
 
         if ($text === null) {
             return null;
         }
 
-        $text = (string) preg_replace("/[ \t]+/u", ' ', $text);
-        $text = (string) preg_replace("/\s*\n\s*/u", "\n", $text);
+        $text = self::safePregReplace('/[ \t]+/u', ' ', $text);
+        $text = self::safePregReplace('/\s*\n\s*/u', "\n", $text);
 
-        return self::sanitizeText($text, self::MAX_SUMMARY_LENGTH);
+        return self::sanitizeText($text, $maxLength);
     }
 
-    public static function sanitizeText(?string $value, int $maxLength, bool $singleLine = false): ?string
+    public static function sanitizeText(?string $value, ?int $maxLength, bool $singleLine = false): ?string
     {
         if (! is_string($value)) {
             return null;
@@ -192,18 +210,25 @@ class McpItemQuery
         $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         // Strip C0 control chars and DEL, keeping \t and \n for multi-line text.
         $pattern = $singleLine ? '/[\x00-\x1F\x7F]+/u' : '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/u';
-        $text = (string) preg_replace($pattern, $singleLine ? ' ' : '', $text);
+        $text = self::safePregReplace($pattern, $singleLine ? ' ' : '', $text);
         $text = trim($text);
 
         if ($text === '') {
             return null;
         }
 
-        if (mb_strlen($text) > $maxLength) {
+        if ($maxLength !== null && mb_strlen($text) > $maxLength) {
             return Str::limit($text, $maxLength, '…');
         }
 
         return $text;
+    }
+
+    private static function safePregReplace(string $pattern, string $replacement, string $subject): string
+    {
+        $result = preg_replace($pattern, $replacement, $subject);
+
+        return is_string($result) ? $result : $subject;
     }
 
     public static function sanitizeUrl(?string $url): ?string
