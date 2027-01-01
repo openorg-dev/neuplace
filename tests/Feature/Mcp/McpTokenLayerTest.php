@@ -368,3 +368,56 @@ it('says the token is gone, instead of a blank layer or an error, when it was re
             ->assertDontSee('Foreign Token');
     }
 });
+
+it('creates nothing and keeps what was entered when the form is empty or wrong, then saves once it is corrected', function () {
+    $owner = User::factory()->create();
+    allowCeUser($owner);
+    $this->actingAs($owner);
+
+    // Everything cleared: both problems are named at once.
+    $form = Livewire::test(McpTokenForm::class)
+        ->set('selectedCollections', [])
+        ->call('saveToken')
+        ->assertHasErrors(['name', 'selectedCollections'])
+        ->assertSee('The name field is required.')
+        ->assertSee('Select at least one collection.');
+
+    // A list is ticked but the name is only spaces, then too long.
+    $form->set('selectedCollections', ['saved'])
+        ->set('name', '   ')
+        ->call('saveToken')
+        ->assertHasErrors(['name'])
+        ->assertHasNoErrors(['selectedCollections'])
+        ->set('name', str_repeat('a', 81))
+        ->call('saveToken')
+        ->assertHasErrors(['name'])
+        ->assertSet('selectedCollections', ['saved'])
+        ->assertSet('created', false);
+
+    $form->set('name', 'Corrected')->set('expiry', '12345')
+        ->call('saveToken')
+        ->assertHasErrors(['expiry']);
+
+    expect(McpToken::count())->toBe(0);
+
+    $form->set('expiry', 'never')
+        ->call('saveToken')
+        ->assertHasNoErrors()
+        ->assertSee('Token created');
+
+    $token = McpToken::sole();
+    expect($token->name)->toBe('Corrected')
+        ->and($token->collections)->toBe(['saved'])
+        ->and($token->expires_at)->toBeNull();
+
+    // Same mistakes while editing leave the token as it was.
+    Livewire::test(McpTokenForm::class, ['tokenId' => $token->id])
+        ->set('name', '')
+        ->set('selectedCollections', [])
+        ->call('saveToken')
+        ->assertHasErrors(['name', 'selectedCollections'])
+        ->assertNotDispatched('close-panel');
+
+    expect($token->fresh()->name)->toBe('Corrected')
+        ->and($token->fresh()->collections)->toBe(['saved']);
+});
