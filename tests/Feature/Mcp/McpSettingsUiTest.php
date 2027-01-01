@@ -8,6 +8,7 @@ use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 it('completes the settings UI journey: create token, show secret once, hide on second render, revoke, and create again', function () {
@@ -392,4 +393,48 @@ it('returns not found when editing another user\'s, a revoked, or a missing toke
         ->and($otherToken->fresh()->collections)->toBe(['favorites'])
         ->and($revokedToken->fresh()->name)->toBe('Revoked Token')
         ->and($revokedToken->fresh()->collections)->toBe(['saved']);
+});
+
+it('does not let the browser point an edit at another token', function () {
+    $owner = User::factory()->create();
+    $other = User::factory()->create();
+    allowCeUser($owner, $other);
+
+    $otherToken = McpToken::forceCreate([
+        'user_id' => $other->id, 'name' => 'Other', 'token_hash' => hash('sha256', 'np_mcp_'.str_repeat('b', 40)),
+        'last_four' => 'bbbb', 'collections' => ['saved'], 'expires_at' => now()->addDays(30),
+    ]);
+
+    $this->actingAs($owner);
+    expect(fn () => Livewire::test(McpTokens::class)->set('editingTokenId', $otherToken->id))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+    expect($otherToken->fresh()->collections)->toBe(['saved']);
+});
+
+it('keeps a token\'s topics when it is edited while auto-tagging is off, and they return when it is on', function () {
+    $user = User::factory()->create(['preferences' => ['auto_tagging' => true]]);
+    allowCeUser($user);
+    $this->actingAs($user);
+
+    $token = McpToken::forceCreate([
+        'user_id' => $user->id, 'name' => 'Radar', 'token_hash' => hash('sha256', 'np_mcp_'.str_repeat('c', 40)),
+        'last_four' => 'cccc', 'collections' => ['favorites', 'ai_data_science'], 'expires_at' => now()->addDays(30),
+    ]);
+
+    $user->forceFill(['preferences' => ['auto_tagging' => false]])->save();
+    Livewire::test(McpTokens::class)
+        ->call('editToken', $token->id)
+        ->assertSet('selectedCollections', ['favorites'])
+        ->set('name', 'Radar renamed')
+        ->set('selectedCollections', ['favorites', 'saved'])
+        ->call('saveToken')
+        ->assertHasNoErrors();
+
+    expect($token->fresh()->name)->toBe('Radar renamed')
+        ->and($token->fresh()->collections)->toEqualCanonicalizing(['favorites', 'saved', 'ai_data_science']);
+
+    $user->forceFill(['preferences' => ['auto_tagging' => true]])->save();
+    Livewire::test(McpTokens::class)
+        ->call('editToken', $token->id)
+        ->assertSet('selectedCollections', fn ($c) => collect($c)->sort()->values()->all() === ['ai_data_science', 'favorites', 'saved']);
 });

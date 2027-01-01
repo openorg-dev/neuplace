@@ -10,6 +10,7 @@ use App\Traits\WithAuthorizationChecks;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class McpTokens extends Component
@@ -27,6 +28,7 @@ class McpTokens extends Component
 
     public bool $includeEmailText = false;
 
+    #[Locked]
     public ?int $editingTokenId = null;
 
     /**
@@ -117,9 +119,18 @@ class McpTokens extends Component
             $this->sharedValidationMessages(),
         );
 
+        $collections = $validated['selectedCollections'];
+
+        // Topics are hidden from the form while auto-tagging is off; keep the token's
+        // topics so they come back when it is turned on again.
+        if (! Auth::user()->usesAutoTagging()) {
+            $kept = array_diff(is_array($token->collections) ? $token->collections : [], McpToken::FIXED_COLLECTIONS);
+            $collections = [...array_intersect($collections, McpToken::FIXED_COLLECTIONS), ...$kept];
+        }
+
         $token->update([
             'name' => trim($validated['name']),
-            'collections' => array_values(array_unique($validated['selectedCollections'])),
+            'collections' => array_values(array_unique($collections)),
             'include_email_text' => (bool) $validated['includeEmailText'],
         ]);
 
