@@ -1,11 +1,11 @@
 <?php
 
 use App\Models\ExtractedEmail;
-use App\Models\Favorite;
 use App\Models\McpToken;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\UserSourceSettingService;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -434,8 +434,8 @@ it('returns only each fixed collection\'s items and excludes other users\' favor
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $otherFavSource->id, 'status' => 'active']);
 
     // Other user's favorite on $otherFavSource, plus other user's own watchlist and saved items.
-    Favorite::addFavorite($user->id, $favSource->id);
-    Favorite::addFavorite($other->id, $otherFavSource->id);
+    app(UserSourceSettingService::class)->toggleFavorite($user->id, $favSource->id);
+    app(UserSourceSettingService::class)->toggleFavorite($other->id, $otherFavSource->id);
 
     $otherWatchSource = Source::factory()->create(['topic' => 'ai_data_science']);
     UserSourceSetting::factory()->create(['user_id' => $other->id, 'source_id' => $otherWatchSource->id, 'status' => 'active', 'watchlist_type' => 'priority']);
@@ -507,7 +507,7 @@ it('returns only each fixed collection\'s items and excludes other users\' favor
         ->toBe([$favItem->public_id, $watchItem->public_id, $savedItem->public_id, $plainItem->public_id, $otherFavItem->public_id]);
 });
 
-it('returns a saved item from a disabled source in saved, but not in all, favorites, or watchlist', function () {
+it('returns a disabled source\'s saved item in saved, but not in all or watchlist', function () {
     $user = User::factory()->create();
     allowCeUser($user);
 
@@ -518,7 +518,6 @@ it('returns a saved item from a disabled source in saved, but not in all, favori
         'status' => 'disabled',
         'watchlist_type' => 'priority',
     ]);
-    Favorite::addFavorite($user->id, $disabledSource->id);
 
     $savedDisabled = ExtractedEmail::factory()->create([
         'user_id' => $user->id,
@@ -535,7 +534,7 @@ it('returns a saved item from a disabled source in saved, but not in all, favori
         'sent_at' => now()->subHour(),
     ]);
 
-    [$combinedToken] = createTokenFor($user, ['saved', 'all', 'favorites', 'watchlist']);
+    [$combinedToken] = createTokenFor($user, ['saved', 'all', 'watchlist']);
     $call = fn (string $token, string $tool, array $args) => json_decode(
         mcpToolText(mcpRpc($token, 'tools/call', ['name' => $tool, 'arguments' => $args])->assertOk()->assertJsonPath('result.isError', false)),
         true
@@ -544,7 +543,6 @@ it('returns a saved item from a disabled source in saved, but not in all, favori
     expect(collect($call($combinedToken, 'latest_items', ['collection' => 'saved'])['items'])->pluck('id')->all())
         ->toBe([$savedDisabled->public_id]);
     expect($call($combinedToken, 'latest_items', ['collection' => 'all'])['items'])->toBe([]);
-    expect($call($combinedToken, 'latest_items', ['collection' => 'favorites'])['items'])->toBe([]);
     expect($call($combinedToken, 'latest_items', ['collection' => 'watchlist'])['items'])->toBe([]);
     expect(collect($call($combinedToken, 'search', ['query' => 'DisabledSource'])['items'])->pluck('id')->all())
         ->toBe([$savedDisabled->public_id]);
@@ -553,7 +551,7 @@ it('returns a saved item from a disabled source in saved, but not in all, favori
         ->assertOk()->assertJsonPath('result.isError', true);
 
     // Without 'saved' in scope, the disabled source's saved item is not accessible.
-    [$withoutSavedToken] = createTokenFor($user, ['all', 'favorites', 'watchlist']);
+    [$withoutSavedToken] = createTokenFor($user, ['all', 'watchlist']);
     mcpRpc($withoutSavedToken, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $savedDisabled->public_id]])
         ->assertOk()->assertJsonPath('result.isError', true);
     expect($call($withoutSavedToken, 'search', ['query' => 'DisabledSource'])['items'])->toBe([]);
@@ -616,7 +614,7 @@ it('ignores topic keys while auto-tagging is off, keeps fixed lists working, and
     $topicSource = Source::factory()->create(['topic' => 'ai_data_science']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $favSource->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $topicSource->id, 'status' => 'active']);
-    Favorite::addFavorite($user->id, $favSource->id);
+    app(UserSourceSettingService::class)->toggleFavorite($user->id, $favSource->id);
 
     $favItem = ExtractedEmail::factory()->create([
         'user_id' => $user->id,

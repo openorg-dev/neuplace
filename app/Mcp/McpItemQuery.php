@@ -19,6 +19,9 @@ class McpItemQuery
 
     public const MAX_RAW_BODY_BYTES = 500_000;
 
+    /** HTML tags removed from titles, names and summaries. Any other "<" there is text: "I <3 SQL", "List<T>". */
+    private const PLAIN_TEXT_TAGS = 'a|abbr|b|big|blockquote|br|center|cite|code|del|div|em|font|h[1-6]|hr|i|iframe|img|ins|li|mark|ol|p|pre|q|s|script|small|span|strike|strong|style|sub|sup|table|tbody|td|th|tr|u|ul';
+
     /**
      * Single, mandatory query builder for all MCP tools.
      *
@@ -81,20 +84,20 @@ class McpItemQuery
     private static function applyCollectionConstraint(Builder $query, McpScope $scope, string $collection): void
     {
         match ($collection) {
-            McpToken::COLLECTION_FAVORITES => $query->whereHas('source', function (Builder $sourceQuery) use ($scope): void {
-                $sourceQuery
-                    ->whereHas('favorites', fn (Builder $favQuery) => $favQuery->where('favorites.user_id', $scope->userId))
-                    ->whereHas('userSettings', function (Builder $settingQuery) use ($scope): void {
-                        $settingQuery
-                            ->where('user_source_settings.user_id', $scope->userId)
-                            ->active();
-                    });
+            // Same rules as the app's Favorites and Watchlist pages: a favorite shows whatever the
+            // source's status, and the watchlist leaves out only disabled sources.
+            McpToken::COLLECTION_FAVORITES => $query->whereHas('source.userSettings', function (Builder $settingQuery) use ($scope): void {
+                $settingQuery
+                    ->where('user_source_settings.user_id', $scope->userId)
+                    ->where('user_source_settings.is_favorite', true);
             }),
             McpToken::COLLECTION_WATCHLIST => $query->whereHas('source.userSettings', function (Builder $settingQuery) use ($scope): void {
                 $settingQuery
                     ->where('user_source_settings.user_id', $scope->userId)
-                    ->whereNotNull('watchlist_type')
-                    ->active();
+                    ->whereNotNull('user_source_settings.watchlist_type')
+                    ->where(fn (Builder $status) => $status
+                        ->whereNull('user_source_settings.status')
+                        ->orWhere('user_source_settings.status', '!=', 'disabled'));
             }),
             McpToken::COLLECTION_SAVED => $query->whereNotNull('extracted_emails.saved_at'),
             McpToken::COLLECTION_ALL => $query->whereHas('source.userSettings', function (Builder $settingQuery) use ($scope): void {
@@ -188,26 +191,32 @@ class McpItemQuery
         // The cut above can leave a script or style block open. An open <head> is valid HTML, so it stays.
         $html = self::safePregReplace('#<(script|style)\b[^>]*>.*$#is', ' ', $html);
         $html = self::safePregReplace('#<(br|/p|/div|/li|/h[1-6]|/tr)\b[^>]*>#i', "\n", $html);
-        $text = self::sanitizeText($html, null);
-
-        if ($text === null) {
-            return null;
-        }
-
+        // strip_tags() reads any "<" before a non-space as a tag and would cut the text at "<3".
+        $html = self::safePregReplace('#<(?![a-z/!?])#i', '&lt;', $html);
+        $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $text = self::safePregReplace('/[ \t]+/u', ' ', $text);
         $text = self::safePregReplace('/\s*\n\s*/u', "\n", $text);
 
-        return self::sanitizeText($text, $maxLength);
+        return self::finishText($text, $maxLength);
     }
 
+    /**
+     * Clean a plain-text field (title, name, summary) that may carry a little HTML.
+     */
     public static function sanitizeText(?string $value, ?int $maxLength, bool $singleLine = false): ?string
     {
         if (! is_string($value)) {
             return null;
         }
 
-        $text = strip_tags($value);
+        $text = self::safePregReplace('#<!--.*?-->|</?(?:'.self::PLAIN_TEXT_TAGS.')(?:\s+[\w:-]+\s*=[^<>]*+)?\s*/?>#is', '', $value);
         $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return self::finishText($text, $maxLength, $singleLine);
+    }
+
+    private static function finishText(string $text, ?int $maxLength, bool $singleLine = false): ?string
+    {
         // Strip C0 control chars and DEL, keeping \t and \n for multi-line text.
         $pattern = $singleLine ? '/[\x00-\x1F\x7F]+/u' : '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/u';
         $text = self::safePregReplace($pattern, $singleLine ? ' ' : '', $text);

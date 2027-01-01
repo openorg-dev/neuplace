@@ -7,6 +7,8 @@ use App\Models\McpToken;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\UpdateService;
+use App\Services\UserSourceSettingService;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -562,3 +564,84 @@ it('includes a positive Retry-After header on both 429 rate-limit responses', fu
     $failedLimitRes = scenarioRpc($badToken, 'initialize', $initParams)->assertStatus(429);
     expect((int) $failedLimitRes->headers->get('Retry-After'))->toBeGreaterThan(0);
 });
+
+it('shows the same favorites and watchlist items as the app while a source is starred, paused, disabled, and unstarred', function () {
+    $user = User::factory()->create();
+    allowCeUser($user);
+
+    $source = Source::factory()->create();
+    $setting = UserSourceSetting::factory()->create([
+        'user_id' => $user->id,
+        'source_id' => $source->id,
+        'status' => 'active',
+        'is_favorite' => false,
+        'watchlist_type' => null,
+    ]);
+    $item = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $source->id, 'sent_at' => now()->subHour()]);
+
+    [$plain] = scenarioIssueToken($user, ['favorites', 'watchlist']);
+    $settings = app(UserSourceSettingService::class);
+
+    $check = function (bool $inFavorites, bool $inWatchlist) use ($plain, $user, $item): void {
+        $updates = app(UpdateService::class);
+        $app = [
+            'favorites' => $updates->queryForFavorites($user->id)->pluck('public_id')->all(),
+            'watchlist' => $updates->queryForWatchlist($user->id)->pluck('public_id')->all(),
+        ];
+
+        expect($app['favorites'])->toBe($inFavorites ? [$item->public_id] : [])
+            ->and($app['watchlist'])->toBe($inWatchlist ? [$item->public_id] : []);
+
+        foreach ($app as $collection => $ids) {
+            expect(collect(scenarioCallTool($plain, 'latest_items', ['collection' => $collection])['items'])->pluck('id')->all())->toBe($ids);
+        }
+    };
+    $change = function (array $values) use ($setting, $settings, $user, $source): void {
+        $setting->fresh()->update($values);
+        $settings->clearUserCache($user->id, $source->id);
+    };
+
+    $check(false, false);
+
+    $settings->toggleFavorite($user->id, $source->id);
+    $check(true, false);
+
+    $change(['watchlist_type' => 'priority']);
+    $check(true, true);
+
+    $change(['status' => 'inactive']);
+    $check(true, true);
+
+    $change(['status' => null]);
+    $check(true, true);
+
+    $change(['status' => 'disabled']);
+    $check(true, false);
+
+    $change(['status' => 'active']);
+    $check(true, true);
+
+    $settings->toggleFavorite($user->id, $source->id);
+    $check(false, true);
+});
+
+it('keeps text after a "<" that is not an HTML tag in titles', function (string $raw, string $expected) {
+    expect(McpItemQuery::sanitizeText($raw, 300, true))->toBe($expected);
+})->with([
+    ['Why I <3 SQLite, and you should too', 'Why I <3 SQLite, and you should too'],
+    ['Why I &lt;3 SQLite', 'Why I <3 SQLite'],
+    ['When a<b and b>c', 'When a<b and b>c'],
+    ['Understanding List<String> and Option<T>', 'Understanding List<String> and Option<T>'],
+    ['5 < 6', '5 < 6'],
+    ['A <b>bold</b> <a href="https://example.com">link</a><br/>', 'A bold link'],
+    ['Learn &lt;b&gt; in HTML', 'Learn <b> in HTML'],
+]);
+
+it('keeps text after a "<" that is not an HTML tag in bodies', function (string $raw, string $expected) {
+    expect(McpItemQuery::cleanBody($raw))->toBe($expected);
+})->with([
+    ['<p>I <3 SQL</p><p>Second</p>', "I <3 SQL\nSecond"],
+    ['<p>I &lt;3 SQL and List&lt;String&gt; too</p>', 'I <3 SQL and List<String> too'],
+    ['Plain text, x <= 3, more text', 'Plain text, x <= 3, more text'],
+    ['<p title="1 <3">Kept</p><!-- a <3 --> end', "Kept\nend"],
+]);

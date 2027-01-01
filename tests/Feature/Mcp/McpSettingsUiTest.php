@@ -2,11 +2,11 @@
 
 use App\Livewire\Settings\McpTokens;
 use App\Models\ExtractedEmail;
-use App\Models\Favorite;
 use App\Models\McpToken;
 use App\Models\Source;
 use App\Models\User;
 use App\Models\UserSourceSetting;
+use App\Services\UserSourceSettingService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
@@ -245,7 +245,7 @@ it('completes the edit token journey: create, narrow, widen, toggle email text, 
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $favSource->id, 'status' => 'active']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $watchSource->id, 'status' => 'active', 'watchlist_type' => 'priority']);
     UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $savedSource->id, 'status' => 'active']);
-    Favorite::addFavorite($user->id, $favSource->id);
+    app(UserSourceSettingService::class)->toggleFavorite($user->id, $favSource->id);
 
     ExtractedEmail::factory()->create([
         'user_id' => $user->id,
