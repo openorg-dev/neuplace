@@ -58,7 +58,6 @@ class LatestItemsTool extends Tool
         $limit = (int) ($validated['limit'] ?? self::DEFAULT_LIMIT);
 
         $query = McpItemQuery::for($scope)
-            ->with('source')
             ->whereHas('source', fn (Builder $q) => $q->where('sources.topic', $topic));
 
         if ($sinceDate !== null) {

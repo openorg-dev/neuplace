@@ -33,7 +33,6 @@ class GetItemTool extends Tool
         $id = $validator->validated()['id'];
 
         $item = McpItemQuery::for($scope)
-            ->with('source')
             ->where('extracted_emails.public_id', $id)
             ->first();
 
@@ -44,7 +43,7 @@ class GetItemTool extends Tool
         return Response::text(json_encode([
             'id' => $item->public_id,
             'title' => McpItemQuery::sanitizeText($item->subject, McpItemQuery::MAX_TITLE_LENGTH, true),
-            'source' => McpItemQuery::sanitizeText($item->source?->name, 120, true),
+            'source' => McpItemQuery::sanitizeText(McpItemQuery::sourceName($item), 120, true),
             'sent_at' => $item->sent_at?->toIso8601String(),
             'url' => McpItemQuery::sanitizeUrl($item->original_url),
             'summary' => McpItemQuery::sanitizeText($item->summary, McpItemQuery::MAX_SUMMARY_LENGTH),

@@ -23,6 +23,7 @@ class McpItemQuery
     public static function for(McpScope $scope): Builder
     {
         $query = ExtractedEmail::query()
+            ->with(['source.userSettings' => fn ($q) => $q->where('user_source_settings.user_id', $scope->userId)])
             ->where('extracted_emails.user_id', $scope->userId);
 
         if ($scope->topics === []) {
@@ -53,11 +54,26 @@ class McpItemQuery
         return [
             'id' => $item->public_id,
             'title' => self::sanitizeText($item->subject, self::MAX_TITLE_LENGTH, true),
-            'source' => self::sanitizeText($item->source?->name, 120, true),
+            'source' => self::sanitizeText(self::sourceName($item), 120, true),
             'sent_at' => $item->sent_at?->toIso8601String(),
             'url' => self::sanitizeUrl($item->original_url),
             'has_summary' => is_string($item->summary) && trim($item->summary) !== '',
         ];
+    }
+
+    /**
+     * The source's name as the scope's user sees it: their custom name, else the source name.
+     * Source::display_name reads auth(), which MCP requests do not have.
+     */
+    public static function sourceName(ExtractedEmail $item): ?string
+    {
+        $source = $item->source;
+
+        if ($source === null) {
+            return null;
+        }
+
+        return $source->userSettings->first()?->custom_name ?: $source->source_name;
     }
 
     public static function sanitizeText(?string $value, int $maxLength, bool $singleLine = false): ?string

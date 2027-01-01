@@ -53,7 +53,7 @@ class SearchItemsTool extends Tool
         $limit = (int) ($validated['limit'] ?? self::DEFAULT_LIMIT);
         $like = '%'.McpItemQuery::escapeLike($searchText).'%';
 
-        $query = McpItemQuery::for($scope)->with('source');
+        $query = McpItemQuery::for($scope);
 
         if ($topic !== null && $topic !== '') {
             $query->whereHas('source', fn (Builder $q) => $q->where('sources.topic', $topic));

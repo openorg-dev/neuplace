@@ -283,3 +283,33 @@ it('hides items for inactive, disabled, deleted, soft-deleted, or missing source
         ->and($latestText)->not->toContain('SoftDeletedSetting Item')
         ->and($latestText)->not->toContain('NoSetting Item');
 });
+
+it('names each item\'s source as its user sees it, never with another user\'s custom name', function () {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    allowCeUser($user, $other);
+
+    $plain = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Channel Original']);
+    $renamed = Source::factory()->create(['topic' => 'ai_data_science', 'source_name' => 'Long Original Name']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $plain->id, 'status' => 'active']);
+    UserSourceSetting::factory()->create(['user_id' => $other->id, 'source_id' => $plain->id, 'status' => 'active', 'custom_name' => 'Other Users Label']);
+    UserSourceSetting::factory()->create(['user_id' => $user->id, 'source_id' => $renamed->id, 'status' => 'active', 'custom_name' => 'My Label']);
+
+    $a = ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $plain->id, 'subject' => 'Plain item', 'sent_at' => now()->subHours(2)]);
+    ExtractedEmail::factory()->create(['user_id' => $user->id, 'source_id' => $renamed->id, 'subject' => 'Renamed item', 'sent_at' => now()->subHour()]);
+
+    [$token] = createTokenFor($user, ['ai_data_science']);
+
+    foreach ([
+        ['name' => 'latest_items', 'arguments' => ['topic' => 'ai_data_science']],
+        ['name' => 'search', 'arguments' => ['query' => 'item']],
+    ] as $call) {
+        $items = json_decode(mcpToolText(mcpRpc($token, 'tools/call', $call)->assertOk()), true)['items'];
+        expect(collect($items)->pluck('source', 'title')->all())
+            ->toBe(['Renamed item' => 'My Label', 'Plain item' => 'Channel Original']);
+    }
+
+    $one = json_decode(mcpToolText(mcpRpc($token, 'tools/call', ['name' => 'get_item', 'arguments' => ['id' => $a->public_id]])->assertOk()), true);
+    expect($one['source'])->toBe('Channel Original');
+    expect(json_encode($one))->not->toContain('Other Users Label');
+});
