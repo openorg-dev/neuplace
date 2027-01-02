@@ -164,3 +164,49 @@ it('says there may be more when the search stops at its 500 texts', function () 
     $copies(1);
     expect(($this->callTool)('search', ['query' => 'CapProbe']))->toBe(['items' => [], 'has_more' => true]);
 });
+
+it('does not reveal a hidden Gmail address through search, in items or in has_more', function () {
+    $mail = ($this->shapeSource)(['source_type' => 'email']);
+    $feed = ($this->shapeSource)();
+    // An item typed as a feed on an email source is a Gmail item too.
+    $hidden = collect([
+        ($this->shapeItem)($mail, ['subject' => 'Reset for secret.person@example.com now', 'sent_at' => now()->subHours(1)]),
+        ($this->shapeItem)($mail, ['subject' => 'Reset for secret.person@example.com now', 'source_type' => 'rss', 'sent_at' => now()->subHours(2)]),
+        ($this->shapeItem)($mail, ['subject' => 'Reset for secret.person@example.com now', 'sent_at' => now()->subHours(3)]),
+    ])->pluck('public_id');
+    $post = ($this->shapeItem)($feed, ['subject' => 'Write to secret.person@example.com', 'sent_at' => now()->subHours(4)])->public_id;
+
+    $call = fn (string $query, int $limit = 10) => ($this->callTool)('search', ['query' => $query, 'limit' => $limit]);
+
+    // A public feed title is not masked, so it is still found; the Gmail items beside it leave no trace.
+    foreach (['n@example.com', 'secret.person', 'secret.person@example.com', '@example', 'for s', 'SECRET'] as $query) {
+        foreach ([1, 10] as $limit) {
+            $result = $call($query, $limit);
+            expect(array_column($result['items'], 'id'))->toBe($query === 'for s' ? [] : [$post])
+                ->and($result['has_more'])->toBeFalse();
+        }
+    }
+
+    // What the title shows is still found, in any case, and counted.
+    expect(array_column($call('RESET FOR')['items'], 'id'))->toBe($hidden->all())
+        ->and($call('RESET FOR')['has_more'])->toBeFalse()
+        ->and($call('reset for', 2)['has_more'])->toBeTrue()
+        ->and(array_column($call('example.com')['items'], 'id'))->toBe([...$hidden, $post]);
+});
+
+it('looks past newer hidden hits for an older Gmail title that shows the word', function () {
+    $mail = ($this->shapeSource)(['source_type' => 'email']);
+
+    foreach (range(1, 120) as $i) {
+        ($this->shapeItem)($mail, ['subject' => 'For probe@example.com', 'sent_at' => now()->subMinutes($i)]);
+    }
+
+    $visible = ($this->shapeItem)($mail, ['subject' => 'Probé launched', 'sent_at' => now()->subDay()])->public_id;
+    $unaccented = ($this->shapeItem)($mail, ['subject' => 'The probe launched', 'sent_at' => now()->subDays(2)])->public_id;
+
+    $result = ($this->callTool)('search', ['query' => 'probe', 'limit' => 5]);
+
+    expect(array_column($result['items'], 'id'))->toContain($unaccented)
+        ->and(array_diff(array_column($result['items'], 'id'), [$visible, $unaccented]))->toBe([])
+        ->and($result['has_more'])->toBeFalse();
+});

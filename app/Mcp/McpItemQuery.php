@@ -140,6 +140,22 @@ class McpItemQuery
             });
     }
 
+    /**
+     * The other half of excludeGmailItems().
+     *
+     * @param  Builder<ExtractedEmail>  $query
+     * @return Builder<ExtractedEmail>
+     */
+    public static function onlyGmailItems(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->where('extracted_emails.source_type', SourceType::Email->value)
+                ->orWhereHas('source', function (Builder $sourceQuery): void {
+                    $sourceQuery->where('sources.source_type', SourceType::Email->value);
+                });
+        });
+    }
+
     public static function isGmailItem(ExtractedEmail $item): bool
     {
         return $item->source_type === SourceType::Email

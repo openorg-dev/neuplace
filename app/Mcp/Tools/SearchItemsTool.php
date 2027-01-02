@@ -72,18 +72,19 @@ class SearchItemsTool extends Tool
             ? McpItemQuery::forCollection($scope, $collection)
             : McpItemQuery::for($scope);
 
-        $titleSummaryMatches = $baseQuery()
+        $titleSummaryMatches = McpItemQuery::excludeGmailItems($baseQuery())
             ->where(function (Builder $q) use ($like): void {
                 $q->whereRaw("extracted_emails.subject LIKE ? ESCAPE '!'", [$like])
-                    ->orWhere(function (Builder $summary) use ($like): void {
-                        $summary->whereRaw("extracted_emails.summary LIKE ? ESCAPE '!'", [$like]);
-                        McpItemQuery::excludeGmailItems($summary);
-                    });
+                    ->orWhereRaw("extracted_emails.summary LIKE ? ESCAPE '!'", [$like]);
             })
             ->orderByDesc('extracted_emails.sent_at')
             ->orderByDesc('extracted_emails.id')
             ->limit($limit + 1)
             ->get();
+
+        $gmailMatches = $scope->includeGmail
+            ? $this->gmailTitleMatches($baseQuery(), $like, $searchText, $limit + 1)
+            : collect();
 
         $matchedIds = $titleSummaryMatches->pluck('id')->all();
 
@@ -118,7 +119,7 @@ class SearchItemsTool extends Tool
                 $examined++;
                 $cleanBody = McpItemQuery::cleanBody($candidate->body);
 
-                if ($cleanBody !== null && $this->bodyMatchesQuery($cleanBody, $searchText)) {
+                if ($cleanBody !== null && $this->textMatchesQuery($cleanBody, $searchText)) {
                     $bodyMatches->push($candidate);
 
                     // One more than the limit, to know whether anything was left out.
@@ -131,7 +132,7 @@ class SearchItemsTool extends Tool
             return true;
         });
 
-        $matches = $titleSummaryMatches->concat($bodyMatches);
+        $matches = $titleSummaryMatches->concat($gmailMatches)->concat($bodyMatches);
         $hasMore = $stoppedEarly || $matches->count() > $limit;
 
         $items = $matches
@@ -156,18 +157,48 @@ class SearchItemsTool extends Tool
         ));
     }
 
-    private function bodyMatchesQuery(string $cleanBody, string $searchText): bool
+    /**
+     * Gmail items are matched on the title the client sees. The stored subject can hold an email
+     * address that the title hides, so a hit there alone must change nothing in the answer:
+     * not the items, not has_more. For the same reason this scan has no cap to report.
+     *
+     * @param  Builder<ExtractedEmail>  $query
+     * @return Collection<int, ExtractedEmail>
+     */
+    private function gmailTitleMatches(Builder $query, string $like, string $searchText, int $limit): Collection
     {
-        if (mb_stripos($cleanBody, $searchText, 0, 'UTF-8') !== false) {
+        return McpItemQuery::onlyGmailItems($query)
+            ->select([
+                'extracted_emails.id',
+                'extracted_emails.public_id',
+                'extracted_emails.user_id',
+                'extracted_emails.source_id',
+                'extracted_emails.source_type',
+                'extracted_emails.subject',
+                'extracted_emails.sent_at',
+            ])
+            ->whereRaw("extracted_emails.subject LIKE ? ESCAPE '!'", [$like])
+            ->orderByDesc('extracted_emails.sent_at')
+            ->orderByDesc('extracted_emails.id')
+            ->lazy(100)
+            ->filter(fn (ExtractedEmail $item): bool => $this->textMatchesQuery((string) McpItemQuery::itemTitle($item), $searchText))
+            ->take($limit)
+            ->collect()
+            ->values();
+    }
+
+    private function textMatchesQuery(string $text, string $searchText): bool
+    {
+        if (mb_stripos($text, $searchText, 0, 'UTF-8') !== false) {
             return true;
         }
 
         $asciiQuery = Str::ascii($searchText);
 
         if ($asciiQuery !== '') {
-            $asciiBody = Str::ascii($cleanBody);
+            $asciiText = Str::ascii($text);
 
-            if (mb_stripos($asciiBody, $asciiQuery, 0, 'UTF-8') !== false) {
+            if (mb_stripos($asciiText, $asciiQuery, 0, 'UTF-8') !== false) {
                 return true;
             }
         }
