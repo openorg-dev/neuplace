@@ -146,18 +146,40 @@ class McpItemQuery
             || $item->source?->source_type === SourceType::Email;
     }
 
+    /**
+     * Where the item comes from. A channel feed the user added by hand has no YouTube origin,
+     * so the item's address decides too.
+     *
+     * @return 'gmail'|'youtube'|'feed'
+     */
+    public static function itemType(ExtractedEmail $item): string
+    {
+        if (self::isGmailItem($item)) {
+            return 'gmail';
+        }
+
+        if ($item->source?->is_youtube) {
+            return 'youtube';
+        }
+
+        $host = strtolower((string) parse_url((string) $item->original_url, PHP_URL_HOST));
+
+        return preg_match('/(?:^|\.)(?:youtube\.com|youtu\.be)$/', $host) === 1 ? 'youtube' : 'feed';
+    }
+
     public static function escapeLike(string $value): string
     {
         return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
     }
 
     /**
-     * @return array{id: string|null, title: string|null, source: string|null, sent_at: string|null, url: string|null, has_content: bool}
+     * @return array{id: string|null, type: string, title: string|null, source: string|null, sent_at: string|null, url: string|null, has_content: bool}
      */
     public static function formatSummaryItem(ExtractedEmail $item, McpScope $scope): array
     {
         return [
             'id' => $item->public_id,
+            'type' => self::itemType($item),
             'title' => self::itemTitle($item),
             'source' => self::itemSource($item),
             'sent_at' => $item->sent_at?->toIso8601String(),
