@@ -6,7 +6,8 @@
     "features": [
       "mcp_access",
       "mcp_token_collections",
-      "mcp_gmail_opt_in"
+      "mcp_gmail_opt_in",
+      "arm64_images"
     ],
     "highlight": true
   },
