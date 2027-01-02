@@ -210,3 +210,28 @@ it('looks past newer hidden hits for an older Gmail title that shows the word', 
         ->and(array_diff(array_column($result['items'], 'id'), [$visible, $unaccented]))->toBe([])
         ->and($result['has_more'])->toBeFalse();
 });
+
+it('finds Gmail items by every word their title shows, whatever the hidden address is', function () {
+    $mail = ($this->shapeSource)(['source_type' => 'email']);
+    $ids = [];
+    foreach ([
+        'eve' => 'Reset for eve@example.com now',
+        'bob' => 'Reset for bob@example.com now',
+        'plain' => 'Reset for everyone',
+        'amp' => 'Tom &amp; Jerry',
+        'entity' => 'Invite ann&#64;acme.com',
+        'markup' => 'Big <b>sale</b> today',
+    ] as $key => $subject) {
+        $ids[$key] = ($this->shapeItem)($mail, ['subject' => $subject, 'sent_at' => now()->subMinutes(count($ids) + 1)])->public_id;
+    }
+
+    $found = fn (string $query): array => array_column(($this->callTool)('search', ['query' => $query])['items'], 'id');
+
+    // "for e" is in both shown titles ("for example.com"); the hidden name must make no difference.
+    expect($found('for e'))->toBe([$ids['eve'], $ids['bob'], $ids['plain']])
+        ->and($found('for b'))->toBe([])
+        ->and($found('Tom & Jerry'))->toBe([$ids['amp']])
+        ->and($found('Invite acme.com'))->toBe([$ids['entity']])
+        ->and($found('ann'))->toBe([])
+        ->and($found('Big sale'))->toBe([$ids['markup']]);
+});

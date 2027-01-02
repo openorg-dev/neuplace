@@ -177,7 +177,14 @@ class SearchItemsTool extends Tool
                 'extracted_emails.subject',
                 'extracted_emails.sent_at',
             ])
-            ->whereRaw("extracted_emails.subject LIKE ? ESCAPE '!'", [$like])
+            ->where(function (Builder $q) use ($like): void {
+                $q->whereRaw("extracted_emails.subject LIKE ? ESCAPE '!'", [$like]);
+
+                // With any of these the shown title can differ from the stored subject.
+                foreach (['@', '＠', '&', '<'] as $mark) {
+                    $q->orWhere('extracted_emails.subject', 'like', "%{$mark}%");
+                }
+            })
             ->orderByDesc('extracted_emails.sent_at')
             ->orderByDesc('extracted_emails.id')
             ->lazy(100)
