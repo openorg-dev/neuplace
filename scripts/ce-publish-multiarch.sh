@@ -35,12 +35,15 @@ is_digest() {
   printf '%s' "$1" | grep -Eq '^sha256:[a-f0-9]{64}$'
 }
 
-push_image() {
-  local arch="$1" local_image="$2" ref="$3"
-  local platform push_out digest kind
-
-  platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$local_image")"
+require_platform() {
+  local arch="$1" local_image="$2" platform
+  platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$local_image")" || fail "'$local_image' not found locally."
   [ "$platform" = "linux/${arch}" ] || fail "'$local_image' is $platform, expected linux/${arch}."
+}
+
+push_image() {
+  local local_image="$1" ref="$2"
+  local push_out digest kind
 
   docker tag "$local_image" "$ref" || fail "docker tag '$ref' failed."
   push_out="$(docker push "$ref" 2>&1)" || fail "docker push '$ref' failed: $push_out"
@@ -59,8 +62,12 @@ cmd_push() {
   local repo="$1" version="$2" amd64_image="$3" arm64_image="$4"
   local amd64_digest arm64_digest
 
-  amd64_digest="$(push_image amd64 "$amd64_image" "${repo}:${version}-amd64")"
-  arm64_digest="$(push_image arm64 "$arm64_image" "${repo}:${version}-arm64")"
+  # Check both before uploading either.
+  require_platform amd64 "$amd64_image"
+  require_platform arm64 "$arm64_image"
+
+  amd64_digest="$(push_image "$amd64_image" "${repo}:${version}-amd64")"
+  arm64_digest="$(push_image "$arm64_image" "${repo}:${version}-arm64")"
 
   printf 'amd64=%s\narm64=%s\n' "$amd64_digest" "$arm64_digest"
 }

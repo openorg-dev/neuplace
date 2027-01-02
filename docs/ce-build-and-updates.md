@@ -9,6 +9,14 @@ CE releases are built by `.github/workflows/release-ce.yml` (`workflow_dispatch`
 3. **Verify:** For each architecture, on its own runner, runs `scripts/ce-verify-layers.sh` (including a poisoned-image red check), `scripts/ce-scan-secrets.sh` (including a canary red check), `tests/ce-smoke/run.sh`, and `tests/ce-updater/e2e.sh`.
 4. **Push & Sign:** `scripts/ce-publish-multiarch.sh` pushes the tested images to `ghcr.io/openorg-dev/neuplace-ce` and `ghcr.io/openorg-dev/neuplace-ce-updater` under the helper tags `<version>-amd64` and `<version>-arm64`, then creates one image index per repository under `<version>`, signs the index and both images with Cosign (`COSIGN_PRIVATE_KEY` / `COSIGN_PASSWORD`), and verifies the signatures with `docker/updater/cosign.pub`. The `latest.json` artifact carries the index digests, so every computer pulls the image of its own architecture from the same reference.
 
+### Before announcing a release
+
+Publishing the images changes nothing for existing installs; moving `latest.json` on the website does. The updater refuses downgrades, so check the published release first:
+
+1. Both references list `linux/amd64` and `linux/arm64`: `docker buildx imagetools inspect ghcr.io/openorg-dev/neuplace-ce@<digest>` (and the same for `neuplace-ce-updater`).
+2. Both signatures verify: `cosign verify --key docker/updater/cosign.pub --insecure-ignore-tlog=true ghcr.io/openorg-dev/neuplace-ce@<digest>`.
+3. An install set to the new references by hand (`install.sh --version-ref ... --updater-ref ...`, or `NEUPLACE_VERSION` in `.env`) starts, and `docker compose exec app uname -m` names the machine's own architecture.
+
 ### Rehearsal
 
 Run the workflow from a pushed branch with `rehearsal` on to go through every step without publishing anything:
@@ -17,7 +25,7 @@ Run the workflow from a pushed branch with `rehearsal` on to go through every st
 gh workflow run release-ce.yml --ref <branch> -f rehearsal=true
 ```
 
-It builds and tests both architectures, then publishes to a throwaway registry inside the job with temporary keys. It uses no release secrets. Rehearse every change to the workflow, the Dockerfiles, or the release scripts before tagging.
+It builds and tests both architectures, then publishes to a throwaway registry inside the job with temporary keys. It runs the same publish script as the release and uses no release secrets. Rehearse every change to the workflow, the Dockerfiles, or the release scripts before tagging.
 
 `tests/ce-release/publish-multiarch.sh` tests the publish script alone with tiny images (needs Docker with Buildx, `jq`, `curl`, and Cosign v2.4.x).
 

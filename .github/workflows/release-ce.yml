@@ -14,7 +14,7 @@ on:
         type: boolean
 
 concurrency:
-  group: release-ce
+  group: release-ce${{ inputs.rehearsal && '-rehearsal' || '' }}
   cancel-in-progress: false
 
 permissions:
@@ -398,7 +398,7 @@ jobs:
         env:
           TARGET_TAG: ${{ needs.validate.outputs.tag }}
           COSIGN_PASSWORD: rehearsal
-          COSIGN_KEY: /tmp/rehearsal.key
+          COSIGN_KEY: env://COSIGN_PRIVATE_KEY
           COSIGN_PUBLIC_KEY_FILE: /tmp/rehearsal.pub
           ALLOW_HTTP_REGISTRY: '1'
         run: |
@@ -407,23 +407,18 @@ jobs:
             registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
           curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:5000/v2/ >/dev/null
           cosign generate-key-pair --output-key-prefix /tmp/rehearsal
+          COSIGN_PRIVATE_KEY="$(cat /tmp/rehearsal.key)"
+          export COSIGN_PRIVATE_KEY
 
-          CE_REPO="127.0.0.1:5000/neuplace-ce"
-          UPDATER_REPO="127.0.0.1:5000/neuplace-ce-updater"
-
-          # Upload everything first; the version tags come last.
-          CE_PUSHED="$(bash scripts/ce-publish-multiarch.sh push "$CE_REPO" "$TARGET_TAG" neuplace-ce:candidate-amd64 neuplace-ce:candidate-arm64)"
-          UPDATER_PUSHED="$(bash scripts/ce-publish-multiarch.sh push "$UPDATER_REPO" "$TARGET_TAG" neuplace-ce-updater:candidate-amd64 neuplace-ce-updater:candidate-arm64)"
-          digest_of() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
-
-          CE_DIGEST="$(bash scripts/ce-publish-multiarch.sh index "$CE_REPO" "$TARGET_TAG" "$(digest_of "$CE_PUSHED" amd64)" "$(digest_of "$CE_PUSHED" arm64)")"
-          UPDATER_DIGEST="$(bash scripts/ce-publish-multiarch.sh index "$UPDATER_REPO" "$TARGET_TAG" "$(digest_of "$UPDATER_PUSHED" amd64)" "$(digest_of "$UPDATER_PUSHED" arm64)")"
+          bash scripts/ce-publish-release.sh 127.0.0.1:5000 "$TARGET_TAG" /tmp/latest.json
 
           {
             echo "### Rehearsal of ${TARGET_TAG}: nothing was published"
             echo ""
-            echo "- App index in the throwaway registry: \`${CE_DIGEST}\`"
-            echo "- Updater index in the throwaway registry: \`${UPDATER_DIGEST}\`"
+            echo "The digests below exist only in the throwaway registry of this job."
+            echo '```json'
+            cat /tmp/latest.json
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
   push-and-sign:
@@ -489,24 +484,9 @@ jobs:
           COSIGN_PUBLIC_KEY_FILE: docker/updater/cosign.pub
         run: |
           set -euo pipefail
-          CE_REPO="ghcr.io/openorg-dev/neuplace-ce"
-          UPDATER_REPO="ghcr.io/openorg-dev/neuplace-ce-updater"
-
-          # Upload everything first; the version tags come last.
-          CE_PUSHED="$(bash scripts/ce-publish-multiarch.sh push "$CE_REPO" "$TARGET_TAG" neuplace-ce:candidate-amd64 neuplace-ce:candidate-arm64)"
-          UPDATER_PUSHED="$(bash scripts/ce-publish-multiarch.sh push "$UPDATER_REPO" "$TARGET_TAG" neuplace-ce-updater:candidate-amd64 neuplace-ce-updater:candidate-arm64)"
-          digest_of() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
-
-          CE_DIGEST="$(bash scripts/ce-publish-multiarch.sh index "$CE_REPO" "$TARGET_TAG" "$(digest_of "$CE_PUSHED" amd64)" "$(digest_of "$CE_PUSHED" arm64)")"
-          UPDATER_DIGEST="$(bash scripts/ce-publish-multiarch.sh index "$UPDATER_REPO" "$TARGET_TAG" "$(digest_of "$UPDATER_PUSHED" amd64)" "$(digest_of "$UPDATER_PUSHED" arm64)")"
-
-          jq -n \
-            --arg version "$TARGET_TAG" \
-            --arg digest "$CE_DIGEST" \
-            --arg updater_digest "$UPDATER_DIGEST" \
-            --arg notes_url "https://neuplace.app/changelog/${TARGET_TAG}" \
-            '{version: $version, digest: $digest, updater_digest: $updater_digest, notes_url: $notes_url}' \
-            > /tmp/latest.json
+          bash scripts/ce-publish-release.sh ghcr.io/openorg-dev "$TARGET_TAG" /tmp/latest.json
+          CE_DIGEST="$(jq -er '.digest' /tmp/latest.json)"
+          UPDATER_DIGEST="$(jq -er '.updater_digest' /tmp/latest.json)"
 
           {
             echo "### Neuplace CE ${TARGET_TAG} Published"
@@ -519,6 +499,8 @@ jobs:
             echo '```json'
             cat /tmp/latest.json
             echo '```'
+            echo ""
+            echo "Installs see this release only once \`latest.json\` is on the website. Before that, install these references by hand on a test install (see \`docs/ce-build-and-updates.md\`)."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload latest.json artifact

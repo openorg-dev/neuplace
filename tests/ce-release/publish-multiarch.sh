@@ -60,9 +60,9 @@ export COSIGN_KEY="$WORK_DIR/good.key" COSIGN_PUBLIC_KEY_FILE="$WORK_DIR/good.pu
 echo "[1/5] push refuses images of the wrong architecture, before uploading them..."
 expect_failure "expected linux/arm64" bash "$SCRIPT" push "$REPO" v0.0.1 "${LOCAL}:amd64" "${LOCAL}:amd64"
 expect_failure "expected linux/amd64" bash "$SCRIPT" push "$REPO" v0.0.2 "${LOCAL}:arm64" "${LOCAL}:amd64"
-docker rmi "${REPO}:v0.0.1-amd64" >/dev/null 2>&1 || true
-! tag_exists v0.0.1-arm64 || fail "The wrong image was uploaded."
-! tag_exists v0.0.2-amd64 || fail "The wrong image was uploaded."
+for tag in v0.0.1-amd64 v0.0.1-arm64 v0.0.2-amd64 v0.0.2-arm64; do
+  ! tag_exists "$tag" || fail "$tag was uploaded."
+done
 
 echo "[2/5] push uploads both images and creates no version tag..."
 pushed="$(bash "$SCRIPT" push "$REPO" v1.0.0 "${LOCAL}:amd64" "${LOCAL}:arm64" 2>/dev/null)"
@@ -70,6 +70,7 @@ amd64_digest="$(printf '%s\n' "$pushed" | sed -n 's/^amd64=//p')"
 arm64_digest="$(printf '%s\n' "$pushed" | sed -n 's/^arm64=//p')"
 [ "$(printf '%s\n' "$pushed" | wc -l | tr -d ' ')" = "2" ] || fail "Unexpected output of push: $pushed"
 [ "$amd64_digest" != "$arm64_digest" ] || fail "Both architectures have the same digest."
+tag_exists v1.0.0-amd64 && tag_exists v1.0.0-arm64 || fail "The helper tags are missing."
 ! tag_exists v1.0.0 || fail "push must not create the version tag."
 
 echo "[3/5] index refuses digests that are not one amd64 and one arm64 image..."
@@ -96,6 +97,6 @@ for digest in "$index_digest" "$amd64_digest" "$arm64_digest"; do
   cosign verify --key "$WORK_DIR/good.pub" --insecure-ignore-tlog=true --allow-http-registry "${REPO}@${digest}" >/dev/null 2>&1 || fail "$digest is not signed."
   ! cosign verify --key "$WORK_DIR/wrong.pub" --insecure-ignore-tlog=true --allow-http-registry "${REPO}@${digest}" >/dev/null 2>&1 || fail "$digest verifies with a wrong key."
 done
-COSIGN_PUBLIC_KEY_FILE="$WORK_DIR/wrong.pub" expect_failure "" bash "$SCRIPT" index "$REPO" v1.0.1 "$amd64_digest" "$arm64_digest"
+COSIGN_PUBLIC_KEY_FILE="$WORK_DIR/wrong.pub" expect_failure "no matching signatures" bash "$SCRIPT" index "$REPO" v1.0.1 "$amd64_digest" "$arm64_digest"
 
 echo "ALL_PUBLISH_MULTIARCH_CHECKS_PASSED"
