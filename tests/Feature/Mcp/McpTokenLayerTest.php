@@ -421,3 +421,23 @@ it('creates nothing and keeps what was entered when the form is empty or wrong, 
     expect($token->fresh()->name)->toBe('Corrected')
         ->and($token->fresh()->collections)->toBe(['saved']);
 });
+
+it('keeps the main navigation visible on the token form, as on the settings page', function () {
+    $owner = User::factory()->create();
+    allowCeUser($owner);
+
+    $mainNavTag = function (string $url) use ($owner): string {
+        $html = $this->actingAs($owner)->get($url)->assertOk()->getContent();
+
+        expect(preg_match_all('/<nav\b(?:[^>"]|"[^"]*")*aria-label="Main"(?:[^>"]|"[^"]*")*>/', $html, $matches))->toBe(1);
+
+        return $matches[0][0];
+    };
+
+    $settingsNav = $mainNavTag(route('settings.index', ['page' => 'system']));
+    $formNav = $mainNavTag(route('settings.mcp-tokens.create'));
+
+    expect($formNav)->toBe($settingsNav)
+        ->and($formNav)->not->toContain('x-show')
+        ->and($formNav)->not->toContain('isOverlay');
+});
