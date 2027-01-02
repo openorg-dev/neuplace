@@ -25,7 +25,7 @@ To revoke access at any time, click **Revoke** next to the token in **Settings â
 claude mcp add --transport http neuplace http://localhost:8080/mcp --header "Authorization: Bearer <your-token>"
 ```
 
-Replace `8080` with your Neuplace `APP_PORT` (for example `8282` in local development).
+Replace `8080` with your Neuplace `APP_PORT` (`8000` with `composer dev`).
 
 ### Other HTTP MCP Clients
 
