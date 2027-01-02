@@ -5,9 +5,21 @@
 CE releases are built by `.github/workflows/release-ce.yml` (`workflow_dispatch` on a `vX.Y.Z` tag that is an ancestor of `origin/main`):
 
 1. **Validate:** Checks that the tag matches `resources/changelogs/releases.json` (top entry) and `resources/changelogs/<tag>.md`, that `docker/updater/cosign.pub` exists without placeholders, and that `docker/ce/docker-compose.yml` does not use `:latest`.
-2. **Build:** Builds `neuplace-ce` (`docker/app/Dockerfile`, target `ce`) and `neuplace-ce-updater` (`docker/updater/Dockerfile`).
-3. **Verify:** Runs `scripts/ce-verify-layers.sh` (including a poisoned-image red check), `scripts/ce-scan-secrets.sh` (including a canary red check), `tests/ce-smoke/run.sh`, and `tests/ce-updater/e2e.sh`.
-4. **Push & Sign:** Pushes digest-tagged images to `ghcr.io/openorg-dev/neuplace-ce` and `ghcr.io/openorg-dev/neuplace-ce-updater`, signs both with Cosign (`COSIGN_PRIVATE_KEY` / `COSIGN_PASSWORD`), verifies signatures with `docker/updater/cosign.pub`, and uploads a `latest.json` artifact.
+2. **Build:** Builds `neuplace-ce` (`docker/app/Dockerfile`, target `ce`) and `neuplace-ce-updater` (`docker/updater/Dockerfile`) for `linux/amd64` and `linux/arm64`, each on a runner of its own architecture (no emulation). Both runners must have the same Docker generation, because image IDs are compared across them.
+3. **Verify:** For each architecture, on its own runner, runs `scripts/ce-verify-layers.sh` (including a poisoned-image red check), `scripts/ce-scan-secrets.sh` (including a canary red check), `tests/ce-smoke/run.sh`, and `tests/ce-updater/e2e.sh`.
+4. **Push & Sign:** `scripts/ce-publish-multiarch.sh` pushes the tested images to `ghcr.io/openorg-dev/neuplace-ce` and `ghcr.io/openorg-dev/neuplace-ce-updater` under the helper tags `<version>-amd64` and `<version>-arm64`, then creates one image index per repository under `<version>`, signs the index and both images with Cosign (`COSIGN_PRIVATE_KEY` / `COSIGN_PASSWORD`), and verifies the signatures with `docker/updater/cosign.pub`. The `latest.json` artifact carries the index digests, so every computer pulls the image of its own architecture from the same reference.
+
+### Rehearsal
+
+Run the workflow from a pushed branch with `rehearsal` on to go through every step without publishing anything:
+
+```bash
+gh workflow run release-ce.yml --ref <branch> -f rehearsal=true
+```
+
+It builds and tests both architectures, then publishes to a throwaway registry inside the job with temporary keys. It uses no release secrets. Rehearse every change to the workflow, the Dockerfiles, or the release scripts before tagging.
+
+`tests/ce-release/publish-multiarch.sh` tests the publish script alone with tiny images (needs Docker with Buildx, `jq`, `curl`, and Cosign v2.4.x).
 
 ## One-Click Updater
 

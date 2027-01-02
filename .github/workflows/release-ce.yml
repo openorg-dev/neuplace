@@ -7,6 +7,11 @@ on:
         description: 'CE release tag (e.g. v0.7.0). Leave empty when dispatching from a Git tag.'
         required: false
         type: string
+      rehearsal:
+        description: 'Run everything from this branch against a throwaway local registry. Publishes nothing and uses no release secrets.'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: release-ce
@@ -17,9 +22,11 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
+      ref: ${{ steps.resolve.outputs.ref }}
+      build_date: ${{ steps.resolve.outputs.build_date }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -30,11 +37,15 @@ jobs:
         id: resolve
         env:
           INPUT_TAG: ${{ inputs.tag }}
+          REHEARSAL: ${{ inputs.rehearsal }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           TARGET_TAG="${INPUT_TAG}"
+          if [ "$REHEARSAL" = "true" ]; then
+            TARGET_TAG="$(jq -er '.[0].version' resources/changelogs/releases.json)"
+          fi
           if [ -z "$TARGET_TAG" ] && [ "$REF_TYPE" = "tag" ]; then
             TARGET_TAG="$REF_NAME"
           fi
@@ -44,19 +55,24 @@ jobs:
             exit 1
           fi
 
-          git fetch origin +refs/heads/main:refs/remotes/origin/main
-          if ! git rev-parse --verify "refs/tags/${TARGET_TAG}^{commit}" >/dev/null 2>&1; then
-            echo "ERROR: Tag '${TARGET_TAG}' does not exist in repository." >&2
-            exit 1
-          fi
+          if [ "$REHEARSAL" = "true" ]; then
+            TARGET_REF="$GITHUB_SHA"
+          else
+            TARGET_REF="refs/tags/${TARGET_TAG}"
+            git fetch origin +refs/heads/main:refs/remotes/origin/main
+            if ! git rev-parse --verify "refs/tags/${TARGET_TAG}^{commit}" >/dev/null 2>&1; then
+              echo "ERROR: Tag '${TARGET_TAG}' does not exist in repository." >&2
+              exit 1
+            fi
 
-          TAG_COMMIT="$(git rev-list -n 1 "${TARGET_TAG}")"
-          if ! git merge-base --is-ancestor "$TAG_COMMIT" origin/main; then
-            echo "ERROR: Tag '${TARGET_TAG}' ($TAG_COMMIT) is not on origin/main." >&2
-            exit 1
-          fi
+            TAG_COMMIT="$(git rev-list -n 1 "${TARGET_TAG}")"
+            if ! git merge-base --is-ancestor "$TAG_COMMIT" origin/main; then
+              echo "ERROR: Tag '${TARGET_TAG}' ($TAG_COMMIT) is not on origin/main." >&2
+              exit 1
+            fi
 
-          git checkout --detach "refs/tags/${TARGET_TAG}"
+            git checkout --detach "refs/tags/${TARGET_TAG}"
+          fi
 
           LATEST_VERSION="$(jq -er '.[0].version' resources/changelogs/releases.json)"
           if [ "$LATEST_VERSION" != "$TARGET_TAG" ]; then
@@ -87,27 +103,40 @@ jobs:
             exit 1
           fi
 
-          echo "tag=${TARGET_TAG}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=${TARGET_TAG}"
+            echo "ref=${TARGET_REF}"
+            echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     needs: validate
-    runs-on: ubuntu-latest
+    # Both runners must have the same Docker generation: image IDs are compared across them.
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
     outputs:
-      ce_image_id: ${{ steps.save.outputs.ce_image_id }}
-      updater_image_id: ${{ steps.save.outputs.updater_image_id }}
+      ce_image_id_amd64: ${{ steps.save.outputs.ce_image_id_amd64 }}
+      ce_image_id_arm64: ${{ steps.save.outputs.ce_image_id_arm64 }}
+      updater_image_id_amd64: ${{ steps.save.outputs.updater_image_id_amd64 }}
+      updater_image_id_arm64: ${{ steps.save.outputs.updater_image_id_arm64 }}
     steps:
-      - name: Checkout release tag
+      - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          ref: ${{ needs.validate.outputs.ref }}
           fetch-depth: 0
 
-      - name: Compute build metadata from tag checkout
+      - name: Compute build metadata from the checkout
         id: meta
         run: |
           set -euo pipefail
           echo "app_commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-          echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -120,11 +149,12 @@ jobs:
           target: ce
           load: true
           push: false
+          provenance: false
           tags: neuplace-ce:candidate
           build-args: |
             APP_VERSION=${{ needs.validate.outputs.tag }}
             APP_COMMIT=${{ steps.meta.outputs.app_commit }}
-            BUILD_DATE=${{ steps.meta.outputs.build_date }}
+            BUILD_DATE=${{ needs.validate.outputs.build_date }}
 
       - name: Build CE updater image (local candidate)
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
@@ -133,47 +163,59 @@ jobs:
           file: docker/updater/Dockerfile
           load: true
           push: false
+          provenance: false
           tags: neuplace-ce-updater:candidate
 
       - name: Save built images and record IDs
         id: save
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           CE_ID="$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)"
           UPDATER_ID="$(docker image inspect --format '{{.Id}}' neuplace-ce-updater:candidate)"
+          [ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' neuplace-ce:candidate)" = "linux/${ARCH}" ]
+          [ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' neuplace-ce-updater:candidate)" = "linux/${ARCH}" ]
           docker save neuplace-ce:candidate -o /tmp/neuplace-ce.tar
           docker save neuplace-ce-updater:candidate -o /tmp/neuplace-ce-updater.tar
-          echo "ce_image_id=${CE_ID}" >> "$GITHUB_OUTPUT"
-          echo "updater_image_id=${UPDATER_ID}" >> "$GITHUB_OUTPUT"
+          echo "ce_image_id_${ARCH}=${CE_ID}" >> "$GITHUB_OUTPUT"
+          echo "updater_image_id_${ARCH}=${UPDATER_ID}" >> "$GITHUB_OUTPUT"
 
       - name: Upload CE app image artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: neuplace-ce-image
+          name: neuplace-ce-image-${{ matrix.arch }}
           path: /tmp/neuplace-ce.tar
           retention-days: 1
 
       - name: Upload CE updater image artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: neuplace-ce-updater-image
+          name: neuplace-ce-updater-image-${{ matrix.arch }}
           path: /tmp/neuplace-ce-updater.tar
           retention-days: 1
 
   layer-content:
     needs: [validate, build]
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
-      - name: Checkout release tag
+      - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          ref: ${{ needs.validate.outputs.ref }}
           fetch-depth: 0
 
       - name: Download CE app image artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: neuplace-ce-image
+          name: neuplace-ce-image-${{ matrix.arch }}
           path: /tmp
 
       - name: Load and verify tested image ID
@@ -181,7 +223,7 @@ jobs:
           set -euo pipefail
           docker load -i /tmp/neuplace-ce.tar
           ACTUAL_ID="$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)"
-          [ "$ACTUAL_ID" = "${{ needs.build.outputs.ce_image_id }}" ]
+          [ "$ACTUAL_ID" = "${{ needs.build.outputs[format('ce_image_id_{0}', matrix.arch)] }}" ]
 
       - name: Verify CE image layers (green check)
         run: bash scripts/ce-verify-layers.sh neuplace-ce:candidate
@@ -208,18 +250,25 @@ jobs:
 
   secret-scan:
     needs: [validate, build]
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
-      - name: Checkout release tag
+      - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          ref: ${{ needs.validate.outputs.ref }}
           fetch-depth: 0
 
       - name: Download CE app image artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: neuplace-ce-image
+          name: neuplace-ce-image-${{ matrix.arch }}
           path: /tmp
 
       - name: Load and verify tested image ID
@@ -227,25 +276,32 @@ jobs:
           set -euo pipefail
           docker load -i /tmp/neuplace-ce.tar
           ACTUAL_ID="$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)"
-          [ "$ACTUAL_ID" = "${{ needs.build.outputs.ce_image_id }}" ]
+          [ "$ACTUAL_ID" = "${{ needs.build.outputs[format('ce_image_id_{0}', matrix.arch)] }}" ]
 
       - name: Scan CE image for secrets and run canary red test
         run: bash scripts/ce-scan-secrets.sh neuplace-ce:candidate
 
   ce-smoke:
     needs: [validate, build]
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
-      - name: Checkout release tag
+      - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          ref: ${{ needs.validate.outputs.ref }}
           fetch-depth: 0
 
       - name: Download CE app image artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: neuplace-ce-image
+          name: neuplace-ce-image-${{ matrix.arch }}
           path: /tmp
 
       - name: Load and verify tested image ID
@@ -253,19 +309,54 @@ jobs:
           set -euo pipefail
           docker load -i /tmp/neuplace-ce.tar
           ACTUAL_ID="$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)"
-          [ "$ACTUAL_ID" = "${{ needs.build.outputs.ce_image_id }}" ]
+          [ "$ACTUAL_ID" = "${{ needs.build.outputs[format('ce_image_id_{0}', matrix.arch)] }}" ]
 
       - name: Run CE 9-step smoke suite
         run: bash tests/ce-smoke/run.sh neuplace-ce:candidate "${{ needs.validate.outputs.tag }}"
 
   updater-e2e:
     needs: [validate, build]
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
-      - name: Checkout release tag
+      - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          ref: ${{ needs.validate.outputs.ref }}
+          fetch-depth: 0
+
+      - name: Download tested image artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: neuplace-ce*-image-${{ matrix.arch }}
+          path: /tmp/artifacts
+
+      - name: Load and verify tested image IDs
+        run: |
+          set -euo pipefail
+          docker load -i /tmp/artifacts/neuplace-ce-image-${{ matrix.arch }}/neuplace-ce.tar
+          docker load -i /tmp/artifacts/neuplace-ce-updater-image-${{ matrix.arch }}/neuplace-ce-updater.tar
+          [ "$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)" = "${{ needs.build.outputs[format('ce_image_id_{0}', matrix.arch)] }}" ]
+          [ "$(docker image inspect --format '{{.Id}}' neuplace-ce-updater:candidate)" = "${{ needs.build.outputs[format('updater_image_id_{0}', matrix.arch)] }}" ]
+
+      - name: Run real-container updater E2E scenarios
+        run: bash tests/ce-updater/e2e.sh neuplace-ce:candidate neuplace-ce-updater:candidate
+
+  rehearse-publish:
+    if: ${{ inputs.rehearsal }}
+    needs: [validate, build, layer-content, secret-scan, ce-smoke, updater-e2e]
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.validate.outputs.ref }}
           fetch-depth: 0
 
       - name: Install Cosign
@@ -276,31 +367,77 @@ jobs:
       - name: Download tested image artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: neuplace-ce*-image
+          pattern: neuplace-ce*-image-*
           path: /tmp/artifacts
 
-      - name: Load and verify tested image IDs
+      - name: Load both architectures and verify tested image IDs
+        env:
+          CE_ID_AMD64: ${{ needs.build.outputs.ce_image_id_amd64 }}
+          CE_ID_ARM64: ${{ needs.build.outputs.ce_image_id_arm64 }}
+          UPDATER_ID_AMD64: ${{ needs.build.outputs.updater_image_id_amd64 }}
+          UPDATER_ID_ARM64: ${{ needs.build.outputs.updater_image_id_arm64 }}
         run: |
           set -euo pipefail
-          docker load -i /tmp/artifacts/neuplace-ce-image/neuplace-ce.tar
-          docker load -i /tmp/artifacts/neuplace-ce-updater-image/neuplace-ce-updater.tar
-          [ "$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)" = "${{ needs.build.outputs.ce_image_id }}" ]
-          [ "$(docker image inspect --format '{{.Id}}' neuplace-ce-updater:candidate)" = "${{ needs.build.outputs.updater_image_id }}" ]
+          # Every archive carries the same name:candidate, so each one is checked and renamed before the next.
+          load_image() {
+            local name="$1" arch="$2" expected_id="$3"
+            docker load -i "/tmp/artifacts/${name}-image-${arch}/${name}.tar"
+            [ "$(docker image inspect --format '{{.Id}}' "${name}:candidate")" = "$expected_id" ]
+            docker tag "${name}:candidate" "${name}:candidate-${arch}"
+            docker rmi "${name}:candidate" >/dev/null
+          }
+          load_image neuplace-ce amd64 "$CE_ID_AMD64"
+          load_image neuplace-ce arm64 "$CE_ID_ARM64"
+          load_image neuplace-ce-updater amd64 "$UPDATER_ID_AMD64"
+          load_image neuplace-ce-updater arm64 "$UPDATER_ID_ARM64"
 
-      - name: Run real-container updater E2E scenarios
-        run: bash tests/ce-updater/e2e.sh neuplace-ce:candidate neuplace-ce-updater:candidate
+      - name: Test the publish script
+        run: bash tests/ce-release/publish-multiarch.sh
+
+      - name: Publish the tested images to a throwaway registry with temporary keys
+        env:
+          TARGET_TAG: ${{ needs.validate.outputs.tag }}
+          COSIGN_PASSWORD: rehearsal
+          COSIGN_KEY: /tmp/rehearsal.key
+          COSIGN_PUBLIC_KEY_FILE: /tmp/rehearsal.pub
+          ALLOW_HTTP_REGISTRY: '1'
+        run: |
+          set -euo pipefail
+          docker run -d --name rehearsal-registry -p 127.0.0.1:5000:5000 \
+            registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:5000/v2/ >/dev/null
+          cosign generate-key-pair --output-key-prefix /tmp/rehearsal
+
+          CE_REPO="127.0.0.1:5000/neuplace-ce"
+          UPDATER_REPO="127.0.0.1:5000/neuplace-ce-updater"
+
+          # Upload everything first; the version tags come last.
+          CE_PUSHED="$(bash scripts/ce-publish-multiarch.sh push "$CE_REPO" "$TARGET_TAG" neuplace-ce:candidate-amd64 neuplace-ce:candidate-arm64)"
+          UPDATER_PUSHED="$(bash scripts/ce-publish-multiarch.sh push "$UPDATER_REPO" "$TARGET_TAG" neuplace-ce-updater:candidate-amd64 neuplace-ce-updater:candidate-arm64)"
+          digest_of() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
+
+          CE_DIGEST="$(bash scripts/ce-publish-multiarch.sh index "$CE_REPO" "$TARGET_TAG" "$(digest_of "$CE_PUSHED" amd64)" "$(digest_of "$CE_PUSHED" arm64)")"
+          UPDATER_DIGEST="$(bash scripts/ce-publish-multiarch.sh index "$UPDATER_REPO" "$TARGET_TAG" "$(digest_of "$UPDATER_PUSHED" amd64)" "$(digest_of "$UPDATER_PUSHED" arm64)")"
+
+          {
+            echo "### Rehearsal of ${TARGET_TAG}: nothing was published"
+            echo ""
+            echo "- App index in the throwaway registry: \`${CE_DIGEST}\`"
+            echo "- Updater index in the throwaway registry: \`${UPDATER_DIGEST}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   push-and-sign:
+    if: ${{ !inputs.rehearsal }}
     needs: [validate, build, layer-content, secret-scan, ce-smoke, updater-e2e]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     environment: CE-Release
     permissions:
       contents: read
     steps:
-      - name: Checkout release tag
+      - name: Checkout release source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/tags/${{ needs.validate.outputs.tag }}
+          ref: ${{ needs.validate.outputs.ref }}
           fetch-depth: 0
 
       - name: Install Cosign
@@ -318,46 +455,50 @@ jobs:
       - name: Download tested image artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: neuplace-ce*-image
+          pattern: neuplace-ce*-image-*
           path: /tmp/artifacts
 
-      - name: Load, verify IDs, push tags (no :latest), sign, and verify
+      - name: Load both architectures and verify tested image IDs
+        env:
+          CE_ID_AMD64: ${{ needs.build.outputs.ce_image_id_amd64 }}
+          CE_ID_ARM64: ${{ needs.build.outputs.ce_image_id_arm64 }}
+          UPDATER_ID_AMD64: ${{ needs.build.outputs.updater_image_id_amd64 }}
+          UPDATER_ID_ARM64: ${{ needs.build.outputs.updater_image_id_arm64 }}
+        run: |
+          set -euo pipefail
+          # Every archive carries the same name:candidate, so each one is checked and renamed before the next.
+          load_image() {
+            local name="$1" arch="$2" expected_id="$3"
+            docker load -i "/tmp/artifacts/${name}-image-${arch}/${name}.tar"
+            [ "$(docker image inspect --format '{{.Id}}' "${name}:candidate")" = "$expected_id" ]
+            docker tag "${name}:candidate" "${name}:candidate-${arch}"
+            docker rmi "${name}:candidate" >/dev/null
+          }
+          load_image neuplace-ce amd64 "$CE_ID_AMD64"
+          load_image neuplace-ce arm64 "$CE_ID_ARM64"
+          load_image neuplace-ce-updater amd64 "$UPDATER_ID_AMD64"
+          load_image neuplace-ce-updater arm64 "$UPDATER_ID_ARM64"
+
+      - name: Publish both architectures (no :latest), sign, and verify
         id: release
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
           TARGET_TAG: ${{ needs.validate.outputs.tag }}
-          EXPECTED_CE_ID: ${{ needs.build.outputs.ce_image_id }}
-          EXPECTED_UPDATER_ID: ${{ needs.build.outputs.updater_image_id }}
+          COSIGN_KEY: env://COSIGN_PRIVATE_KEY
+          COSIGN_PUBLIC_KEY_FILE: docker/updater/cosign.pub
         run: |
           set -euo pipefail
-          docker load -i /tmp/artifacts/neuplace-ce-image/neuplace-ce.tar
-          docker load -i /tmp/artifacts/neuplace-ce-updater-image/neuplace-ce-updater.tar
+          CE_REPO="ghcr.io/openorg-dev/neuplace-ce"
+          UPDATER_REPO="ghcr.io/openorg-dev/neuplace-ce-updater"
 
-          [ "$(docker image inspect --format '{{.Id}}' neuplace-ce:candidate)" = "$EXPECTED_CE_ID" ]
-          [ "$(docker image inspect --format '{{.Id}}' neuplace-ce-updater:candidate)" = "$EXPECTED_UPDATER_ID" ]
+          # Upload everything first; the version tags come last.
+          CE_PUSHED="$(bash scripts/ce-publish-multiarch.sh push "$CE_REPO" "$TARGET_TAG" neuplace-ce:candidate-amd64 neuplace-ce:candidate-arm64)"
+          UPDATER_PUSHED="$(bash scripts/ce-publish-multiarch.sh push "$UPDATER_REPO" "$TARGET_TAG" neuplace-ce-updater:candidate-amd64 neuplace-ce-updater:candidate-arm64)"
+          digest_of() { printf '%s\n' "$1" | sed -n "s/^$2=//p"; }
 
-          CE_TAG_REF="ghcr.io/openorg-dev/neuplace-ce:${TARGET_TAG}"
-          UPDATER_TAG_REF="ghcr.io/openorg-dev/neuplace-ce-updater:${TARGET_TAG}"
-
-          docker tag neuplace-ce:candidate "$CE_TAG_REF"
-          docker tag neuplace-ce-updater:candidate "$UPDATER_TAG_REF"
-
-          CE_PUSH_OUT="$(docker push "$CE_TAG_REF" 2>&1)"
-          printf '%s\n' "$CE_PUSH_OUT"
-          CE_DIGEST="$(printf '%s\n' "$CE_PUSH_OUT" | sed -n 's/.*digest: \(sha256:[a-f0-9]\{64\}\).*/\1/p' | tail -n 1)"
-
-          UPDATER_PUSH_OUT="$(docker push "$UPDATER_TAG_REF" 2>&1)"
-          printf '%s\n' "$UPDATER_PUSH_OUT"
-          UPDATER_DIGEST="$(printf '%s\n' "$UPDATER_PUSH_OUT" | sed -n 's/.*digest: \(sha256:[a-f0-9]\{64\}\).*/\1/p' | tail -n 1)"
-
-          [ -n "$CE_DIGEST" ] && [ -n "$UPDATER_DIGEST" ]
-
-          cosign sign --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --yes "ghcr.io/openorg-dev/neuplace-ce@${CE_DIGEST}"
-          cosign sign --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --yes "ghcr.io/openorg-dev/neuplace-ce-updater@${UPDATER_DIGEST}"
-
-          cosign verify --key docker/updater/cosign.pub --insecure-ignore-tlog=true "ghcr.io/openorg-dev/neuplace-ce@${CE_DIGEST}"
-          cosign verify --key docker/updater/cosign.pub --insecure-ignore-tlog=true "ghcr.io/openorg-dev/neuplace-ce-updater@${UPDATER_DIGEST}"
+          CE_DIGEST="$(bash scripts/ce-publish-multiarch.sh index "$CE_REPO" "$TARGET_TAG" "$(digest_of "$CE_PUSHED" amd64)" "$(digest_of "$CE_PUSHED" arm64)")"
+          UPDATER_DIGEST="$(bash scripts/ce-publish-multiarch.sh index "$UPDATER_REPO" "$TARGET_TAG" "$(digest_of "$UPDATER_PUSHED" amd64)" "$(digest_of "$UPDATER_PUSHED" arm64)")"
 
           jq -n \
             --arg version "$TARGET_TAG" \
@@ -372,6 +513,7 @@ jobs:
             echo ""
             echo "- **CE Image:** \`ghcr.io/openorg-dev/neuplace-ce@${CE_DIGEST}\`"
             echo "- **Updater Image:** \`ghcr.io/openorg-dev/neuplace-ce-updater@${UPDATER_DIGEST}\`"
+            echo "- **Architectures:** linux/amd64, linux/arm64"
             echo ""
             echo "#### \`public/ce/latest.json\` (for the website release)"
             echo '```json'
