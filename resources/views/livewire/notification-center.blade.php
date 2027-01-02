@@ -121,56 +121,50 @@
     </div>
   @endif
 
-  <template x-teleport="body">
-    {{-- teleport --}}
-    <div class="fixed bottom-24 right-4 left-4 md:left-auto md:bottom-4 md:right-4 md:translate-x-0 z-[99999] flex flex-col items-end space-y-2 pointer-events-none sm:w-full sm:max-w-sm">
+  {{-- Notices share the toasts' corner and surface, so the two stack instead of covering each other. --}}
+  <template x-teleport="#notice-stack">
+    <div class="contents">
       @foreach ($notices as $notice)
-        <div wire:key="notice-{{ $notice['id'] }}" x-data="{ show: true }" x-show="show"
-          x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-x-12"
-          x-transition:enter-end="opacity-100 translate-x-0" x-transition:leave="transition ease-in duration-200"
-          x-transition:leave-start="opacity-100 translate-x-0" x-transition:leave-end="opacity-0 translate-x-12"
-          class="pointer-events-auto flex-col w-full rounded-2xl px-4 py-4 shadow-lg backdrop-blur-lg transition-all duration-300 {{ $notice['ui_style_classes'] }}">
-
-          <div class="flex items-start gap-3">
-            <x-dynamic-component :component="$notice['ui_icon']" class="shrink-0 size-5 mt-0.5 {{ $notice['ui_icon_text_classes'] }} {{ ($notice['ui_icon'] ?? '') === 'phosphor-arrows-clockwise' ? 'animate-spin-slow' : '' }}" />
-
-            <div>
-              <div class="text-sm {{ $notice['ui_heading_classes'] }}">
-                <span class="font-semibold">{!! $notice['message'] !!}</span>
-                @if(isset($notice['meta']['description']))
-                  <span class="opacity-90 ml-1">{!! $notice['meta']['description'] !!}</span>
-                @endif
-              </div>
-            </div>
-          </div>
-
-          @php
-            $hasNoticeActions = (!empty($notice['ui_action_type']) && $notice['ui_action_type'] !== 'none') || ($notice['is_dismissible'] ?? true);
-          @endphp
-          @if($hasNoticeActions)
-          <div class="flex items-center justify-end gap-2 mt-6 empty:hidden">
-            <flux:button size="xs" variant="ghost"
-              @click="show = false; setTimeout(() => $wire.dismiss({{ json_encode((string) $notice['id']) }}), 300)">
-              Got it
-            </flux:button>
-
-            {{-- Standard Action fallback --}}
-            @if($notice['ui_action_type'] === 'intent')
-              <flux:button size="xs" variant="primary" wire:click="handleAction('{{ $notice['id'] }}')">
-                {{ $notice['action_text'] }}
-              </flux:button>
-            @elseif($notice['ui_action_type'] === 'livewire')
-              <flux:button size="xs" variant="primary" wire:click="handleAction('{{ $notice['id'] }}')">
-                {{ $notice['action_text'] }}
-              </flux:button>
-            @elseif($notice['ui_action_type'] === 'link')
-              <flux:button size="xs" variant="primary" href="{{ $notice['resolved_action_url'] }}" @click.prevent="$wire.dismiss({{ json_encode((string) $notice['id']) }}).finally(() => { window.location.href = {{ json_encode($notice['resolved_action_url']) }} })">
-                {{ $notice['action_text'] }}
-              </flux:button>
-            @endif
-          </div>
+        @php
+          $hasAction = ! empty($notice['ui_action_type']) && $notice['ui_action_type'] !== 'none';
+          $hasButtons = $hasAction || ($notice['is_dismissible'] ?? true);
+          $description = $notice['meta']['description'] ?? null;
+        @endphp
+        <x-notifications.card
+          wire:key="notice-{{ $notice['id'] }}"
+          :style="$notice['ui_config']['style'] ?? 'info'"
+          :icon="\Illuminate\Support\Str::after($notice['ui_icon'], 'phosphor-')"
+          :rich="$hasButtons || $description"
+          x-data="{ show: true }" x-show="show"
+          :x-init="empty($notice['auto_hide']) ? '' : 'setTimeout(() => show = false, 3000)'"
+          x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 -translate-y-3 scale-95"
+          x-transition:enter-end="opacity-100 translate-y-0 scale-100" x-transition:leave="transition ease-in duration-300"
+          x-transition:leave-start="opacity-100 translate-y-0 scale-100" x-transition:leave-end="opacity-0 -translate-y-3 scale-95"
+        >
+          <flux:text class="font-medium">{{ $notice['message'] }}</flux:text>
+          @if ($description)
+            <flux:text class="mt-1">{{ $description }}</flux:text>
           @endif
-        </div>
+
+          @if ($hasButtons)
+            <div class="flex items-center gap-2 mt-4">
+              @if ($notice['ui_action_type'] === 'intent' || $notice['ui_action_type'] === 'livewire')
+                <flux:button size="xs" variant="primary" class="!rounded-full" wire:click="handleAction('{{ $notice['id'] }}')">
+                  {{ $notice['action_text'] }}
+                </flux:button>
+              @elseif ($notice['ui_action_type'] === 'link')
+                <flux:button size="xs" variant="primary" class="!rounded-full" href="{{ $notice['resolved_action_url'] }}" @click.prevent="$wire.dismiss({{ json_encode((string) $notice['id']) }}).finally(() => { window.location.href = {{ json_encode($notice['resolved_action_url']) }} })">
+                  {{ $notice['action_text'] }}
+                </flux:button>
+              @endif
+
+              <flux:button size="xs" variant="ghost" class="!rounded-full"
+                @click="show = false; setTimeout(() => $wire.dismiss({{ json_encode((string) $notice['id']) }}), 300)">
+                Got it
+              </flux:button>
+            </div>
+          @endif
+        </x-notifications.card>
       @endforeach
     </div>
   </template>

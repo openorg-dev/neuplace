@@ -1,5 +1,17 @@
 [
   {
+    "version": "v0.9.5",
+    "date": "2027-01-02",
+    "audience": "all",
+    "features": [
+      "mcp_access",
+      "mcp_token_collections",
+      "mcp_gmail_opt_in",
+      "arm64_images"
+    ],
+    "highlight": true
+  },
+  {
     "version": "v0.9.4",
     "date": "2026-12-31",
     "audience": "all",

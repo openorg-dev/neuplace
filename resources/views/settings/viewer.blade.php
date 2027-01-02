@@ -123,7 +123,6 @@
 
       <!-- Section: Integrations -->
       <section id="integrations" x-show="active === 'integrations'" @if ($initialSection !== 'integrations') style="display: none" @endif>
-
         <livewire:integrations.google-viewer :embedded="true" />
       </section>
 
@@ -165,13 +164,16 @@
       </section>
 
       @if (auth()->user()?->can('ce-admin'))
-      <!-- Section: System (CE Admin): AI, then updates -->
+      <!-- Section: System (CE Admin): AI, MCP tokens, then updates -->
       <section id="system" x-show="active === 'system'" @if ($initialSection !== 'system') style="display: none" @endif>
         <div class="flex flex-col gap-10">
           <x-ui.settings.group>
             <x-ui.settings.group-title>{{ __('AI') }}</x-ui.settings.group-title>
             <livewire:settings.ai-settings />
           </x-ui.settings.group>
+          @if (config('neuplace.mcp', true))
+            <livewire:settings.mcp-tokens />
+          @endif
           <x-ui.settings.group>
             <x-ui.settings.group-title>{{ __('Updates') }}</x-ui.settings.group-title>
             <livewire:settings.system-update />

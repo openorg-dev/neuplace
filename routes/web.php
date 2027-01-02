@@ -5,6 +5,7 @@ use App\Http\Controllers\ChangelogController;
 use App\Http\Controllers\EmailRenderController;
 use App\Http\Controllers\GoogleAuthorizationController;
 use App\Http\Controllers\IntegrationController;
+use App\Http\Controllers\McpTokenLayerController;
 use App\Http\Controllers\MediaScreenController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
@@ -388,6 +389,13 @@ Route::middleware(['auth', 'throttle:60,1'])->prefix('settings')->group(function
 
     // Register iframe viewer before the catch-all page route to avoid route collision.
     Route::get('/viewer', [SettingsController::class, 'viewer'])->name('settings.viewer');
+
+    Route::get('/mcp-tokens/create', [McpTokenLayerController::class, 'create'])
+        ->name('settings.mcp-tokens.create');
+
+    Route::get('/mcp-tokens/{token}/edit', [McpTokenLayerController::class, 'edit'])
+        ->where('token', '[0-9]{1,18}')
+        ->name('settings.mcp-tokens.edit');
 
     Route::get('/{page?}', [SettingsController::class, 'index'])
         ->where('page', 'profile|integrations|retention|appearance|content|aside|media-screen|shortcuts|ai|system')

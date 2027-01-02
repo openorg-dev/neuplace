@@ -17,6 +17,7 @@ use App\Models\UserNotification;
 use App\Models\UserSourceSetting;
 use App\Services\CircuitBreakerService;
 use App\Services\EmailExtractionService;
+use App\Services\NotificationService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -416,4 +417,49 @@ it('still skips RSS sources inactive for more than 7 days on a regular scheduled
     (new SyncRssSourcesDispatchJob)->handle();
 
     Queue::assertNotPushed(SyncRssFeedsJob::class, fn (SyncRssFeedsJob $job): bool => $job->source?->id === $inactiveSource->id);
+});
+
+it('has already cleared the syncing state when the completed event goes out', function () {
+    $user = createGmailUser(lastSyncedAt: now()->subDays(3));
+    Cache::put("sync_on_start:active:{$user->id}", true, now()->addMinutes(5));
+
+    $activeWhenSent = [];
+    Event::listen(SyncGmailCompleted::class, function () use (&$activeWhenSent, $user): void {
+        $activeWhenSent[] = Cache::has("sync_on_start:active:{$user->id}");
+    });
+
+    (new ProcessSyncGmail($user->id))->handle(mockEmailExtractionResult(['processed' => 0, 'affected_sources' => []]));
+
+    expect($activeWhenSent)->toBe([false]);
+});
+
+it('hides the syncing notice by itself after a few seconds, whether or not the sync ever finishes', function () {
+    Queue::fake();
+
+    $user = createGmailUser(lastSyncedAt: now()->subDays(3));
+
+    $html = Livewire::actingAs($user)
+        ->test(NotificationCenter::class)
+        ->assertSee('Syncing your updates...')
+        ->html();
+
+    expect(html_entity_decode($html))->toContain('x-init="setTimeout(() => show = false, 3000)"');
+
+    // Notices that wait for the reader do not hide themselves.
+    app(NotificationService::class)->notify(
+        userId: $user->id,
+        type: 'integration.youtube.import.completed',
+        message: 'YouTube synced',
+        displayMode: 'notice',
+        isDismissible: true,
+    );
+    Cache::forget("sync_on_start:active:{$user->id}");
+
+    $html = Livewire::actingAs($user)
+        ->test(NotificationCenter::class)
+        ->assertSee('YouTube synced')
+        ->assertDontSee('Syncing your updates...')
+        ->html();
+
+    expect($html)->not->toContain('setTimeout(() =&gt; show = false, 3000)');
 });

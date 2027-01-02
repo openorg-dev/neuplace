@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -9,6 +10,18 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureAllowedCeEmail
 {
+    public static function isAllowedUser(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        $email = mb_strtolower(trim((string) $user->email));
+        $allowedEmails = config('neuplace.ce.allowed_emails', []);
+
+        return $email !== '' && in_array($email, $allowedEmails, true);
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
@@ -17,10 +30,7 @@ class EnsureAllowedCeEmail
             return $next($request);
         }
 
-        $email = mb_strtolower(trim((string) $user->email));
-        $allowedEmails = config('neuplace.ce.allowed_emails', []);
-
-        if ($email !== '' && in_array($email, $allowedEmails, true)) {
+        if (self::isAllowedUser($user)) {
             return $next($request);
         }
 

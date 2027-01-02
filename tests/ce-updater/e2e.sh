@@ -33,7 +33,7 @@ cleanup() {
     (cd "$WORK_DIR/project" && docker compose -p "$PROJECT_NAME" -f docker-compose.yml -f docker-compose.override.yml --env-file .env down -v -t 5 --remove-orphans >/dev/null 2>&1 || true)
   fi
   docker rm -f "$REG_CONTAINER" "$MOCK_CONTAINER" >/dev/null 2>&1 || true
-  for tag in v99.0.0 v99.1.0 v99.1.1 v99.1.2 v99.1.3; do
+  for tag in v99.0.0 v99.1.0 v99.1.1 v99.1.2 v99.1.3 other-arch; do
     docker rmi -f "127.0.0.1:${REG_PORT}/neuplace-ce:${tag}" >/dev/null 2>&1 || true
   done
   docker rmi -f "127.0.0.1:${REG_PORT}/neuplace-ce-updater:v99.0.0" >/dev/null 2>&1 || true
@@ -69,32 +69,18 @@ fi
 
 mkdir -p "$WORK_DIR/keys" "$WORK_DIR/mock" "$WORK_DIR/project" "$WORK_DIR/img-ctx"
 
-# Helper: run cosign using host binary if present, otherwise via the candidate updater image (which includes cosign v2.4.1).
+# Always the cosign of the updater image: the version that installs verify with.
 run_cosign() {
-  if command -v cosign >/dev/null 2>&1; then
-    cosign "$@"
-  else
-    docker run --rm --network host --entrypoint cosign \
-      -v "$WORK_DIR/keys:/keys" \
-      -e COSIGN_PASSWORD="${COSIGN_PASSWORD:-}" \
-      "$UPDATER_IMAGE" "$@"
-  fi
+  docker run --rm --network host --entrypoint cosign \
+    -v "$WORK_DIR/keys:/keys" -w /keys \
+    -e COSIGN_PASSWORD="${COSIGN_PASSWORD:-}" \
+    "$UPDATER_IMAGE" "$@"
 }
 
 echo "[setup] Generating temporary Cosign key pairs..."
 export COSIGN_PASSWORD="e2e-test-password"
-(
-  cd "$WORK_DIR/keys"
-  if command -v cosign >/dev/null 2>&1; then
-    cosign generate-key-pair --output-key-prefix test-valid >/dev/null 2>&1
-    cosign generate-key-pair --output-key-prefix test-wrong >/dev/null 2>&1
-  else
-    docker run --rm --entrypoint cosign -v "$WORK_DIR/keys:/keys" -w /keys -e COSIGN_PASSWORD="$COSIGN_PASSWORD" \
-      "$UPDATER_IMAGE" generate-key-pair --output-key-prefix test-valid >/dev/null 2>&1
-    docker run --rm --entrypoint cosign -v "$WORK_DIR/keys:/keys" -w /keys -e COSIGN_PASSWORD="$COSIGN_PASSWORD" \
-      "$UPDATER_IMAGE" generate-key-pair --output-key-prefix test-wrong >/dev/null 2>&1
-  fi
-)
+run_cosign generate-key-pair --output-key-prefix test-valid >/dev/null 2>&1
+run_cosign generate-key-pair --output-key-prefix test-wrong >/dev/null 2>&1
 
 echo "[setup] Starting local registry:2 on 127.0.0.1:${REG_PORT}..."
 docker run -d --name "$REG_CONTAINER" -p "127.0.0.1:${REG_PORT}:5000" "$REGISTRY_IMAGE" >/dev/null
@@ -117,14 +103,39 @@ push_and_get_digest() {
   printf '%s' "$digest"
 }
 
+# Releases are signed with --recursive: the index and the image of each architecture.
 sign_with_key() {
   local key_name="$1"
   local target_ref="$2"
-  local key_arg="$WORK_DIR/keys/${key_name}"
-  if ! command -v cosign >/dev/null 2>&1; then
-    key_arg="/keys/${key_name}"
-  fi
-  run_cosign sign --key "$key_arg" --tlog-upload=false --allow-http-registry --yes "$target_ref" >/dev/null 2>&1
+  run_cosign sign --key "/keys/${key_name}" --tlog-upload=false --allow-http-registry --recursive --yes "$target_ref" >/dev/null 2>&1
+}
+
+# Stand-in for the image of the other architecture in a release index. It cannot run the app,
+# so a scenario only passes when Docker picks this machine's image out of the index.
+HOST_ARCH="$(docker image inspect --format '{{.Architecture}}' "$BASE_IMAGE")"
+case "$HOST_ARCH" in
+  amd64) OTHER_ARCH="arm64" ;;
+  arm64) OTHER_ARCH="amd64" ;;
+  *) fail "Unsupported architecture '$HOST_ARCH'." ;;
+esac
+OTHER_ARCH_REF="127.0.0.1:${REG_PORT}/neuplace-ce:other-arch"
+mkdir -p "$WORK_DIR/img-ctx/other-arch"
+echo "stand-in" > "$WORK_DIR/img-ctx/other-arch/stand-in"
+printf 'FROM scratch\nCOPY stand-in /stand-in\n' > "$WORK_DIR/img-ctx/other-arch/Dockerfile"
+docker build -q --provenance=false --platform "linux/${OTHER_ARCH}" -t "$OTHER_ARCH_REF" "$WORK_DIR/img-ctx/other-arch" >/dev/null
+OTHER_ARCH_DIGEST="$(push_and_get_digest "$OTHER_ARCH_REF")"
+
+# Turns a pushed image into a two-architecture index under the same tag; prints the index digest.
+make_index() {
+  local version="$1" digest="$2"
+  local repo="127.0.0.1:${REG_PORT}/neuplace-ce"
+  local raw archs
+  docker buildx imagetools create -t "${repo}:${version}" "${repo}@${digest}" "${repo}@${OTHER_ARCH_DIGEST}" >/dev/null 2>&1 \
+    || fail "Could not create the index for ${version}"
+  raw="$(docker buildx imagetools inspect --raw "${repo}:${version}")"
+  archs="$(printf '%s' "$raw" | jq -r '[.manifests[].platform.architecture] | sort | join(",")')"
+  [ "$archs" = "amd64,arm64" ] || fail "Index for ${version} has '$archs'"
+  docker buildx imagetools inspect "${repo}:${version}" --format '{{json .Manifest}}' | jq -r '.digest'
 }
 
 # Push candidate updater image so install.sh / compose has a real digest-pinned updater ref
@@ -152,16 +163,17 @@ RUN printf '<?php\nuse Illuminate\Database\Migrations\Migration;\nreturn new cla
 EOF
   fi
   local ref="127.0.0.1:${REG_PORT}/neuplace-ce:${version}"
-  docker build -q -t "$ref" "$ctx" >/dev/null
+  docker build -q --provenance=false -t "$ref" "$ctx" >/dev/null
   push_and_get_digest "$ref"
 }
 
 echo "[setup] Building & pushing test CE variants (v99.0.0 .. v99.1.3) to local registry..."
+# v99.0.0 stays a single image, like the releases before v0.9.5; the updates are indexes.
 D_99_0_0="$(build_variant v99.0.0 normal)"
-D_99_1_0="$(build_variant v99.1.0 normal)"
-D_99_1_1="$(build_variant v99.1.1 bad_health)"
-D_99_1_2="$(build_variant v99.1.2 bad_migration)"
-D_99_1_3="$(build_variant v99.1.3 normal)"
+D_99_1_0="$(make_index v99.1.0 "$(build_variant v99.1.0 normal)")"
+D_99_1_1="$(make_index v99.1.1 "$(build_variant v99.1.1 bad_health)")"
+D_99_1_2="$(make_index v99.1.2 "$(build_variant v99.1.2 bad_migration)")"
+D_99_1_3="$(make_index v99.1.3 "$(build_variant v99.1.3 normal)")"
 
 sign_with_key "test-valid.key" "127.0.0.1:${REG_PORT}/neuplace-ce@${D_99_0_0}"
 sign_with_key "test-valid.key" "127.0.0.1:${REG_PORT}/neuplace-ce@${D_99_1_0}"
@@ -288,6 +300,7 @@ env_inode_after="$(stat -c '%i' "$WORK_DIR/project/.env" 2>/dev/null || stat -f 
 assert_eq "$env_inode_before" "$env_inode_after" ".env inode must be preserved"
 assert_eq "v99.1.0@${D_99_1_0}" "$(grep '^NEUPLACE_VERSION=' "$WORK_DIR/project/.env" | cut -d= -f2-)" ".env updated to v99.1.0"
 assert_eq "$updater_cid_before" "$(dc ps -q updater)" "updater container ID must not change"
+assert_eq "$HOST_ARCH" "$(docker image inspect --format '{{.Architecture}}' "$(docker inspect --format '{{.Image}}' "$(dc ps -q app)")")" "running image architecture"
 assert_eq "v99.1.0" "$(dc exec -T app php artisan tinker --execute="echo config('app.version');" | tr -d '\r\n')" "running APP_VERSION"
 sentinel_ok="$(dc exec -T app php artisan tinker --execute="echo \\App\\Models\\User::where('email', 'e2e-sentinel@example.com')->exists() ? 'OK' : 'FAIL';" | tr -d '\r\n')"
 assert_eq "OK" "$sentinel_ok" "MySQL sentinel preserved"

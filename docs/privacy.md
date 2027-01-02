@@ -10,7 +10,7 @@ Neuplace Community Edition runs on your own server.
 ## User Account Data
 
 - **Stored fields:** `name`, `email`, `timezone`, `google_id`, `avatar`, `retention_settings`, `preferences`, `last_synced_at`, and authentication fields.
-- **Deletion:** Users can delete their account from Settings. The user row is hard-deleted, Google OAuth tokens are revoked at Google first, and related records (`extracted_emails`, `google_tokens`, per-user source settings, favorites, reminders, notifications, pulse events) are removed via `ON DELETE CASCADE`. Shared `sources` with no remaining subscribers or references are pruned by `OrphanSourceService`.
+- **Deletion:** Users can delete their account from Settings. The user row is hard-deleted, Google OAuth tokens are revoked at Google first, and related records (`extracted_emails`, `google_tokens`, per-user source settings, favorites, reminders, notifications, pulse events, MCP tokens) are removed via `ON DELETE CASCADE`. Shared `sources` with no remaining subscribers or references are pruned by `OrphanSourceService`.
 
 ## Gmail Integration
 
@@ -33,5 +33,13 @@ Neuplace Community Edition runs on your own server.
 ## Optional Auto-Tagging
 
 - Auto-tagging is opt-in per user (`preferences['auto_tagging']`) and only runs when an AI provider is configured in Settings > AI (or via `GEMINI_API_KEY` for Google Gemini). If the instance owner switches providers, new classifications pause for each user until they accept the new provider.
-- Only public source metadata (source kind, display name, primary domain, and public description) is sent to the active AI provider (Google Gemini or your own Ollama server)—never email bodies or user data.
+- For auto-tagging, only public source metadata (source kind, display name, primary domain, and public description) is sent to the active AI provider (Google Gemini or your own Ollama server)—never email bodies or user data.
 - For supported newsletter platforms (`substack.com`, `mail.beehiiv.com`), `App\Services\Tagging\NewsletterPlatformPage` fetches only the public publication page description; the sender's local-part is never sent for other domains and is never stored or logged.
+
+## Optional MCP Access (AI Assistants)
+
+- Nothing is shared with an assistant until the install owner creates a token in **Settings → System → MCP access**. Access is read-only and limited to the collections chosen for that token. See [MCP Server](mcp.md).
+- **RSS and YouTube items:** title, source or channel name, link, date, and description.
+- **Gmail items:** left out unless **Include Gmail updates** is turned on for the token, after the owner agrees to it. Then their subject, sender name (or the name you gave the source), and date are shared, with any email address reduced to its domain; never the email text or a link.
+- What an assistant reads goes to the AI provider behind it, under that provider's terms. Neuplace cannot control what the provider does with it. Turn on Gmail access only if the provider does not train its models on your data.
+- Revoking a token stops access at once. It does not delete what the provider has already received.

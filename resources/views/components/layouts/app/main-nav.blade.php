@@ -76,9 +76,6 @@
     }
   }"
   @keydown.window="onShortcut($event)"
-  {{-- Hide nav on overlay layers (mobile aside, Edit) which render full-screen lists/forms. --}}
-  x-show="!$store.stackViewer?.isOverlay($store.stackViewer?.activeLayer)"
-  x-transition.opacity.duration.150ms
   class="flex justify-center fixed inset-x-0 top-4 z-20 px-2 pointer-events-none"
   aria-label="Main"
 >

@@ -142,6 +142,11 @@ class User extends Authenticatable
         return $this->hasMany(UserNotification::class);
     }
 
+    public function mcpTokens()
+    {
+        return $this->hasMany(McpToken::class);
+    }
+
     public function getRetentionSettings(): array
     {
         return array_merge(
